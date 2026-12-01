@@ -121,6 +121,14 @@ Money outside any income source's plan is logged as an **unexpected inflow**, an
 - **Several lenders:** the user chooses how each repayment is split between them, pre-filled by each lender's share of the principal.
 - **Cross-currency loans:** the loan balance is tracked in the **lender's currency**. The repayment plan is set as accurately as possible up front; the amount the lender actually receives is what reduces the loan balance.
 
+**Archiving**
+
+- Nothing is deleted. Subsections, line items, income sources and locations are archived, and their history stays.
+- A subsection with money in it can't be archived until that money is moved to another subsection or to Everyday.
+- Archiving an income source means each subsection it funds gets another income source or is funded by hand.
+- A subsection's or location's currency is fixed once money has moved through it.
+- Plan changes apply from the next planning period; past entries are not recalculated.
+
 **Currencies**
 
 - Each subsection and each location has exactly one currency. Each currency has one remainder pool.

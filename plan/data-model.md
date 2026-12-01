@@ -260,6 +260,20 @@ A reconciliation is one sitting where you count some or all of your locations. F
 
 **Closing a gap.** A gap is usually untracked everyday spending from a remainder, as the spec expects. You confirm it, and the app writes an `adjustment` entry (the remainder in that location's currency −, that location −) linked to the reconciliation, and marks it `gap_adjusted`. The next count then starts from zero difference. A gap you can't explain can stay `gap_open`.
 
+## Archiving and locked fields
+
+Configuration rows are archived (`archived_at` set), never deleted. These rules keep the ledger consistent when they are:
+
+| Rule | Why |
+| --- | --- |
+| A subsection can be archived only when its balance is zero. The app first offers to move the money to another subsection or to that currency's remainder (an `allocation`) | Money never sits in a hidden subsection, so the balancing rule and reconciliation keep holding |
+| Archiving an income source requires each subsection it funds to get a new `funded_by_income_source_id` (another source of the same currency) or NULL (funded by hand) | No subsection is left pointing at a loop that no longer runs |
+| A subsection's or location's `currency` cannot change once it has any `entry_line` | Every past line's amount is in that currency; changing it would rewrite history |
+| An archived line item stops its reminders and its share of the plan; its past expenses keep their `line_item_id` | Estimate vs. actual history stays intact |
+| Remainder subsections are never archived | Each currency always has one pool |
+
+Changes to plans, estimates, priorities and minimum expected income apply from the next planning period; entries already logged are not recalculated.
+
 ## Computed values
 
 Nothing below is stored. Sums come from SQL views; plan math lives in the TypeScript domain module, where it is unit-tested. At personal scale (thousands of entries) this stays fast.
