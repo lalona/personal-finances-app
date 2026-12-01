@@ -7,7 +7,7 @@ This spec defines the domain rules for a manual, multi-currency, subsection-base
 ## Vision and principles
 
 - **Personal first, generalizable second.** Model the owner's real weekly workflow, then turn its habits into configurable rules others can adopt.
-- **Open source and community-led.** Open-source foundation; the community suggests features and the ones with strong approval get built. No monetization for now.
+- **Source-available, open to the community.** Licensed under FSL-1.1-Apache-2.0: free to read, use and modify, with competing commercial use blocked for two years per release, after which each release becomes Apache 2.0. Contributions are welcome under the contributor agreement; the community can suggest features. No monetization for now, without ruling it out.
 - **The app never moves money or changes a budget on its own.** It reminds, calculates and suggests; the user confirms every allocation, expense and budget change.
 - **Self-contained, manual inputs.** No bank feeds or outside data in v1. Everything is entered in the app.
 - **Plan conservatively.** Plan around minimum expected income, pessimistic exchange rates and estimated bills, so subsections are always covered.
@@ -161,7 +161,7 @@ Version 1 is a single-user app that runs the full allocation, expense and reconc
 | Credit cards | Caps, fixed vs. discretionary flows |  |  |
 | Reconciliation and history | Snapshots, mismatch flags, full log | Reports to share |  |
 | Habits |  | Weekly habit and cadence module (to be defined) |  |
-| Community | Open-source repo | Feature voting | Monetization (for now) |
+| Community | Public, source-available repo | Feature voting | Monetization (for now) |
 | Taxes |  |  | Handled with an accountant |
 
 ## Open questions
@@ -169,4 +169,4 @@ Version 1 is a single-user app that runs the full allocation, expense and reconc
 - [ ] Weekly habit module: how to frame the mindset and routine side (e.g. a fixed weekly eating-out schedule).
 - [x] Accumulating buffers: should a subsection's surplus ever be capped, or only flagged for the user to decide? **Decided: only flagged.**
 - [x] Cross-currency self-loans: is the loan balance tracked in the lender's currency or the borrower's? **Decided: the lender's currency.**
-- [ ] License: AGPL was chosen in planning, but the repo currently ships FSL-1.1 (Apache 2.0 future license) with a contributor agreement. Pick one and align `LICENSE`, `README.md` and `CONTRIBUTING.md`.
+- [x] License? **Decided: FSL-1.1-Apache-2.0 with a contributor agreement** (source-available; competing commercial use blocked for two years per release; keeps the option to sell commercial licenses).
