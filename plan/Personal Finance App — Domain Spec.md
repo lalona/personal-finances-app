@@ -23,7 +23,7 @@ Money is planned in **subsections**, each in one currency, and held in physical 
 | Location | A physical place where money sits (a bank account, cash, a credit card) | Currency; actual balance at last reconciliation |
 | Subsection | Money planned for one purpose, in one currency | Currency; type (obligatory, goal, or the currency's remainder pool); behavior (accumulating or pass-through); funding income source; priority; target amount and date; payment currency |
 | Line Item | An estimated cost inside a subsection (rent, electricity, Netflix) | Estimate; cadence; payment currency |
-| Entry | Any recorded movement of money | Kind: income, allocation, expense, transfer between locations, currency conversion, self-loan or repayment |
+| Entry | Any recorded movement of money | Kind: income, allocation, expense, transfer between locations, currency conversion, self-loan or repayment, reconciliation adjustment, opening balance |
 | Self-Loan | Money borrowed from one or more subsections to cover another | Lender; borrower; amount; repayment plan; balance remaining |
 | Reconciliation Snapshot | Actual balances of every location at a point in time | Date; balance per location; mismatch flagged |
 | Household / Member | Who owns the data and who can see or edit it (later) | Members; roles (owner, viewer) |
@@ -138,7 +138,7 @@ A pass-through subsection with a weekly amount, funded and marked as given each 
 Reconciliation checks that the money the plan says exists is really there.
 
 - The user enters the actual balance of any set of locations (bank account, cash, card).
-- Expected location balance = income received − expenses logged ± transfers, conversions, self-loans and adjustments recorded in that location.
+- Expected location balance = opening balance + income received − expenses logged ± transfers, conversions, self-loans and adjustments recorded in that location.
 - If a location's actual balance differs from the expected one, the app flags it ("something doesn't add up") and shows the difference.
 - Untracked everyday spending from the remainder pool shows up here as the gap, not as individual expenses. Confirming the gap records one adjustment against that currency's remainder pool.
 

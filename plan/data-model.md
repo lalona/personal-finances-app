@@ -101,6 +101,8 @@ These are the tables you configure: where money comes from, where it physically 
 
 A credit card is a location whose balance is negative (money owed). Paying it off is a transfer from a bank location.
 
+**Adding a location that already holds money.** Creating a location writes one `opening_balance` entry for whatever it holds (or owes) that day, so the ledger balances from day one (see the ledger).
+
 **`subsection`**: money planned for one purpose, in one currency.
 
 | Column | Type | Notes |
@@ -193,7 +195,10 @@ Every movement of money is one `entry` with two or more `entry_line` rows. Each 
 | `loan_draw` | lender subsection(s) −, borrower subsection + | only when currencies differ: same as a conversion |
 | `loan_repayment` | payer subsection −, lender subsection(s) + | only when currencies differ |
 | `adjustment` | that currency's remainder − | the location with the gap − |
+| `opening_balance` | that currency's remainder + (− for a card that starts out owing) | the new location + (− when owing) |
 | `reversal` | every line of the reversed entry, signs flipped | same |
+
+An **opening balance** records what a location already held, or owed, when you added it to the app. There is at most one per location, written when the location is created; a wrong one is corrected like any entry, with a reversal and a new one. Keeping it separate from income means reports never count money you already had as money you earned.
 
 An **unexpected inflow** is an `income` entry with no income source. Its money lands in the remainder, and the user then sends it with an allocation (topping up a subsection), a loan repayment, or an expense: the three options from the spec. Split funding needs nothing special: one expense entry has a line in each paying subsection and location.
 
