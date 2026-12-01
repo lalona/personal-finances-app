@@ -1,8 +1,8 @@
 # Personal Finance App — Domain Spec
 
-Nov 20, 2026 · @Eduardo
+Nov 20, 2026 · @Eduardo · Revised Nov 30, 2026: buckets removed; subsections and locations each carry their own currency. Table-level detail lives in [data-model.md](./data-model.md).
 
-This spec defines the domain rules for a manual, multi-currency, bucket-based personal finance app. It is built around one proven workflow first, then generalized for others. Technical architecture is deliberately out of scope until these rules are settled.
+This spec defines the domain rules for a manual, multi-currency, subsection-based personal finance app. It is built around one proven workflow first, then generalized for others. Technical architecture is deliberately out of scope until these rules are settled.
 
 ## Vision and principles
 
@@ -10,22 +10,21 @@ This spec defines the domain rules for a manual, multi-currency, bucket-based pe
 - **Open source and community-led.** Open-source foundation; the community suggests features and the ones with strong approval get built. No monetization for now.
 - **The app never moves money or changes a budget on its own.** It reminds, calculates and suggests; the user confirms every allocation, expense and budget change.
 - **Self-contained, manual inputs.** No bank feeds or outside data in v1. Everything is entered in the app.
-- **Plan conservatively.** Plan around minimum expected income, pessimistic exchange rates and estimated bills, so buckets are always covered.
+- **Plan conservatively.** Plan around minimum expected income, pessimistic exchange rates and estimated bills, so subsections are always covered.
 - **Low cognitive overhead.** Don't track every small expense. Plan periodic costs ahead as subsections; untracked everyday spending shows up as the remainder.
 
 ## Core concepts
 
-Money is planned in **subsections** inside single-currency **buckets**, and held in physical **locations** that are reconciled against reality.
+Money is planned in **subsections**, each in one currency, and held in physical **locations** that are reconciled against reality. Subsections and locations are independent of each other: they meet only in the ledger of entries.
 
 | Concept | What it is | Key attributes |
 | --- | --- | --- |
-| Income Source | A stream of money coming in (a salary, rental income in another currency) | Currency; planning cadence (weekly, bi-weekly, monthly, yearly); minimum expected amount; arrival: fixed or irregular |
-| Bucket | A logical pool of money in one currency (a home-currency bucket, a foreign-currency bucket) | Currency; its locations; its subsections |
-| Location | A physical place where bucket money sits (a bank account, cash) | Bucket; actual balance at last reconciliation |
-| Subsection | A division of a bucket that money is allocated to | Type (obligatory or goal); behavior (accumulating or pass-through); priority; target amount and date; payment currency |
+| Income Source | A stream of money coming in (a salary, rental income in another currency) | Currency; planning cadence (weekly, bi-weekly, monthly, yearly); minimum expected amount; arrival: fixed or irregular; the subsections it funds |
+| Location | A physical place where money sits (a bank account, cash, a credit card) | Currency; actual balance at last reconciliation |
+| Subsection | Money planned for one purpose, in one currency | Currency; type (obligatory, goal, or the currency's remainder pool); behavior (accumulating or pass-through); funding income source; priority; target amount and date; payment currency |
 | Line Item | An estimated cost inside a subsection (rent, electricity, Netflix) | Estimate; cadence; payment currency |
 | Entry | Any recorded movement of money | Kind: income, allocation, expense, transfer between locations, currency conversion, self-loan or repayment |
-| Self-Loan | Money borrowed from one subsection or bucket to cover another | Lender; borrower; amount; repayment plan; balance remaining |
+| Self-Loan | Money borrowed from one or more subsections to cover another | Lender; borrower; amount; repayment plan; balance remaining |
 | Reconciliation Snapshot | Actual balances of every location at a point in time | Date; balance per location; mismatch flagged |
 | Household / Member | Who owns the data and who can see or edit it (later) | Members; roles (owner, viewer) |
 
@@ -39,7 +38,7 @@ Money is planned in **subsections** inside single-currency **buckets**, and held
 - **Accumulating:** builds toward a target, and keeps any surplus (most subsections).
 - **Pass-through:** funded and fully paid out every cycle (a partner's weekly allowance, discretionary credit-card spending).
 
-Debts sit as their own subsection or as a line item inside one (a $35/month laptop payment split into weekly allocations). Rental property maintenance and operating costs are a dedicated subsection in the relevant bucket.
+Debts sit as their own subsection or as a line item inside one (a $35/month laptop payment split into weekly allocations). Rental property maintenance and operating costs are a dedicated subsection funded by the rental income.
 
 ## The allocation loop
 
@@ -47,10 +46,10 @@ Each income source runs its own allocation loop on a fixed planning cadence, eve
 
 1. **Reminder.** The app reminds the user that a planning period is due (weekly paycheck, monthly rent).
 2. **Log the income.** The user enters the actual amount received and the date it arrived. Both are editable.
-3. **Allocate.** The app proposes the planned amount for each subsection, in priority order, based on the *minimum expected income*. The user confirms or adjusts each one: more into a subsection, or less when needed.
-4. **Remainder.** Whatever is not allocated stays in the bucket as the remainder pool for everyday spending (groceries, gas).
+3. **Allocate.** The app proposes the planned amount for each subsection that this income source funds, in priority order, based on the *minimum expected income*. The user confirms or adjusts each one: more into a subsection, or less when needed.
+4. **Remainder.** Whatever is not allocated goes to the remainder pool for that currency, for everyday spending (groceries, gas).
 5. **Move the money.** The user moves the money into its physical locations and records any transfers.
-6. **Reconcile.** The user enters actual location balances; the app compares them with the bucket's expected total and flags any mismatch.
+6. **Reconcile.** The user enters actual location balances; the app compares each one with what the ledger expects there and flags any mismatch.
 
 **Two dates on every income entry**
 
@@ -81,7 +80,7 @@ Every planned value has an estimate and an actual; the app records the differenc
 
 **What the app shows**
 
-- **Ahead of target:** a subsection holds more than its plan requires (from the 4-week buffer or a lower bill). The surplus stays in that subsection.
+- **Ahead of target:** a subsection holds more than its plan requires (from the 4-week buffer or a lower bill). The surplus stays in that subsection and is only flagged, never capped.
 - **Behind target:** a subsection will not reach its target by its date at the current contribution.
 - **Suggestions only:** the app may suggest adjusting future contributions or estimates (later from historical bills and rates). The user approves and edits the budget manually.
 
@@ -115,19 +114,20 @@ Money outside any income source's plan is logged as an **unexpected inflow**, an
 
 **Self-loans**
 
-- Borrow from a specific subsection, spread across savings, or from a **different bucket**.
+- Borrow from a specific subsection, spread across several savings subsections, or from a subsection in a **different currency**.
 - Repaid by temporarily increasing the borrower's contribution until the balance reaches zero.
-- **Cross-currency loans:** the repayment plan is set as accurately as possible up front; the amount actually moved or received is what reduces the loan balance.
+- **Several lenders:** the user chooses how each repayment is split between them, pre-filled by each lender's share of the principal.
+- **Cross-currency loans:** the loan balance is tracked in the **lender's currency**. The repayment plan is set as accurately as possible up front; the amount the lender actually receives is what reduces the loan balance.
 
 **Currencies**
 
-- Each bucket has exactly one currency.
-- A subsection's **payment currency** may differ from its bucket's currency (a bill charged in a foreign currency, funded from a home-currency bucket).
+- Each subsection and each location has exactly one currency. Each currency has one remainder pool.
+- A subsection's **payment currency** may differ from its own currency (a bill charged in a foreign currency, funded from a home-currency subsection).
 - Exchange rates are entered manually. Planning uses a conservative, pessimistic rate; the actual rate is logged at payment.
 
 **Split funding**
 
-One expense can be covered from several buckets through configuration, with no special feature. Example: a mortgage funded 40% from a subsection in a foreign-currency bucket and 60% from a subsection in a home-currency bucket. It is fully covered when both are funded.
+One expense can be covered from several subsections through configuration, with no special feature. Example: a mortgage funded 40% from a foreign-currency subsection funded by rental income and 60% from a home-currency subsection funded by salary. It is fully covered when both are funded.
 
 **Partner allowance**
 
@@ -137,10 +137,10 @@ A pass-through subsection with a weekly amount, funded and marked as given each 
 
 Reconciliation checks that the money the plan says exists is really there.
 
-- The user enters the actual balance of each location (bank account, cash) in a bucket.
-- Expected bucket total = income received − expenses logged ± transfers, conversions and self-loans.
-- If the sum of location balances differs from the expected total, the app flags it ("something doesn't add up") and shows the difference.
-- Untracked everyday spending from the remainder pool shows up here as the gap, not as individual expenses.
+- The user enters the actual balance of any set of locations (bank account, cash, card).
+- Expected location balance = income received − expenses logged ± transfers, conversions, self-loans and adjustments recorded in that location.
+- If a location's actual balance differs from the expected one, the app flags it ("something doesn't add up") and shows the difference.
+- Untracked everyday spending from the remainder pool shows up here as the gap, not as individual expenses. Confirming the gap records one adjustment against that currency's remainder pool.
 
 **History**
 
@@ -154,10 +154,10 @@ Version 1 is a single-user app that runs the full allocation, expense and reconc
 | --- | --- | --- | --- |
 | Users | One user | Household with members and roles (partner as viewer); data owned by a household from day one |  |
 | Income | Multiple sources and currencies, fixed cadences, received vs. planning date, minimum expected income |  | Bank feeds and outside data |
-| Buckets and subsections | Buckets, locations, subsections, line items, types, behaviors, priorities |  |  |
+| Subsections and locations | Locations, subsections, line items, types, behaviors, funding sources, priorities |  |  |
 | Expenses | Reminders, manual logging, estimate vs. actual, ahead/behind flags | Suggested estimates from historical bills |  |
 | Currencies | Manual exchange rates, payment currency per subsection | Historical exchange-rate insights | Live rate feeds |
-| Self-loans | Within and across buckets, repayment plans |  |  |
+| Self-loans | Within and across currencies, repayment plans |  |  |
 | Credit cards | Caps, fixed vs. discretionary flows |  |  |
 | Reconciliation and history | Snapshots, mismatch flags, full log | Reports to share |  |
 | Habits |  | Weekly habit and cadence module (to be defined) |  |
@@ -167,6 +167,6 @@ Version 1 is a single-user app that runs the full allocation, expense and reconc
 ## Open questions
 
 - [ ] Weekly habit module: how to frame the mindset and routine side (e.g. a fixed weekly eating-out schedule).
-- [ ] Accumulating buffers: should a subsection's surplus ever be capped, or only flagged for the user to decide?
-- [ ] Cross-bucket self-loans: is the loan balance tracked in the lender's currency or the borrower's?
-- [ ] Open-source license: permissive (MIT) or copyleft (AGPL)?
+- [x] Accumulating buffers: should a subsection's surplus ever be capped, or only flagged for the user to decide? **Decided: only flagged.**
+- [x] Cross-currency self-loans: is the loan balance tracked in the lender's currency or the borrower's? **Decided: the lender's currency.**
+- [ ] License: AGPL was chosen in planning, but the repo currently ships FSL-1.1 (Apache 2.0 future license) with a contributor agreement. Pick one and align `LICENSE`, `README.md` and `CONTRIBUTING.md`.

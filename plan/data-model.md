@@ -1,0 +1,324 @@
+# Personal Finance App — Data Model v1
+
+Nov 30, 2026 · @lalona
+
+The model has 13 tables in SQLite: planning structure that you configure, and an append-only ledger of entries that records every money movement. Balances are never stored; they are always computed from the ledger.
+
+## Conventions
+
+These rules apply to every table. They go into `CLAUDE.md` so Claude Code follows them.
+
+| Topic | Rule | Why |
+| --- | --- | --- |
+| IDs | `TEXT` UUIDv7 on every table | Time-ordered and unique across devices, so entry-level sync can merge later without clashes |
+| Money | `INTEGER` minor units (cents), always with its currency next to it | No floating-point rounding |
+| Exchange rates | `INTEGER` scaled by 10⁸, named `rate_e8`, meaning units of the *to* currency per 1 unit of the *from* currency | Exact, same idea as cents |
+| Business dates | `TEXT` `YYYY-MM-DD` (received date, planning date, due date) | No time zone shifts on a date |
+| Timestamps | `TEXT` ISO 8601 in UTC (`created_at`, `updated_at`, `archived_at`) | Ordering and audit |
+| Ownership | `household_id` on every table | The spec says a household owns the data from day one |
+| Enums | `TEXT` with a `CHECK` constraint | Readable in the database file, enforced by SQLite |
+| Ledger | `entry` and `entry_line` rows are never updated or deleted | The permanent history the spec asks for |
+| Configuration | Income sources, subsections, locations, line items etc. can be edited, but are archived (`archived_at`), never deleted | Old entries keep pointing at them |
+
+**Editing a logged entry.** The spec says income amounts and dates are editable. In the app it looks like an edit; underneath, the app writes a reversal of the old entry plus a new entry. History keeps both, and normal screens hide reversed pairs.
+
+## Overview
+
+```mermaid
+erDiagram
+    household ||--o{ member : has
+    income_source ||--o{ subsection : "funds (one source per subsection)"
+    income_source }o--o| location : "default location"
+    subsection ||--o{ line_item : "estimated bills"
+    exchange_rate }o..o{ line_item : "converts estimates"
+    entry ||--|{ entry_line : "two or more"
+    entry_line }o--o| subsection : "planned side"
+    entry_line }o--o| location : "physical side"
+    entry }o--o| loan : "draws, repayments"
+    loan ||--|{ loan_lender : lenders
+    loan }o--|| subsection : borrower
+    loan_lender }o--|| subsection : lender
+    reconciliation ||--|{ reconciliation_balance : "one per location"
+    reconciliation_balance }o--|| location : counts
+```
+
+Subsections and locations don't reference each other: they meet in `entry_line`, which points at either a subsection or a location and carries its currency. Every table also carries `household_id`.
+
+## Ownership and settings
+
+v1 creates one household with one owner member. The tables exist now so adding a partner as viewer later needs no migration of existing data.
+
+**`household`**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | TEXT | UUIDv7 |
+| `name` | TEXT | e.g. "Home" |
+| `home_currency` | TEXT | ISO 4217, e.g. `USD`. Used for totals across currencies |
+| `weeks_per_month` | TEXT | `'4'` (default, builds a buffer) or `'4.3'`. Stored as text to keep it exact |
+| `week_starts_on` | INTEGER | 1 = Monday … 7 = Sunday. Anchors weekly planning periods |
+| `created_at`, `updated_at` | TEXT | |
+
+**`member`**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | TEXT | UUIDv7 |
+| `household_id` | TEXT | → `household` |
+| `display_name` | TEXT | |
+| `role` | TEXT | `owner` \| `viewer` |
+| `microsoft_account_id` | TEXT | Nullable. Set when the member signs in for sync |
+
+One extra table, **`app_meta`**, holds device-local values (sync ETag, last sync time, device ID) as key/value pairs. It is not part of the household's data and is excluded from sync. The schema version itself uses SQLite's built-in `PRAGMA user_version`.
+
+## Planning structure
+
+These are the tables you configure: where money comes from, where it physically sits, and what it is planned for. From here on, every table also has `id`, `household_id`, `created_at`, `updated_at` and `archived_at`; they are left out of the column lists.
+
+**`income_source`**: a stream of money coming in.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `name` | TEXT | "Weekly paycheck", "Rental income" |
+| `currency` | TEXT | ISO 4217. Income lands in this currency's remainder pool |
+| `default_location_id` | TEXT | → `location` of the same currency. Pre-selected when logging |
+| `cadence` | TEXT | `weekly` \| `biweekly` \| `monthly` \| `yearly` |
+| `anchor_date` | TEXT | A date in the first planning period. Planning dates are computed from cadence + anchor |
+| `arrival` | TEXT | `fixed` \| `irregular` |
+| `min_expected_cents` | INTEGER | Allocation proposals are based on this |
+
+**`location`**: a physical place where money sits.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `name` | TEXT | "Checking", "Cash", "Visa", "Wise USD" |
+| `currency` | TEXT | ISO 4217. A location holds one currency; a multi-currency account is one location per currency |
+| `kind` | TEXT | `bank` \| `cash` \| `credit_card` \| `other` |
+| `self_cap_cents` | INTEGER | Credit cards only: the self-imposed limit (e.g. 30000) |
+| `payoff_weeks` | INTEGER | Credit cards only: 1–4, how fast the cap should be cleared |
+
+**How money is grouped.** There are no buckets. Every subsection and every location has a currency, and the two meet only in the ledger. All subsections in a currency, including its remainder pool, always add up to all locations in that currency. Each income source funds its own set of subsections, so two incomes in the same currency never propose the same subsection.
+
+A credit card is a location whose balance is negative (money owed). Paying it off is a transfer from a bank location.
+
+**`subsection`**: money planned for one purpose, in one currency.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `name` | TEXT | |
+| `currency` | TEXT | ISO 4217. Fixed after the first entry |
+| `role` | TEXT | `obligatory` \| `goal` \| `remainder`. The app keeps exactly one `remainder` subsection per currency: the pool for everyday spending and unallocated income |
+| `behavior` | TEXT | `accumulating` \| `pass_through` |
+| `funded_by_income_source_id` | TEXT | → `income_source`. The one source whose allocation loop proposes this subsection. NULL = funded only by hand (e.g. a goal you top up from unexpected income) |
+| `priority` | INTEGER | Order within its income source's loop; 1 = funded first. Obligatory ones default to the top |
+| `plan_kind` | TEXT | `recurring` \| `dated` \| `line_items` \| `none` |
+| `amount_cents` | INTEGER | `recurring`: amount per cadence |
+| `cadence` | TEXT | `recurring`: weekly … yearly |
+| `target_cents` | INTEGER | `dated`: the goal |
+| `target_date` | TEXT | `dated`: when it's needed |
+| `start_date` | TEXT | Optional. Contributions are planned from this date (the spec's "goal starts December 1") |
+| `payment_currency` | TEXT | Defaults to the subsection's currency; can differ (a bill charged in another currency) |
+
+With `plan_kind = line_items`, the subsection's plan is the sum of its line items.
+
+**`line_item`**: an estimated cost inside a subsection.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `subsection_id` | TEXT | → `subsection` |
+| `name` | TEXT | "Electricity", "Netflix" |
+| `estimate_cents` | INTEGER | In `payment_currency` |
+| `payment_currency` | TEXT | Defaults to the subsection's |
+| `cadence` | TEXT | weekly … yearly |
+| `next_due_date` | TEXT | Drives the "due now" reminders; advances by cadence after each payment |
+| `share_bp` | INTEGER | Basis points of the bill this line item covers. 10000 = 100%. Split funding: a mortgage is two line items, 4000 in a subsection funded by rental income and 6000 in one funded by salary |
+
+**`exchange_rate`**: manually entered rates.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `from_currency`, `to_currency` | TEXT | |
+| `rate_e8` | INTEGER | Units of `to` per 1 unit of `from`, × 10⁸ |
+| `kind` | TEXT | `planning` (the pessimistic rate used to convert estimates) \| `observed` (a rate seen on a real conversion) |
+| `effective_date` | TEXT | The latest `planning` rate on or before a date is the one used |
+
+Rates used on actual conversions and payments are also stored on the entry lines themselves, so history never depends on this table.
+
+## The ledger
+
+Every movement of money is one `entry` with two or more `entry_line` rows. Each line moves an amount in or out of either a **subsection** (where money is planned) or a **location** (where money physically sits). Keeping both sides in one ledger is what makes reconciliation possible.
+
+**The balancing rule:** within one entry, for each currency, the subsection lines and the location lines change by the same total. Your planned money and your physical money in each currency therefore always agree, and any gap at reconciliation is something that happened outside the app.
+
+**The currency rule:** a line's amount is in the currency of its subsection or location. Money changes currency only through a `conversion` (or a cross-currency loan), which records the actual rate.
+
+**`entry`**: the header, one per event.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `kind` | TEXT | See the table below |
+| `occurred_on` | TEXT | When it happened. For income, the **received date** |
+| `planning_date` | TEXT | Income and allocations only: the period the cadence assigns it to |
+| `income_source_id` | TEXT | Income: → `income_source`. NULL = an **unexpected inflow** |
+| `parent_entry_id` | TEXT | Ties an allocation to the income it splits up |
+| `line_item_id` | TEXT | Expense: which bill was paid, for estimate vs. actual |
+| `loan_id` | TEXT | Loan draws and repayments: → `loan` |
+| `reconciliation_id` | TEXT | Adjustments: the reconciliation that found the gap |
+| `reverses_entry_id` | TEXT | Reversals: the entry being cancelled |
+| `note` | TEXT | |
+| `created_by` | TEXT | → `member` |
+
+**`entry_line`**: one movement inside an entry.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `entry_id` | TEXT | → `entry` |
+| `subsection_id` | TEXT | Exactly one of `subsection_id` or `location_id` is set |
+| `location_id` | TEXT | |
+| `currency` | TEXT | The subsection's or location's currency, copied for the balancing check |
+| `amount_cents` | INTEGER | Signed, in that currency. + money in, − money out |
+| `orig_amount_cents` | INTEGER | Nullable. When paid or converted in another currency: the amount in that currency |
+| `orig_currency` | TEXT | |
+| `rate_e8` | INTEGER | The actual rate used, × 10⁸ |
+
+**Entry kinds and the lines each one writes**
+
+| Kind | Subsection lines | Location lines |
+| --- | --- | --- |
+| `income` | that currency's remainder + | receiving location + |
+| `allocation` | remainder −, each funded subsection + (sums to zero) | none |
+| `expense` | paying subsection(s) − | paying location(s) − (a card's balance goes more negative) |
+| `transfer` | none | from location −, to location + (same currency) |
+| `conversion` | source subsection − in currency A, destination subsection + in currency B | location − in A, location + in B; the B lines carry the actual rate |
+| `loan_draw` | lender subsection(s) −, borrower subsection + | only when currencies differ: same as a conversion |
+| `loan_repayment` | payer subsection −, lender subsection(s) + | only when currencies differ |
+| `adjustment` | that currency's remainder − | the location with the gap − |
+| `reversal` | every line of the reversed entry, signs flipped | same |
+
+An **unexpected inflow** is an `income` entry with no income source. Its money lands in the remainder, and the user then sends it with an allocation (topping up a subsection), a loan repayment, or an expense: the three options from the spec. Split funding needs nothing special: one expense entry has a line in each paying subsection and location.
+
+## Self-loans
+
+A loan's balance is tracked in the **lender's currency**, as decided. It always equals what was lent minus what has actually come back to the lender, so a cross-currency repayment reduces it by the amount *received*, at whatever rate applied that day.
+
+**`loan`**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `name` | TEXT | "Car repair from emergency fund" |
+| `borrower_subsection_id` | TEXT | → `subsection` that received the money |
+| `lender_currency` | TEXT | All lending subsections share this currency, so the balance has one currency |
+| `repay_amount_cents` | INTEGER | Planned repayment per period, in the **borrower's** currency (what you set aside) |
+| `repay_cadence` | TEXT | weekly … yearly |
+| `repay_start_date` | TEXT | |
+| `closed_at` | TEXT | Set when the balance reaches zero |
+
+**`loan_lender`**: which subsections lent and how much. One row for a single lender; several when the loan is "spread across savings".
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `loan_id` | TEXT | → `loan` |
+| `subsection_id` | TEXT | → lending subsection (can be a remainder pool) |
+| `principal_cents` | INTEGER | Amount lent, in the lender currency |
+
+**How it plays out**
+
+- **Draw:** a `loan_draw` entry moves money from the lender subsection(s) to the borrower. If the currencies differ, it is also a conversion and the borrower line records the actual rate.
+- **Repayment:** during an allocation, the app proposes the planned repayment as an extra line, the "temporarily increased contribution" from the spec. Confirming writes a `loan_repayment` entry that credits the lender subsections. With several lenders you choose the split each time, pre-filled by share of principal.
+- **Balance per lender** = `principal_cents` − the sum of that lender's repayment lines. Loan balance = the sum over lenders. When it hits zero the app sets `closed_at`.
+
+## Reconciliation
+
+A reconciliation is one sitting where you count some or all of your locations. For each location, the app compares your count with what the ledger expects there: the sum of all its location lines.
+
+**`reconciliation`**: one counting session.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `as_of` | TEXT | Date of the count |
+| `status` | TEXT | `matched` \| `gap_open` \| `gap_adjusted` |
+
+**`reconciliation_balance`**: one row per location counted.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `reconciliation_id` | TEXT | → `reconciliation` |
+| `location_id` | TEXT | → `location` |
+| `actual_cents` | INTEGER | What you entered, in the location's currency |
+| `expected_cents` | INTEGER | What the ledger said at that moment, frozen for history |
+| `difference_cents` | INTEGER | Actual − expected |
+
+**Closing a gap.** A gap is usually untracked everyday spending from a remainder, as the spec expects. You confirm it, and the app writes an `adjustment` entry (the remainder in that location's currency −, that location −) linked to the reconciliation, and marks it `gap_adjusted`. The next count then starts from zero difference. A gap you can't explain can stay `gap_open`.
+
+## Computed values
+
+Nothing below is stored. Sums come from SQL views; plan math lives in the TypeScript domain module, where it is unit-tested. At personal scale (thousands of entries) this stays fast.
+
+| Value | How it's computed | Where |
+| --- | --- | --- |
+| Subsection balance | Sum of its `entry_line` amounts | View `v_subsection_balance` |
+| Location balance | Sum of its `entry_line` amounts | View `v_location_balance` |
+| Currency total | Sum of location balances in that currency (equals the sum of subsection balances in it, by the balancing rule) | View `v_currency_total` |
+| Available to lend | Sum of goal and remainder balances in a currency, minus what's already lent out | Domain |
+| Next target | `dated`: `target_cents` by `target_date`. `recurring` / `line_items`: the next amount due by `next_due_date` | Domain |
+| Planned contribution | Recurring: amount ÷ periods per cadence (4 or 4.3 weeks a month). Dated: (target − balance) ÷ periods left, counted from the later of planning date and `start_date`. Line items: estimate × `share_bp` ÷ 10000, converted at the planning rate. Rounded up to the cent | Domain |
+| Allocation proposal | The subsections funded by that income source, in priority order, until the minimum expected income runs out | Domain |
+| Behind target | Balance + planned contribution × periods left < next target | Domain |
+| Surplus (flag only) | Balance − (next target − planned contribution × periods left). Above zero = **ahead**; the money stays, nothing is capped | Domain |
+| Pass-through leftover | A pass-through subsection with a non-zero balance after its cycle is flagged | Domain |
+| Expense variance | Actual (− the expense lines) − the line item's estimate × share | Domain |
+| Loan balance | Per lender: principal − repayments received. Loan: sum of lenders | View `v_loan_balance` |
+| Card status | Balance vs. `self_cap_cents`; suggested weekly payoff = owed ÷ `payoff_weeks` | Domain |
+| Reminders | Income: a planning period with no income entry for it. Bills: a line item whose `next_due_date` has arrived with no expense for it | Domain |
+
+## Worked examples
+
+Each scenario from the spec, traced through the tables. The currencies (USD for salary, MXN for rental income) are illustrative. Amounts are shown in currency units for reading; the database stores cents.
+
+**1. Weekly paycheck: log and allocate.** $1,250 lands in Checking on Nov 30.
+
+| Entry | Line | Amount |
+| --- | --- | --- |
+| `income` (received and planning date Nov 30) | USD remainder | +1,250.00 |
+| | Checking | +1,250.00 |
+| `allocation` (parent = the income) | USD remainder | −500.00 |
+| | Rent | +400.00 |
+| | Electricity | +37.50 |
+| | Emergency fund | +62.50 |
+
+Rent, Electricity and Emergency fund are the subsections funded by the paycheck, proposed in priority order. The $750 left in the USD remainder is the everyday spending pool. Checking holds $1,250 and the USD subsections add up to $1,250, so USD balances.
+
+**2. Tenant pays early.** A $3,000 goal over five months starts Dec 1 (`start_date`). Rent arrives Nov 20. The `income` entry has `occurred_on` = Nov 20 and `planning_date` = Dec 1. The money can be allocated on Nov 20, but planned contributions are still counted from Dec 1, so the goal's timeline does not move earlier.
+
+**3. Variable bill.** Electricity is estimated at $150 and comes in at $170, paid from Checking.
+
+| Entry | Line | Amount |
+| --- | --- | --- |
+| `expense` (line item = Electricity) | Electricity | −170.00 |
+| | Checking | −170.00 |
+
+Variance = +$20 over the estimate. If the subsection held $150, its balance is now −$20; the app flags it and suggests covering it from the remainder with a $20 allocation.
+
+**4. Cross-currency self-loan.** Borrow MXN 10,000 from the MXN emergency fund for a USD car repair. Converted at 17.25 MXN per USD.
+
+| Entry | Line | Amount |
+| --- | --- | --- |
+| `loan_draw` | MXN emergency fund | −MXN 10,000.00 |
+| | MXN bank account | −MXN 10,000.00 |
+| | Car repair | +$579.71 (orig MXN 10,000, rate recorded) |
+| | Checking | +$579.71 |
+
+Loan balance: MXN 10,000.00 (lender currency). Later, a $300 repayment converts at 18.10 MXN per USD, so MXN 5,430.00 arrives back in the emergency fund. Balance: 10,000 − 5,430 = **MXN 4,570.00**, whatever the dollars were.
+
+**5. Reconciliation gap.** The ledger expects Checking $2,140 and Cash $200. You count Checking $2,140 and Cash $72: a −$128 gap, all in Cash. Cash is a USD location, so confirming it writes an `adjustment` entry (USD remainder −128.00, Cash −128.00). That $128 is the untracked everyday spending, recorded once as a gap, never as individual expenses.
+
+## Design calls
+
+These go beyond the spec. All are confirmed.
+
+1. **The remainder is a subsection.** Each currency gets one system subsection with role `remainder`, so every planned dollar lives in exactly one subsection and the ledger needs no special case.
+2. **Every income, expense and transfer names its location.** This is what lets reconciliation show the gap per location. It costs one extra tap when logging (pre-filled from the income source or the last location used).
+3. **Repayments split across lenders as you choose each time.** When a loan has several lenders, each repayment asks which lender(s) get it and how much. The amounts are pre-filled by share of principal, so accepting is one tap.
+4. **A subsection can go negative.** An overrun bill shows as a negative balance and a flag, rather than being blocked, so you can log reality first and fix the plan after.
+5. **Credit cards are locations with a negative balance,** and can carry spending from any subsection in their currency. A card charged in two currencies is two locations.
+6. **One planning rate per currency pair at a time.** The latest `planning` rate applies to all estimates in that pair; there are no per-bill rates.
