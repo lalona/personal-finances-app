@@ -131,4 +131,5 @@ The feature needs one new table, three new columns and one new subsection role; 
 
 - **Opening balances land in Unassigned**, not in spending money. When an account is added with money in it, or at first-time setup, whatever isn't given a starting balance in a subsection waits in Unassigned, so it never silently becomes this week's spending money.
 - **This replaces the card's pass-through subsection.** The domain spec covered discretionary card spending with a dedicated pass-through subsection; it now comes out of spending money with a prepay amount.
+- **Card payment suggestion tops the card back up to the prepay amount:** prepay − current card balance. When the card is borrowing this equals borrowed + prepay ($40 + $100 = $140); when some prepay is left (e.g. $12.30) it is less ($87.70), so the card never holds more than one week's prepay.
 - **Spends are `expense` entries from the remainder** with an optional category; no new entry kind is needed.

@@ -304,7 +304,7 @@ Nothing below is stored. Sums come from SQL views; plan math lives in the TypeSc
 | Pass-through leftover | A pass-through subsection with a non-zero balance after its cycle is flagged | Domain |
 | Expense variance | Actual (− the expense lines) − the line item's estimate × share | Domain |
 | Loan balance | Per lender: principal − repayments received. Loan: sum of lenders | View `v_loan_balance` |
-| Card status | Balance > 0: prepaid left. Balance < 0: borrowed from next period, still bounded by `self_cap_cents`. Week-close payment suggestion = amount owed + `prepay_cents` | Domain |
+| Card status | Balance > 0: prepaid left. Balance < 0: borrowed from next period, still bounded by `self_cap_cents`. Week-close payment suggestion = `prepay_cents` − card balance (equals owed + prepay when the card is negative; less when some prepay is left) | Domain |
 | Spending period | Start and end from the planning periods of the currency's `is_spending_period_source`. Available = remainder balance right after that period's allocation; carried = remainder balance just before it; spent = spends in the period; untracked = adjustments in the period; left = current remainder balance | Domain |
 | Category totals | Sum of spends per `spending_category_id` in the period (NULL = Unlabeled) | Domain |
 | Reminders | Income: a planning period with no income entry for it. Bills: a line item whose `next_due_date` has arrived with no expense for it | Domain |
