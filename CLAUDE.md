@@ -1,0 +1,76 @@
+# Simple Financial App
+
+A manual, multi-currency personal finance planner. Installable PWA, local SQLite on the device, optional whole-file sync to OneDrive. No server.
+
+## Start here
+
+1. `plan/roadmap.md`: what to build next. Work one milestone per branch and pull request, in order.
+2. `plan/Personal Finance App — Domain Spec.md`, `plan/data-model.md`, `plan/weekly-spending.md`: the rules and the tables. These are the source of truth.
+3. `plan/screens.md` and `plan/mockups/*.png`: every screen with its route. Look at the mockup before building a screen.
+4. `plan/decisions.md`: platform and stack decisions. Don't change them without asking.
+
+If the docs are ambiguous or contradict each other, ask rather than guess, and update the doc in the same PR once decided.
+
+## Commands
+
+```bash
+npm install          # once
+npm run dev          # http://localhost:5173
+npm run check        # lint + typecheck + unit tests (run before every commit)
+npm run e2e          # Playwright against a production build
+npm run format       # Biome: format and fix
+npm run db:generate  # after changing apps/web/src/db/schema.ts
+```
+
+Playwright needs a browser: `npx playwright install chromium` once (in `apps/web`).
+
+## Layout
+
+```
+packages/core/        Domain rules: money, rates, IDs, ledger, cadence, allocation, loans.
+                      Plain TypeScript. No React, no database, no browser APIs. Fully unit-tested.
+apps/web/
+  src/db/             SQLite worker, Drizzle client, schema, migrations runner, repositories
+  src/routes/         One file per screen (see plan/screens.md for routes)
+  src/components/     Shared components; src/components/ui = shadcn/ui
+  drizzle/            Generated SQL migrations (committed)
+  e2e/                Playwright tests
+plan/                 Specs, roadmap, mockups
+```
+
+`apps/web` imports `@sfa/core`; core never imports from the app.
+
+## Rules that must not be broken
+
+- **Money is integer minor units (cents) with its currency.** Never floats, never `toFixed` math. Use `parseMoney`, `formatMoney`, `addMoney`, `splitByWeights` from `@sfa/core`.
+- **Exchange rates are integers × 10⁸** (`rate_e8`), "units of `to` per one `from`". Use `convert`, `impliedRate`, `parseRate` from `@sfa/core`.
+- **IDs are UUIDv7** (`newId()`), generated on the device.
+- **The ledger is append-only.** Never `UPDATE` or `DELETE` rows in `entry` or `entry_line`. Corrections are a `reversal` entry plus a new entry.
+- **Every entry balances per currency**, and each line is on a subsection XOR a location. Validate in core before writing; write an entry and its lines in one transaction.
+- **Configuration rows are archived, never deleted** (`archived_at`). Follow "Archiving and locked fields" in `data-model.md`.
+- **`household_id` on every table** except `app_meta` (device-local, never synced).
+- **Schema changes go through Drizzle migrations.** Edit `schema.ts`, run `npm run db:generate`, commit the SQL. Never edit a migration that is already on `main`. The app applies migrations at start-up and tracks them in `PRAGMA user_version`.
+- **Balances are computed from entry lines**, not stored.
+
+## How to write code here
+
+- Domain logic goes in `packages/core` with unit tests first. Screens call repository functions in `apps/web/src/db/repo`, wrapped in TanStack Query (`useQuery` for reads, `useMutation` + `queryClient.invalidateQueries` after writes).
+- Screens never talk to the worker directly; use `db` from `@/db/client` inside repository functions.
+- Forms: React Hook Form + Zod. Money inputs take text and parse with `parseMoney`; show the error inline.
+- UI: shadcn/ui components (`npx shadcn@latest add <name>` in `apps/web`) and the tokens in `src/index.css` (`bg-primary`, `text-muted-foreground`, `bg-warning-soft`...). No raw hex colors in components.
+- Copy: use the wording in the mockups. Plain language; the UI says "spending money" for the `remainder` subsection and "Unassigned" for `unassigned`.
+- Accessibility: real buttons and links, labels on every input, 44 px touch targets, visible focus.
+- Phone first (max width `max-w-md`). Desktop layout is a later milestone.
+- Tests: Vitest for core and repositories (in-memory SQLite works in Node, see `src/db/migrate.test.ts`); Playwright for the flows each milestone lists.
+- Formatting and lint: Biome (single quotes, 2 spaces, 120 columns). Run `npm run format`.
+
+## Git
+
+- Branch from `main`: `feat/m1-data-foundation`, `fix/...`, `docs/...`.
+- Small, focused commits. `npm run check` must pass before committing.
+- Open a PR per milestone; CI runs lint, typecheck, unit and e2e tests. Merging to `main` deploys to GitHub Pages.
+- Don't commit secrets. `.env.local` is ignored; public config uses `VITE_` variables.
+
+## License
+
+FSL-1.1-Apache-2.0. Contributions require the agreement in `CONTRIBUTING.md`.

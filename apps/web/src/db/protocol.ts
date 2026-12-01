@@ -1,0 +1,21 @@
+/** Messages between the main thread (client.ts) and the database worker (worker.ts). */
+
+export type QueryMethod = 'run' | 'all' | 'values' | 'get';
+
+export type Request =
+  | { type: 'open' }
+  | { type: 'query'; sql: string; params: unknown[]; method: QueryMethod }
+  | { type: 'batch'; queries: { sql: string; params: unknown[]; method: QueryMethod }[] }
+  | { type: 'export' };
+
+export interface OpenResult {
+  /** false when OPFS is unavailable and the database lives in memory only (private windows, old browsers). */
+  persistent: boolean;
+  schemaVersion: number;
+  appliedMigrations: string[];
+  sqliteVersion: string;
+}
+
+export type WorkerMessage = { id: number; request: Request };
+
+export type WorkerReply = { id: number; ok: true; result: unknown } | { id: number; ok: false; error: string };

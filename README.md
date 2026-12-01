@@ -1,5 +1,23 @@
-# personal-finances-app
-Building a personal finances app. Is built for the specific method that I followed, probably is usefull for someone else.
+# Simple Financial App
+
+A manual, multi-currency personal finance planner, built around the method I follow: every paycheck is split into subsections (bills, goals, self-loans), what's left is this week's spending money, and you count your accounts now and then to keep it honest. It may be useful to someone else.
+
+It's an installable web app (PWA). Your data lives in a SQLite database on your device, with optional sync to your own OneDrive. There is no server.
+
+## Development
+
+Requires Node 22+.
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+npm run check    # lint, typecheck, unit tests
+npm run e2e      # browser tests (first time: cd apps/web && npx playwright install chromium)
+```
+
+- Plan and specs: [`plan/`](./plan): start with [`roadmap.md`](./plan/roadmap.md) and [`screens.md`](./plan/screens.md).
+- Working with Claude Code: [`CLAUDE.md`](./CLAUDE.md).
+- Every push to `main` deploys to GitHub Pages.
 
 ## License & Commercial Use
 
