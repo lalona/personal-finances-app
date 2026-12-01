@@ -38,6 +38,8 @@ Money is planned in **subsections**, each in one currency, and held in physical 
 - **Accumulating:** builds toward a target, and keeps any surplus (most subsections).
 - **Pass-through:** funded and fully paid out every cycle (a partner's weekly allowance, discretionary credit-card spending).
 
+When the app is first set up, or a subsection is created with money already saved for it, its existing balance is entered as a **starting balance**, so the plan starts from reality without counting that money as new income.
+
 Debts sit as their own subsection or as a line item inside one (a $35/month laptop payment split into weekly allocations). Rental property maintenance and operating costs are a dedicated subsection funded by the rental income.
 
 ## The allocation loop

@@ -195,10 +195,15 @@ Every movement of money is one `entry` with two or more `entry_line` rows. Each 
 | `loan_draw` | lender subsection(s) −, borrower subsection + | only when currencies differ: same as a conversion |
 | `loan_repayment` | payer subsection −, lender subsection(s) + | only when currencies differ |
 | `adjustment` | that currency's remainder − | the location with the gap − |
-| `opening_balance` | that currency's remainder + (− for a card that starts out owing) | the new location + (− when owing) |
+| `opening_balance` | **Account:** that currency's remainder + (− for a card that starts out owing). **Subsection:** remainder −, subsection + (sums to zero) | **Account:** the new location + (− when owing). **Subsection:** none |
 | `reversal` | every line of the reversed entry, signs flipped | same |
 
-An **opening balance** records what a location already held, or owed, when you added it to the app. There is at most one per location, written when the location is created; a wrong one is corrected like any entry, with a reversal and a new one. Keeping it separate from income means reports never count money you already had as money you earned.
+An **opening balance** records money that existed before the app knew about it, in two forms:
+
+- **Account opening balance:** what a location already held, or owed, when you added it. At most one per location, written when the location is created.
+- **Subsection starting balance:** how much of that money was already set aside for a subsection. It moves money from the remainder into the subsection, like an allocation, but with no income behind it. Written by the first-time setup ("what have you already set aside?"), or when a new subsection is created with money already saved for it. At most one per subsection.
+
+A wrong one is corrected like any entry, with a reversal and a new one. Keeping them separate from income and allocations means reports and "did I hit my targets" reviews never count money you already had as money you earned or set aside this week.
 
 An **unexpected inflow** is an `income` entry with no income source. Its money lands in the remainder, and the user then sends it with an allocation (topping up a subsection), a loan repayment, or an expense: the three options from the spec. Split funding needs nothing special: one expense entry has a line in each paying subsection and location.
 
