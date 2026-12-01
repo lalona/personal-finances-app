@@ -18,6 +18,15 @@ What has been decided for v1, and why. Domain rules live in the [domain spec](./
 | Reminders (v1) | In-app "due now" list when the app opens, plus optional calendar (.ics) export | A PWA can't schedule local notifications without a server. If real notifications become necessary, wrap the same app in **Capacitor** |
 | Native fallback | **Capacitor** (same web code inside an APK) | Built with the Android command-line tools; no Android Studio |
 
+## License
+
+| Decision | Choice | Why |
+| --- | --- | --- |
+| License | **FSL-1.1-Apache-2.0** (Functional Source License) | Free to read, use, modify and self-host. Competing commercial use is blocked for two years per release, then each release becomes Apache 2.0 |
+| Contributions | **Contributor agreement** in `CONTRIBUTING.md` | Contributions are welcome, and the agreement keeps the option to sell commercial licenses later without asking every contributor |
+
+Community contributions are welcome but not a goal, and monetization isn't planned but isn't ruled out; this pairing fits both. It is source-available, not OSI open source.
+
 ## Stack
 
 | Area | Choice |
@@ -50,5 +59,4 @@ What has been decided for v1, and why. Domain rules live in the [domain spec](./
 
 ## Open
 
-- **License.** AGPL was chosen in planning; the repo currently ships FSL-1.1 (Apache 2.0 future license) with a contributor agreement. Pick one and align `LICENSE`, `README.md` and `CONTRIBUTING.md`.
 - **UI language and formats.** English-only for v1? Number and date formats follow each currency.
