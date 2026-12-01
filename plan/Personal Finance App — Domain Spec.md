@@ -23,7 +23,7 @@ Money is planned in **subsections**, each in one currency, and held in physical 
 | Location | A physical place where money sits (a bank account, cash, a credit card) | Currency; actual balance at last reconciliation |
 | Subsection | Money planned for one purpose, in one currency | Currency; type (obligatory, goal, or the currency's remainder pool); behavior (accumulating or pass-through); funding income source; priority; target amount and date; payment currency |
 | Line Item | An estimated cost inside a subsection (rent, electricity, Netflix) | Estimate; cadence; payment currency |
-| Entry | Any recorded movement of money | Kind: income, allocation, expense, transfer between locations, currency conversion, self-loan or repayment |
+| Entry | Any recorded movement of money | Kind: income, allocation, expense, transfer between locations, currency conversion, self-loan or repayment, reconciliation adjustment, opening balance |
 | Self-Loan | Money borrowed from one or more subsections to cover another | Lender; borrower; amount; repayment plan; balance remaining |
 | Reconciliation Snapshot | Actual balances of every location at a point in time | Date; balance per location; mismatch flagged |
 | Household / Member | Who owns the data and who can see or edit it (later) | Members; roles (owner, viewer) |
@@ -37,6 +37,8 @@ Money is planned in **subsections**, each in one currency, and held in physical 
 
 - **Accumulating:** builds toward a target, and keeps any surplus (most subsections).
 - **Pass-through:** funded and fully paid out every cycle (a partner's weekly allowance, discretionary credit-card spending).
+
+When the app is first set up, or a subsection is created with money already saved for it, its existing balance is entered as a **starting balance**, so the plan starts from reality without counting that money as new income.
 
 Debts sit as their own subsection or as a line item inside one (a $35/month laptop payment split into weekly allocations). Rental property maintenance and operating costs are a dedicated subsection funded by the rental income.
 
@@ -119,6 +121,14 @@ Money outside any income source's plan is logged as an **unexpected inflow**, an
 - **Several lenders:** the user chooses how each repayment is split between them, pre-filled by each lender's share of the principal.
 - **Cross-currency loans:** the loan balance is tracked in the **lender's currency**. The repayment plan is set as accurately as possible up front; the amount the lender actually receives is what reduces the loan balance.
 
+**Archiving**
+
+- Nothing is deleted. Subsections, line items, income sources and locations are archived, and their history stays.
+- A subsection with money in it can't be archived until that money is moved to another subsection or to Everyday.
+- Archiving an income source means each subsection it funds gets another income source or is funded by hand.
+- A subsection's or location's currency is fixed once money has moved through it.
+- Plan changes apply from the next planning period; past entries are not recalculated.
+
 **Currencies**
 
 - Each subsection and each location has exactly one currency. Each currency has one remainder pool.
@@ -138,7 +148,7 @@ A pass-through subsection with a weekly amount, funded and marked as given each 
 Reconciliation checks that the money the plan says exists is really there.
 
 - The user enters the actual balance of any set of locations (bank account, cash, card).
-- Expected location balance = income received − expenses logged ± transfers, conversions, self-loans and adjustments recorded in that location.
+- Expected location balance = opening balance + income received − expenses logged ± transfers, conversions, self-loans and adjustments recorded in that location.
 - If a location's actual balance differs from the expected one, the app flags it ("something doesn't add up") and shows the difference.
 - Untracked everyday spending from the remainder pool shows up here as the gap, not as individual expenses. Confirming the gap records one adjustment against that currency's remainder pool.
 

@@ -101,6 +101,8 @@ These are the tables you configure: where money comes from, where it physically 
 
 A credit card is a location whose balance is negative (money owed). Paying it off is a transfer from a bank location.
 
+**Adding a location that already holds money.** Creating a location writes one `opening_balance` entry for whatever it holds (or owes) that day, so the ledger balances from day one (see the ledger).
+
 **`subsection`**: money planned for one purpose, in one currency.
 
 | Column | Type | Notes |
@@ -193,7 +195,15 @@ Every movement of money is one `entry` with two or more `entry_line` rows. Each 
 | `loan_draw` | lender subsection(s) −, borrower subsection + | only when currencies differ: same as a conversion |
 | `loan_repayment` | payer subsection −, lender subsection(s) + | only when currencies differ |
 | `adjustment` | that currency's remainder − | the location with the gap − |
+| `opening_balance` | **Account:** that currency's remainder + (− for a card that starts out owing). **Subsection:** remainder −, subsection + (sums to zero) | **Account:** the new location + (− when owing). **Subsection:** none |
 | `reversal` | every line of the reversed entry, signs flipped | same |
+
+An **opening balance** records money that existed before the app knew about it, in two forms:
+
+- **Account opening balance:** what a location already held, or owed, when you added it. At most one per location, written when the location is created.
+- **Subsection starting balance:** how much of that money was already set aside for a subsection. It moves money from the remainder into the subsection, like an allocation, but with no income behind it. Written by the first-time setup ("what have you already set aside?"), or when a new subsection is created with money already saved for it. At most one per subsection.
+
+A wrong one is corrected like any entry, with a reversal and a new one. Keeping them separate from income and allocations means reports and "did I hit my targets" reviews never count money you already had as money you earned or set aside this week.
 
 An **unexpected inflow** is an `income` entry with no income source. Its money lands in the remainder, and the user then sends it with an allocation (topping up a subsection), a loan repayment, or an expense: the three options from the spec. Split funding needs nothing special: one expense entry has a line in each paying subsection and location.
 
@@ -249,6 +259,20 @@ A reconciliation is one sitting where you count some or all of your locations. F
 | `difference_cents` | INTEGER | Actual − expected |
 
 **Closing a gap.** A gap is usually untracked everyday spending from a remainder, as the spec expects. You confirm it, and the app writes an `adjustment` entry (the remainder in that location's currency −, that location −) linked to the reconciliation, and marks it `gap_adjusted`. The next count then starts from zero difference. A gap you can't explain can stay `gap_open`.
+
+## Archiving and locked fields
+
+Configuration rows are archived (`archived_at` set), never deleted. These rules keep the ledger consistent when they are:
+
+| Rule | Why |
+| --- | --- |
+| A subsection can be archived only when its balance is zero. The app first offers to move the money to another subsection or to that currency's remainder (an `allocation`) | Money never sits in a hidden subsection, so the balancing rule and reconciliation keep holding |
+| Archiving an income source requires each subsection it funds to get a new `funded_by_income_source_id` (another source of the same currency) or NULL (funded by hand) | No subsection is left pointing at a loop that no longer runs |
+| A subsection's or location's `currency` cannot change once it has any `entry_line` | Every past line's amount is in that currency; changing it would rewrite history |
+| An archived line item stops its reminders and its share of the plan; its past expenses keep their `line_item_id` | Estimate vs. actual history stays intact |
+| Remainder subsections are never archived | Each currency always has one pool |
+
+Changes to plans, estimates, priorities and minimum expected income apply from the next planning period; entries already logged are not recalculated.
 
 ## Computed values
 
