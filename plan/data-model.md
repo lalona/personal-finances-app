@@ -2,7 +2,7 @@
 
 Nov 30, 2026 · @lalona
 
-The model has 13 tables in SQLite: planning structure that you configure, and an append-only ledger of entries that records every money movement. Balances are never stored; they are always computed from the ledger.
+The model has 14 tables in SQLite: planning structure that you configure, and an append-only ledger of entries that records every money movement. Balances are never stored; they are always computed from the ledger.
 
 ## Conventions
 
@@ -80,7 +80,8 @@ These are the tables you configure: where money comes from, where it physically 
 | Column | Type | Notes |
 | --- | --- | --- |
 | `name` | TEXT | "Weekly paycheck", "Rental income" |
-| `currency` | TEXT | ISO 4217. Income lands in this currency's remainder pool |
+| `currency` | TEXT | ISO 4217. Income lands in this currency's remainder pool (spending money) |
+| `is_spending_period_source` | INTEGER | 0/1, at most one per currency. Its planning periods define that currency's spending periods (see [weekly-spending.md](./weekly-spending.md)) |
 | `default_location_id` | TEXT | → `location` of the same currency. Pre-selected when logging |
 | `cadence` | TEXT | `weekly` \| `biweekly` \| `monthly` \| `yearly` |
 | `anchor_date` | TEXT | A date in the first planning period. Planning dates are computed from cadence + anchor |
@@ -96,10 +97,11 @@ These are the tables you configure: where money comes from, where it physically 
 | `kind` | TEXT | `bank` \| `cash` \| `credit_card` \| `other` |
 | `self_cap_cents` | INTEGER | Credit cards only: the self-imposed limit (e.g. 30000) |
 | `payoff_weeks` | INTEGER | Credit cards only: 1–4, how fast the cap should be cleared |
+| `prepay_cents` | INTEGER | Credit cards only, nullable: the amount of spending money prepaid onto the card each period (e.g. 10000). The app suggests it at week close |
 
-**How money is grouped.** There are no buckets. Every subsection and every location has a currency, and the two meet only in the ledger. All subsections in a currency, including its remainder pool, always add up to all locations in that currency. Each income source funds its own set of subsections, so two incomes in the same currency never propose the same subsection.
+**How money is grouped.** There are no buckets. Every subsection and every location has a currency, and the two meet only in the ledger. All subsections in a currency, including its spending and unassigned pools, always add up to all locations in that currency. Each income source funds its own set of subsections, so two incomes in the same currency never propose the same subsection.
 
-A credit card is a location whose balance is negative (money owed). Paying it off is a transfer from a bank location.
+A credit card is a location whose balance is negative when money is owed and positive when spending money has been prepaid onto it. Paying or prepaying it is a transfer from a bank location.
 
 **Adding a location that already holds money.** Creating a location writes one `opening_balance` entry for whatever it holds (or owes) that day, so the ledger balances from day one (see the ledger).
 
@@ -109,7 +111,7 @@ A credit card is a location whose balance is negative (money owed). Paying it of
 | --- | --- | --- |
 | `name` | TEXT | |
 | `currency` | TEXT | ISO 4217. Fixed after the first entry |
-| `role` | TEXT | `obligatory` \| `goal` \| `remainder`. The app keeps exactly one `remainder` subsection per currency: the pool for everyday spending and unallocated income |
+| `role` | TEXT | `obligatory` \| `goal` \| `remainder` \| `unassigned`. The app keeps exactly one of each system role per currency. `remainder` is **spending money** in the UI: what each allocation leaves for everyday costs. `unassigned` holds money waiting for the user to decide where it goes (unexpected inflows, opening balances) |
 | `behavior` | TEXT | `accumulating` \| `pass_through` |
 | `funded_by_income_source_id` | TEXT | → `income_source`. The one source whose allocation loop proposes this subsection. NULL = funded only by hand (e.g. a goal you top up from unexpected income) |
 | `priority` | INTEGER | Order within its income source's loop; 1 = funded first. Obligatory ones default to the top |
@@ -146,6 +148,13 @@ With `plan_kind = line_items`, the subsection's plan is the sum of its line item
 
 Rates used on actual conversions and payments are also stored on the entry lines themselves, so history never depends on this table.
 
+**`spending_category`**: labels for spends paid from spending money (Gas, Groceries, Other). Labels only: no limits or budgets.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `name` | TEXT | Starter rows: Gas, Groceries, Other |
+| `sort_order` | INTEGER | Order of the chips when logging a spend |
+
 ## The ledger
 
 Every movement of money is one `entry` with two or more `entry_line` rows. Each line moves an amount in or out of either a **subsection** (where money is planned) or a **location** (where money physically sits). Keeping both sides in one ledger is what makes reconciliation possible.
@@ -167,6 +176,7 @@ Every movement of money is one `entry` with two or more `entry_line` rows. Each 
 | `loan_id` | TEXT | Loan draws and repayments: → `loan` |
 | `reconciliation_id` | TEXT | Adjustments: the reconciliation that found the gap |
 | `reverses_entry_id` | TEXT | Reversals: the entry being cancelled |
+| `spending_category_id` | TEXT | Expense paid from spending money: → `spending_category`, nullable (unlabeled) |
 | `note` | TEXT | |
 | `created_by` | TEXT | → `member` |
 
@@ -187,25 +197,27 @@ Every movement of money is one `entry` with two or more `entry_line` rows. Each 
 
 | Kind | Subsection lines | Location lines |
 | --- | --- | --- |
-| `income` | that currency's remainder + | receiving location + |
-| `allocation` | remainder −, each funded subsection + (sums to zero) | none |
+| `income` | that currency's remainder + (no income source: that currency's **unassigned** +) | receiving location + |
+| `allocation` | remainder (or unassigned) −, each destination subsection + (sums to zero). Also used to close a week: leftover remainder −, chosen subsection + | none |
 | `expense` | paying subsection(s) − | paying location(s) − (a card's balance goes more negative) |
 | `transfer` | none | from location −, to location + (same currency) |
 | `conversion` | source subsection − in currency A, destination subsection + in currency B | location − in A, location + in B; the B lines carry the actual rate |
 | `loan_draw` | lender subsection(s) −, borrower subsection + | only when currencies differ: same as a conversion |
 | `loan_repayment` | payer subsection −, lender subsection(s) + | only when currencies differ |
 | `adjustment` | that currency's remainder − | the location with the gap − |
-| `opening_balance` | **Account:** that currency's remainder + (− for a card that starts out owing). **Subsection:** remainder −, subsection + (sums to zero) | **Account:** the new location + (− when owing). **Subsection:** none |
+| `opening_balance` | **Account:** that currency's unassigned + (− for a card that starts out owing). **Subsection:** unassigned −, subsection + (sums to zero) | **Account:** the new location + (− when owing). **Subsection:** none |
 | `reversal` | every line of the reversed entry, signs flipped | same |
 
 An **opening balance** records money that existed before the app knew about it, in two forms:
 
 - **Account opening balance:** what a location already held, or owed, when you added it. At most one per location, written when the location is created.
-- **Subsection starting balance:** how much of that money was already set aside for a subsection. It moves money from the remainder into the subsection, like an allocation, but with no income behind it. Written by the first-time setup ("what have you already set aside?"), or when a new subsection is created with money already saved for it. At most one per subsection.
+- **Subsection starting balance:** how much of that money was already set aside for a subsection. It moves money from unassigned into the subsection, like an allocation, but with no income behind it. Written by the first-time setup ("what have you already set aside?"), or when a new subsection is created with money already saved for it. At most one per subsection.
 
 A wrong one is corrected like any entry, with a reversal and a new one. Keeping them separate from income and allocations means reports and "did I hit my targets" reviews never count money you already had as money you earned or set aside this week.
 
-An **unexpected inflow** is an `income` entry with no income source. Its money lands in the remainder, and the user then sends it with an allocation (topping up a subsection), a loan repayment, or an expense: the three options from the spec. Split funding needs nothing special: one expense entry has a line in each paying subsection and location.
+An **unexpected inflow** is an `income` entry with no income source. Its money lands in **unassigned** and nothing moves until the user picks: an allocation to the remainder (add to this period's spending money), an allocation to a subsection (top up, flagged as surplus), or a loan repayment. One inflow can be split across several. Opening balances land in unassigned for the same reason: money you already had should not silently become this week's spending money.
+
+A **spend** is an `expense` entry from the remainder: remainder −, the paying location −, with an optional `spending_category_id`. No subsection is chosen. Split funding needs nothing special: one expense entry has a line in each paying subsection and location.
 
 ## Self-loans
 
@@ -270,7 +282,7 @@ Configuration rows are archived (`archived_at` set), never deleted. These rules 
 | Archiving an income source requires each subsection it funds to get a new `funded_by_income_source_id` (another source of the same currency) or NULL (funded by hand) | No subsection is left pointing at a loop that no longer runs |
 | A subsection's or location's `currency` cannot change once it has any `entry_line` | Every past line's amount is in that currency; changing it would rewrite history |
 | An archived line item stops its reminders and its share of the plan; its past expenses keep their `line_item_id` | Estimate vs. actual history stays intact |
-| Remainder subsections are never archived | Each currency always has one pool |
+| Remainder and unassigned subsections are never archived | Each currency always has both pools |
 
 Changes to plans, estimates, priorities and minimum expected income apply from the next planning period; entries already logged are not recalculated.
 
@@ -292,7 +304,9 @@ Nothing below is stored. Sums come from SQL views; plan math lives in the TypeSc
 | Pass-through leftover | A pass-through subsection with a non-zero balance after its cycle is flagged | Domain |
 | Expense variance | Actual (− the expense lines) − the line item's estimate × share | Domain |
 | Loan balance | Per lender: principal − repayments received. Loan: sum of lenders | View `v_loan_balance` |
-| Card status | Balance vs. `self_cap_cents`; suggested weekly payoff = owed ÷ `payoff_weeks` | Domain |
+| Card status | Balance > 0: prepaid left. Balance < 0: borrowed from next period, still bounded by `self_cap_cents`. Week-close payment suggestion = amount owed + `prepay_cents` | Domain |
+| Spending period | Start and end from the planning periods of the currency's `is_spending_period_source`. Available = remainder balance right after that period's allocation; carried = remainder balance just before it; spent = spends in the period; untracked = adjustments in the period; left = current remainder balance | Domain |
+| Category totals | Sum of spends per `spending_category_id` in the period (NULL = Unlabeled) | Domain |
 | Reminders | Income: a planning period with no income entry for it. Bills: a line item whose `next_due_date` has arrived with no expense for it | Domain |
 
 ## Worked examples
@@ -340,7 +354,7 @@ Loan balance: MXN 10,000.00 (lender currency). Later, a $300 repayment converts 
 
 These go beyond the spec. All are confirmed.
 
-1. **The remainder is a subsection.** Each currency gets one system subsection with role `remainder`, so every planned dollar lives in exactly one subsection and the ledger needs no special case.
+1. **The remainder is a subsection.** Each currency gets one system subsection with role `remainder` (spending money) and one with role `unassigned`, so every planned dollar lives in exactly one subsection and the ledger needs no special case.
 2. **Every income, expense and transfer names its location.** This is what lets reconciliation show the gap per location. It costs one extra tap when logging (pre-filled from the income source or the last location used).
 3. **Repayments split across lenders as you choose each time.** When a loan has several lenders, each repayment asks which lender(s) get it and how much. The amounts are pre-filled by share of principal, so accepting is one tap.
 4. **A subsection can go negative.** An overrun bill shows as a negative balance and a flag, rather than being blocked, so you can log reality first and fix the plan after.

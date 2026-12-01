@@ -49,7 +49,7 @@ Each income source runs its own allocation loop on a fixed planning cadence, eve
 1. **Reminder.** The app reminds the user that a planning period is due (weekly paycheck, monthly rent).
 2. **Log the income.** The user enters the actual amount received and the date it arrived. Both are editable.
 3. **Allocate.** The app proposes the planned amount for each subsection that this income source funds, in priority order, based on the *minimum expected income*. The user confirms or adjusts each one: more into a subsection, or less when needed.
-4. **Remainder.** Whatever is not allocated goes to the remainder pool for that currency, for everyday spending (groceries, gas).
+4. **Spending money.** Whatever is not allocated becomes this period's spending money (the currency's remainder pool) for everyday costs like groceries and gas. See [weekly-spending.md](./weekly-spending.md).
 5. **Move the money.** The user moves the money into its physical locations and records any transfers.
 6. **Reconcile.** The user enters actual location balances; the app compares each one with what the ledger expects there and flags any mismatch.
 
@@ -101,17 +101,17 @@ Every planned value has an estimate and an actual; the app records the differenc
 
 **Unexpected income**
 
-Money outside any income source's plan is logged as an **unexpected inflow**, and the user chooses where it goes:
+Money outside any income source's plan is logged as an **unexpected inflow**. It waits in **Unassigned** (one per currency) until the user chooses where it goes, and can be split:
 
+- **Add to this period's spending money.**
 - **Top up a subsection:** the extra is flagged as a surplus in that subsection.
 - **Repay a self-loan:** it reduces the loan's remaining balance.
-- **Spend it directly:** optionally logged as an expense in a subsection, if the user wants to track it there.
 
 **Credit cards**
 
 - **Self-imposed cap:** an internal limit below the bank's, sized to be paid off in 1 to 4 weeks (e.g. a $300 cap at \~$100/week).
 - **Fixed bills on a card:** paid from that bill's own subsection.
-- **Discretionary spending on a card:** covered by a dedicated pass-through subsection.
+- **Discretionary spending on a card:** comes out of spending money. Part of each period's spending money can be **prepaid** onto the card (a positive card balance). Spending past zero is **borrowed from next period**: the next period's spending money starts lower, still bounded by the self-imposed cap. At week close the app suggests paying the card what was borrowed plus the prepay amount.
 - **Exceptions** (e.g. a second card kept for eating out or emergencies) are tracked explicitly; recurring items should move into subsections over time.
 
 **Self-loans**
@@ -131,7 +131,7 @@ Money outside any income source's plan is logged as an **unexpected inflow**, an
 
 **Currencies**
 
-- Each subsection and each location has exactly one currency. Each currency has one remainder pool.
+- Each subsection and each location has exactly one currency. Each currency has one spending-money pool and one Unassigned pool.
 - A subsection's **payment currency** may differ from its own currency (a bill charged in a foreign currency, funded from a home-currency subsection).
 - Exchange rates are entered manually. Planning uses a conservative, pessimistic rate; the actual rate is logged at payment.
 
@@ -168,7 +168,8 @@ Version 1 is a single-user app that runs the full allocation, expense and reconc
 | Expenses | Reminders, manual logging, estimate vs. actual, ahead/behind flags | Suggested estimates from historical bills |  |
 | Currencies | Manual exchange rates, payment currency per subsection | Historical exchange-rate insights | Live rate feeds |
 | Self-loans | Within and across currencies, repayment plans |  |  |
-| Credit cards | Caps, fixed vs. discretionary flows |  |  |
+| Credit cards | Caps, prepay, borrowing from next period, fixed vs. discretionary flows |  |  |
+| Weekly spending | Spending screen, optional spend logging with categories, week close inside allocation, Unassigned |  |  |
 | Reconciliation and history | Snapshots, mismatch flags, full log | Reports to share |  |
 | Habits |  | Weekly habit and cadence module (to be defined) |  |
 | Community | Public, source-available repo | Feature voting | Monetization (for now) |
