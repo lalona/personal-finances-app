@@ -298,7 +298,7 @@ Nothing below is stored. Sums come from SQL views; plan math lives in the TypeSc
 | Available to lend | Sum of goal and remainder balances in a currency, minus what's already lent out | Domain |
 | Next target | `dated`: `target_cents` by `target_date`. `recurring` / `line_items`: the next amount due by `next_due_date` | Domain |
 | Planned contribution | Recurring: amount ÷ periods per cadence (4 or 4.3 weeks a month). Dated: (target − balance) ÷ periods left, counted from the later of planning date and `start_date`. Line items: estimate × `share_bp` ÷ 10000, converted at the planning rate. Rounded up to the cent | Domain |
-| Allocation proposal | The subsections funded by that income source, in priority order, until the minimum expected income runs out | Domain |
+| Allocation proposal | The subsections funded by that income source, in priority order, until the minimum expected income runs out. When the amount received is below the minimum, it is the amount received instead. If the user enters a "keep for spending first" amount, that comes off the top before any subsection; the rest is spending money as usual. Not stored: the allocation entry's lines already record the result | Domain |
 | Behind target | Balance + planned contribution × periods left < next target | Domain |
 | Surplus (flag only) | Balance − (next target − planned contribution × periods left). Above zero = **ahead**; the money stays, nothing is capped | Domain |
 | Pass-through leftover | A pass-through subsection with a non-zero balance after its cycle is flagged | Domain |

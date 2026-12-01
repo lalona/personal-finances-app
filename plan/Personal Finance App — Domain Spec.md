@@ -93,6 +93,7 @@ Every planned value has an estimate and an actual; the app records the differenc
 - Obligatory subsections are funded first by default.
 - The user can rank any subsection manually (an emergency fund above a vacation goal, even though neither is a bill).
 - When income comes in light, subsections are funded in priority order until the money runs out.
+- **Keep for spending first:** while allocating, the user can enter an amount to set aside as spending money before any subsection is funded. Subsections then share what is left, in priority order. It defaults to $0, so a normal allocation is unchanged. It is entered each time and not saved; it exists so a light paycheck doesn't leave a week with no spending money.
 
 **Flexible contributions**
 
