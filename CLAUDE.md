@@ -1,6 +1,6 @@
 # Simple Financial App
 
-A manual, multi-currency personal finance planner. Installable PWA, local SQLite on the device, optional whole-file sync to OneDrive. No server.
+A manual, multi-currency personal finance planner. Installable PWA, local SQLite on the device, backups through the share sheet, optional whole-file sync to Google Drive. No server.
 
 ## Start here
 

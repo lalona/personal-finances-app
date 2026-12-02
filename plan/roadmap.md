@@ -75,17 +75,26 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 
 **Screens:** Settings, SyncConflict.
 
-- Settings from the mockup: weeks per month, week start, home currency (locked once entries exist), planning rates, spending categories, export and restore backup, calendar (.ics) export, storage status, about.
+- Settings from the mockup: weeks per month, week start, home currency (locked once entries exist), planning rates, spending categories, save and restore backup, calendar (.ics) export, storage status, about.
+- Save a backup: share the `.sqlite` file with `navigator.share({ files })`; fall back to a download when `navigator.canShare` says no.
 - Restore: check the file is SQLite, its `user_version` is not newer than the app, then replace the database and run migrations.
-- OneDrive whole-file sync (see `decisions.md`): MSAL.js sign-in, Microsoft Graph App Folder, upload on change (debounced) and on open, ETag check, the conflict dialog, `app_meta` for the ETag and last sync time.
+- Google Drive whole-file sync (see `decisions.md`), behind a `SyncProvider` interface:
+  - Sign-in with Google Identity Services (`google.accounts.oauth2.initTokenClient`), scope `https://www.googleapis.com/auth/drive.file`. Keep the access token in memory only.
+  - Drive REST v3 with `fetch` (no Google API client library): create a "Simple Financial App" folder and `finances.sqlite` in it, tagged with `appProperties` so another device can find them with `files.list`; download with `alt=media`; upload with `files.update` (`uploadType=media`).
+  - Sync on open and after changes (debounced) while the token is valid; otherwise the sync chip shows "Tap to sync".
+  - Before uploading, read the file's `version`; if it is newer than the version this device last synced, show the conflict dialog instead of uploading.
+  - `app_meta` keys: Drive file ID, last synced `version`, last sync time.
+- Rename `member.microsoft_account_id` to `sync_account_id` in a new migration (store the Google account's email).
+- Wire `VITE_GOOGLE_CLIENT_ID` (already passed by the deploy workflow) into the sign-in; with no client ID set, hide the sync section and keep backups working.
 
-**Before starting M6 (manual):** register an app in Microsoft Entra ID (Azure portal → App registrations) as a single-page application, account type "personal and work accounts", redirect URIs `http://localhost:5173/` and the GitHub Pages URL, permission `Files.ReadWrite.AppFolder`. Put the client ID in `apps/web/.env.local` as `VITE_MSAL_CLIENT_ID` and as a repository variable for the deploy workflow.
+**Before starting M6 (manual):** set up the Google Cloud project and OAuth client by following [`google-drive-setup.md`](./google-drive-setup.md). Put the client ID in `apps/web/.env.local` as `VITE_GOOGLE_CLIENT_ID` and in the repository variable `GOOGLE_CLIENT_ID`.
 
-**Done when:** a Playwright test restores an exported backup; sync logic is unit-tested against a fake Graph client, including the conflict path.
+**Done when:** a Playwright test restores a saved backup; sync logic is unit-tested against a fake Drive provider, including first sync on a new device, the conflict path and an expired token.
 
 ## Later (not v1)
 
 - Desktop layout (wider screens: two columns, Home + detail).
 - Entry-level sync and household sharing (viewer role).
+- More sync providers (OneDrive, Dropbox) behind the same `SyncProvider` interface.
 - Capacitor build if real notifications become necessary.
 - UI languages other than English.
