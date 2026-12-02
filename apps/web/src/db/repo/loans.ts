@@ -1,0 +1,172 @@
+/**
+ * Self-loans. A loan's balance is in the lender currency and equals what was lent minus what
+ * has actually come back to the lenders (view `v_loan_balance`).
+ */
+import { buildLoanDraw, buildLoanRepayment, type Cadence, type IsoDate, type LoanConversion, newId } from '@sfa/core';
+import { asc, eq, inArray } from 'drizzle-orm';
+import { db } from '@/db/client';
+import { loan, loanLender, subsection, vLoanBalance, vLoanLenderBalance } from '@/db/schema';
+import { RepoError, requireContext, transaction } from './context';
+import { checkLineTargets, entryInserts, loanClosedUpdate, writeEntry } from './entries';
+
+async function subsectionsById(ids: string[]) {
+  const rows = await db.select().from(subsection).where(inArray(subsection.id, ids)).all();
+  return new Map(rows.map((r) => [r.id, r]));
+}
+
+export interface NewLoan {
+  name: string;
+  borrowerSubsectionId: string;
+  lenders: { subsectionId: string; principalCents: number }[];
+  occurredOn: IsoDate;
+  /** Across currencies: where the money leaves from and arrives, and how much arrived. */
+  conversion?: (LoanConversion & { receivedCents: number }) | null;
+  repayAmountCents?: number | null;
+  repayCadence?: Cadence | null;
+  repayStartDate?: IsoDate | null;
+  note?: string | null;
+}
+
+/** Creates a loan, its lenders and the `loan_draw` entry in one transaction. */
+export async function createLoan(input: NewLoan): Promise<{ loanId: string; entryId: string }> {
+  const ctx = await requireContext();
+  const subs = await subsectionsById([input.borrowerSubsectionId, ...input.lenders.map((l) => l.subsectionId)]);
+  const borrower = subs.get(input.borrowerSubsectionId);
+  if (!borrower) throw new RepoError('Unknown borrower subsection');
+  const lenderCurrencies = new Set(input.lenders.map((l) => subs.get(l.subsectionId)?.currency));
+  const [lenderCurrency] = lenderCurrencies;
+  if (lenderCurrencies.size !== 1 || !lenderCurrency) {
+    throw new RepoError('All lenders must be known subsections in the same currency');
+  }
+  const loanId = newId();
+  const entryId = newId();
+  const draft = buildLoanDraw({
+    occurredOn: input.occurredOn,
+    loanId,
+    lenderCurrency,
+    lenders: input.lenders.map((l) => ({ subsectionId: l.subsectionId, amountCents: l.principalCents })),
+    borrower: { subsectionId: borrower.id, currency: borrower.currency },
+    conversion: input.conversion ?? null,
+    note: input.note ?? null,
+  });
+  await checkLineTargets(ctx, draft);
+  await transaction([
+    db.insert(loan).values({
+      id: loanId,
+      householdId: ctx.householdId,
+      name: input.name,
+      borrowerSubsectionId: borrower.id,
+      lenderCurrency,
+      repayAmountCents: input.repayAmountCents ?? null,
+      repayCadence: input.repayCadence ?? null,
+      repayStartDate: input.repayStartDate ?? null,
+    }),
+    db.insert(loanLender).values(
+      input.lenders.map((l) => ({
+        id: newId(),
+        householdId: ctx.householdId,
+        loanId,
+        subsectionId: l.subsectionId,
+        principalCents: l.principalCents,
+      })),
+    ),
+    ...entryInserts(ctx, draft, entryId),
+  ]);
+  return { loanId, entryId };
+}
+
+export interface LoanRepayment {
+  loanId: string;
+  /** What was set aside, in the payer's currency. */
+  amountCents: number;
+  /** What each lender gets back, in the lender currency (after conversion, if any). */
+  lenders: { subsectionId: string; amountCents: number }[];
+  occurredOn: IsoDate;
+  /** Defaults to the loan's borrower subsection. */
+  payerSubsectionId?: string;
+  conversion?: LoanConversion | null;
+  parentEntryId?: string | null;
+  planningDate?: IsoDate | null;
+  note?: string | null;
+}
+
+/** Writes a `loan_repayment` entry and closes the loan when its balance reaches zero. */
+export async function repayLoan(input: LoanRepayment): Promise<string> {
+  const row = await db.select().from(loan).where(eq(loan.id, input.loanId)).get();
+  if (!row) throw new RepoError(`Unknown loan ${input.loanId}`);
+  const lenderIds = new Set(
+    (await db.select().from(loanLender).where(eq(loanLender.loanId, row.id)).all()).map((l) => l.subsectionId),
+  );
+  for (const l of input.lenders) {
+    if (!lenderIds.has(l.subsectionId)) throw new RepoError('A repayment can only go to the loan’s lenders');
+  }
+  const payerId = input.payerSubsectionId ?? row.borrowerSubsectionId;
+  const payer = (await subsectionsById([payerId])).get(payerId);
+  if (!payer) throw new RepoError('Unknown payer subsection');
+  return writeEntry(
+    buildLoanRepayment({
+      occurredOn: input.occurredOn,
+      loanId: row.id,
+      payer: { subsectionId: payer.id, currency: payer.currency, amountCents: input.amountCents },
+      lenderCurrency: row.lenderCurrency,
+      lenders: input.lenders,
+      conversion: input.conversion ?? null,
+      parentEntryId: input.parentEntryId ?? null,
+      planningDate: input.planningDate ?? null,
+      note: input.note ?? null,
+    }),
+  );
+}
+
+export interface LoanBalance {
+  loanId: string;
+  name: string;
+  lenderCurrency: string;
+  principalCents: number;
+  balanceCents: number;
+  closedAt: string | null;
+  lenders: { subsectionId: string; principalCents: number; repaidCents: number; balanceCents: number }[];
+}
+
+/** Every loan with its balance per lender and in total (lender currency). */
+export async function getLoanBalances(filter: { includeClosed?: boolean } = {}): Promise<LoanBalance[]> {
+  const ctx = await requireContext();
+  const loans = await db
+    .select({
+      loanId: loan.id,
+      name: loan.name,
+      closedAt: loan.closedAt,
+      lenderCurrency: vLoanBalance.lenderCurrency,
+      principalCents: vLoanBalance.principalCents,
+      balanceCents: vLoanBalance.balanceCents,
+    })
+    .from(loan)
+    .innerJoin(vLoanBalance, eq(vLoanBalance.loanId, loan.id))
+    .where(eq(loan.householdId, ctx.householdId))
+    .orderBy(asc(loan.id))
+    .all();
+  const lenders = await db
+    .select()
+    .from(vLoanLenderBalance)
+    .where(eq(vLoanLenderBalance.householdId, ctx.householdId))
+    .orderBy(asc(vLoanLenderBalance.loanLenderId))
+    .all();
+  return loans
+    .filter((l) => filter.includeClosed || l.closedAt === null)
+    .map((l) => ({
+      ...l,
+      lenders: lenders
+        .filter((x) => x.loanId === l.loanId)
+        .map(({ subsectionId, principalCents, repaidCents, balanceCents }) => ({
+          subsectionId,
+          principalCents,
+          repaidCents,
+          balanceCents,
+        })),
+    }));
+}
+
+/** Re-checks `closed_at` against the balance (e.g. after a correction). */
+export async function refreshLoanClosed(loanId: string): Promise<void> {
+  await transaction([loanClosedUpdate(loanId)]);
+}
