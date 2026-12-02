@@ -50,6 +50,20 @@ export function convert(amount: number, from: CurrencyCode, to: CurrencyCode, ra
 }
 
 /**
+ * Converts against a quoted rate: `amount` is in `to`, and the result is its value in `from`.
+ * For a quote of 17.25 MXN per USD (`from` USD, `to` MXN), MXN 10,000.00 → $579.71.
+ * Rounded half away from zero.
+ */
+export function convertInverse(amount: number, from: CurrencyCode, to: CurrencyCode, rate: RateE8): Cents {
+  const shift = minorDigits(from) - minorDigits(to);
+  let numerator = BigInt(amount) * SCALE;
+  let denominator = BigInt(rate);
+  if (shift > 0) numerator *= 10n ** BigInt(shift);
+  if (shift < 0) denominator *= 10n ** BigInt(-shift);
+  return cents(Number(divRound(numerator, denominator)));
+}
+
+/**
  * The rate implied by two amounts the user typed from a statement
  * (e.g. MXN 349.00 charged as USD 19.34 → 1 USD = 18.0455 MXN).
  */
