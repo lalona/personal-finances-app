@@ -82,7 +82,7 @@ These are the tables you configure: where money comes from, where it physically 
 | `name` | TEXT | "Weekly paycheck", "Rental income" |
 | `currency` | TEXT | ISO 4217. Income lands in this currency's remainder pool (spending money) |
 | `is_spending_period_source` | INTEGER | 0/1, at most one per currency. Its planning periods define that currency's spending periods (see [weekly-spending.md](./weekly-spending.md)) |
-| `default_location_id` | TEXT | → `location` of the same currency. Pre-selected when logging |
+| `default_location_id` | TEXT | → `location` of the same currency. Pre-selected when logging. Never a credit card. When NULL, the next non-card account added in the currency fills it |
 | `cadence` | TEXT | `weekly` \| `biweekly` \| `monthly` \| `yearly` |
 | `anchor_date` | TEXT | A date in the first planning period. Planning dates are computed from cadence + anchor |
 | `arrival` | TEXT | `fixed` \| `irregular` |
@@ -118,6 +118,7 @@ A credit card is a location whose balance is negative when money is owed and pos
 | `plan_kind` | TEXT | `recurring` \| `dated` \| `line_items` \| `none` |
 | `amount_cents` | INTEGER | `recurring`: amount per cadence |
 | `cadence` | TEXT | `recurring`: weekly … yearly |
+| `next_due_date` | TEXT | `recurring`: when the next payment is due. Required for `yearly`; optional otherwise, where it feeds the behind/ahead flags |
 | `target_cents` | INTEGER | `dated`: the goal |
 | `target_date` | TEXT | `dated`: when it's needed |
 | `start_date` | TEXT | Optional. Contributions are planned from this date (the spec's "goal starts December 1") |
@@ -301,10 +302,10 @@ Nothing below is stored. Sums come from SQL views; plan math lives in the TypeSc
 | Currency total | Sum of location balances in that currency (equals the sum of subsection balances in it, by the balancing rule) | View `v_currency_total` |
 | Available to lend | Sum of goal and remainder balances in a currency, minus what's already lent out | Domain |
 | Next target | `dated`: `target_cents` by `target_date`. `recurring` / `line_items`: the next amount due by `next_due_date` | Domain |
-| Planned contribution | Recurring: amount ÷ periods per cadence (4 or 4.3 weeks a month). Dated: (target − balance) ÷ periods left, counted from the later of planning date and `start_date`. Line items: estimate × `share_bp` ÷ 10000, converted at the planning rate. Rounded up to the cent | Domain |
+| Planned contribution | Per period of the funding income (per week when funded by hand). Recurring weekly, every 2 weeks or monthly: the amount converted at 4 or 4.3 weeks a month (a $1,600 monthly bill is $400 a week with 4). Recurring yearly: (amount − balance) ÷ periods left until `next_due_date`, at least one. Dated: (target − balance) ÷ periods left, counted from the later of the next planning period and `start_date`. Line items: each bill worked out the same way on estimate × `share_bp` ÷ 10000, converted at the planning rate and rounded up to the cent on its own; the subsection's plan is their sum. A missing planning rate is an error shown on the subsection, never a guess. Rounded up to the cent | Domain |
 | Allocation proposal | The subsections funded by that income source, in priority order, until the minimum expected income runs out. When the amount received is below the minimum, it is the amount received instead. If the user enters a "keep for spending first" amount, that comes off the top before any subsection; the rest is spending money as usual. Not stored: the allocation entry's lines already record the result | Domain |
 | Behind target | Balance + planned contribution × periods left < next target | Domain |
-| Surplus (flag only) | Balance − (next target − planned contribution × periods left). Above zero = **ahead**; the money stays, nothing is capped | Domain |
+| Surplus (flag only) | Balance + planned contribution × periods left − next target. **Ahead** when it is more than the rounding slack (one cent per period left); the money stays, nothing is capped. Neither flag shows without a dated next target | Domain |
 | Pass-through leftover | A pass-through subsection with a non-zero balance after its cycle is flagged | Domain |
 | Expense variance | Actual (− the expense lines) − the line item's estimate × share | Domain |
 | Loan balance | Per lender: principal − repayments received (reversing a draw or a repayment counts too). Loan: sum of lenders | Views `v_loan_lender_balance`, `v_loan_balance` |
