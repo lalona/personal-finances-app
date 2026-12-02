@@ -1,0 +1,115 @@
+/**
+ * Spending period numbers for a currency (plan/weekly-spending.md). The period follows the
+ * currency's spending-period income source; the math is `summarizeSpendingPeriod` in core.
+ */
+import {
+  addDays,
+  type IsoDate,
+  type Period,
+  periodContaining,
+  type SpendingPeriodSummary,
+  summarizeSpendingPeriod,
+} from '@sfa/core';
+import { and, asc, between, eq, exists, isNull, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
+import { db } from '@/db/client';
+import { entry, entryLine, incomeSource } from '@/db/schema';
+import { requireContext } from './context';
+import { getCurrencyPools } from './pools';
+
+const reversal = alias(entry, 'reversal');
+const notReversed = sql`NOT EXISTS (SELECT 1 FROM ${entry} AS r WHERE r.reverses_entry_id = ${entry.id})`;
+
+async function incomeAndAllocation(sourceId: string, period: Period) {
+  const income = await db
+    .select({ id: entry.id })
+    .from(entry)
+    .where(
+      and(
+        eq(entry.kind, 'income'),
+        eq(entry.incomeSourceId, sourceId),
+        between(entry.planningDate, period.start, period.end),
+        notReversed,
+      ),
+    )
+    .orderBy(asc(entry.id))
+    .limit(1)
+    .get();
+  if (!income) return null;
+  const allocation = await db
+    .select({ id: entry.id })
+    .from(entry)
+    .where(and(eq(entry.kind, 'allocation'), eq(entry.parentEntryId, income.id), notReversed))
+    .orderBy(asc(entry.id))
+    .limit(1)
+    .get();
+  return { incomeEntryId: income.id, allocationEntryId: allocation?.id ?? null };
+}
+
+export interface SpendingPeriod {
+  currency: string;
+  incomeSourceId: string;
+  period: Period;
+  /** False until this period's income is allocated ("Not started"). */
+  started: boolean;
+  /** The numbers, once started. */
+  summary: SpendingPeriodSummary | null;
+}
+
+/**
+ * The spending period containing `date` for a currency, or null when the currency has no
+ * spending-period income source. For the previous period, pass the day before `period.start`.
+ */
+export async function getSpendingPeriod(currency: string, date: IsoDate): Promise<SpendingPeriod | null> {
+  const ctx = await requireContext();
+  const source = await db
+    .select()
+    .from(incomeSource)
+    .where(
+      and(
+        eq(incomeSource.householdId, ctx.householdId),
+        eq(incomeSource.currency, currency),
+        eq(incomeSource.isSpendingPeriodSource, true),
+        isNull(incomeSource.archivedAt),
+      ),
+    )
+    .get();
+  const pools = await getCurrencyPools(currency, ctx.householdId);
+  if (!source || !pools) return null;
+
+  const period = periodContaining(source.cadence, source.anchorDate, date);
+  const base = { currency, incomeSourceId: source.id, period };
+  const marks = await incomeAndAllocation(source.id, period);
+  if (!marks?.allocationEntryId) return { ...base, started: false, summary: null };
+
+  const nextPeriod = periodContaining(source.cadence, source.anchorDate, addDays(period.end, 1));
+  const next = await incomeAndAllocation(source.id, nextPeriod);
+
+  const lines = await db
+    .select({
+      entryId: entry.id,
+      kind: entry.kind,
+      amountCents: entryLine.amountCents,
+      spendingCategoryId: entry.spendingCategoryId,
+      cancelled: sql<number>`${or(
+        eq(entry.kind, 'reversal'),
+        exists(db.select({ one: sql`1` }).from(reversal).where(eq(reversal.reversesEntryId, entry.id))),
+      )}`,
+    })
+    .from(entryLine)
+    .innerJoin(entry, eq(entry.id, entryLine.entryId))
+    .where(eq(entryLine.subsectionId, pools.remainderId))
+    .orderBy(asc(entry.id), asc(entryLine.id))
+    .all();
+
+  const summary = summarizeSpendingPeriod(
+    lines.map((l) => ({ ...l, cancelled: Boolean(l.cancelled) })),
+    {
+      incomeEntryId: marks.incomeEntryId,
+      allocationEntryId: marks.allocationEntryId,
+      nextIncomeEntryId: next?.allocationEntryId ? next.incomeEntryId : null,
+      nextAllocationEntryId: next?.allocationEntryId ?? null,
+    },
+  );
+  return { ...base, started: true, summary };
+}

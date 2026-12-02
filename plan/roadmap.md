@@ -10,7 +10,7 @@ Read before any milestone: [domain spec](./Personal%20Finance%20App%20—%20Doma
 
 Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router, TanStack Query, SQLite WASM in a worker (`opfs-sahpool`), Drizzle with migrations tracked by `PRAGMA user_version`, money, rate and ID helpers in `packages/core`, Biome, Vitest, Playwright, PWA with an update prompt, CI, GitHub Pages deploy, backup export.
 
-## M1. Data foundation
+## M1. Data foundation ✅
 
 **Goal:** every table from the data model, plus the ledger rules, with no screens.
 

@@ -191,7 +191,7 @@ Every movement of money is one `entry` with two or more `entry_line` rows. Each 
 | `amount_cents` | INTEGER | Signed, in that currency. + money in, − money out |
 | `orig_amount_cents` | INTEGER | Nullable. When paid or converted in another currency: the amount in that currency |
 | `orig_currency` | TEXT | |
-| `rate_e8` | INTEGER | The actual rate used, × 10⁸ |
+| `rate_e8` | INTEGER | The actual rate used, × 10⁸, as units of the line's `currency` per one `orig_currency` (*from* = `orig_currency`, *to* = the line's currency). The amounts are what count; the rate is worked out from them (`impliedRate`) and kept for history |
 
 **Entry kinds and the lines each one writes**
 
@@ -206,7 +206,11 @@ Every movement of money is one `entry` with two or more `entry_line` rows. Each 
 | `loan_repayment` | payer subsection −, lender subsection(s) + | only when currencies differ |
 | `adjustment` | that currency's remainder − | the location with the gap − |
 | `opening_balance` | **Account:** that currency's unassigned + (− for a card that starts out owing). **Subsection:** unassigned −, subsection + (sums to zero) | **Account:** the new location + (− when owing). **Subsection:** none |
-| `reversal` | every line of the reversed entry, signs flipped | same |
+| `reversal` | every line of the reversed entry, signs flipped (original amounts too) | same |
+
+A reversal keeps the reversed entry's `occurred_on`, so sums by date net to zero. An entry is reversed at most once, and a reversal is never reversed: to undo an undo, enter the entry again. `entry` and `entry_line` have `created_at` but no `updated_at` or `archived_at`, and database triggers refuse any `UPDATE` or `DELETE` on them.
+
+An income's `planning_date` defaults to the start of the income source's planning period that the received date falls in; the user can pick another period (worked example 2).
 
 An **opening balance** records money that existed before the app knew about it, in two forms:
 
@@ -303,9 +307,9 @@ Nothing below is stored. Sums come from SQL views; plan math lives in the TypeSc
 | Surplus (flag only) | Balance − (next target − planned contribution × periods left). Above zero = **ahead**; the money stays, nothing is capped | Domain |
 | Pass-through leftover | A pass-through subsection with a non-zero balance after its cycle is flagged | Domain |
 | Expense variance | Actual (− the expense lines) − the line item's estimate × share | Domain |
-| Loan balance | Per lender: principal − repayments received. Loan: sum of lenders | View `v_loan_balance` |
+| Loan balance | Per lender: principal − repayments received (reversing a draw or a repayment counts too). Loan: sum of lenders | Views `v_loan_lender_balance`, `v_loan_balance` |
 | Card status | Balance > 0: prepaid left. Balance < 0: borrowed from next period, still bounded by `self_cap_cents`. Week-close payment suggestion = `prepay_cents` − card balance (equals owed + prepay when the card is negative; less when some prepay is left) | Domain |
-| Spending period | Start and end from the planning periods of the currency's `is_spending_period_source`. Available = remainder balance right after that period's allocation; carried = remainder balance just before it; spent = spends in the period; untracked = adjustments in the period; left = current remainder balance | Domain |
+| Spending period | Start and end from the planning periods of the currency's `is_spending_period_source`. Available = remainder balance right after that period's allocation; carried = remainder balance just before it, not counting that period's income; spent = spends in the period; untracked = adjustments in the period; left = current remainder balance. Which period an entry counts in follows ledger order (entries written after this period's allocation and before the next one's), not `occurred_on`; reversed spends are left out | Domain |
 | Category totals | Sum of spends per `spending_category_id` in the period (NULL = Unlabeled) | Domain |
 | Reminders | Income: a planning period with no income entry for it. Bills: a line item whose `next_due_date` has arrived with no expense for it | Domain |
 

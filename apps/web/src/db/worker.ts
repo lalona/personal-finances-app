@@ -7,7 +7,8 @@
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { runMigrations } from './migrate';
 import { migrations } from './migrations';
-import type { OpenResult, QueryMethod, Request, WorkerMessage, WorkerReply } from './protocol';
+import type { OpenResult, Request, WorkerMessage, WorkerReply } from './protocol';
+import { runBatch, runQuery } from './sqlite-exec';
 
 type Sqlite3 = Awaited<ReturnType<typeof sqlite3InitModule>>;
 type Database = InstanceType<Sqlite3['oo1']['DB']>;
@@ -47,27 +48,14 @@ async function open(): Promise<OpenResult> {
   };
 }
 
-function query(sql: string, params: unknown[], method: QueryMethod): unknown {
-  if (!db) throw new Error('Database is not open');
-  const bind = params as never;
-  if (method === 'run') {
-    db.exec({ sql, bind });
-    return [];
-  }
-  const rows = db.exec({ sql, bind, rowMode: 'array', returnValue: 'resultRows' }) as unknown[][];
-  // Drizzle's proxy driver expects the first row (or undefined) for "get".
-  return method === 'get' ? rows[0] : rows;
-}
-
 function handle(request: Request): unknown {
   switch (request.type) {
     case 'query':
-      return query(request.sql, request.params, request.method);
-    case 'batch': {
       if (!db) throw new Error('Database is not open');
-      const database = db;
-      return database.transaction(() => request.queries.map((q) => query(q.sql, q.params, q.method)));
-    }
+      return runQuery(db, request.sql, request.params, request.method);
+    case 'batch':
+      if (!db) throw new Error('Database is not open');
+      return runBatch(db, request.queries);
     case 'export': {
       if (!sqlite3 || !db) throw new Error('Database is not open');
       return sqlite3.capi.sqlite3_js_db_export(db);
