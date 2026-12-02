@@ -93,7 +93,9 @@ function AllocateForm({ setup }: { setup: AllocationSetup }) {
       name: `Repay: ${l.name}`,
       tag: null,
       plannedCents: l.plannedCents,
-      detail: `To ${l.lenders.map((x) => x.name).join(', ')} · owes ${show(l.balanceCents)}`,
+      detail: l.setAsideIn
+        ? `Set aside in ${l.setAsideIn.name} · owes ${formatAmount(l.balanceCents, l.lenderCurrency, setup.plan.homeCurrency)} ${l.lenderCurrency}`
+        : `To ${l.lenders.map((x) => x.name).join(', ')} · owes ${show(l.balanceCents)}`,
       status: null,
       statusCents: 0,
       loan: l,
@@ -127,12 +129,19 @@ function AllocateForm({ setup }: { setup: AllocationSetup }) {
       amountCents: receivedCents,
       occurredOn: receivedOn,
       planningDate: countsFor,
-      lines: rows.flatMap((r, i) =>
-        r.subsectionId ? [{ subsectionId: r.subsectionId, amountCents: amounts[i] ?? 0 }] : [],
-      ),
+      // A cross-currency repayment is set aside in its borrower: merged into that subsection's line.
+      lines: [
+        ...rows
+          .reduce((byId, r, i) => {
+            const id = r.subsectionId ?? r.loan?.setAsideIn?.subsectionId;
+            if (id) byId.set(id, (byId.get(id) ?? 0) + (amounts[i] ?? 0));
+            return byId;
+          }, new Map<string, number>())
+          .entries(),
+      ].map(([subsectionId, amountCents]) => ({ subsectionId, amountCents })),
       repayments: rows.flatMap((r, i) => {
         const cents = amounts[i] ?? 0;
-        if (!r.loan || cents <= 0) return [];
+        if (!r.loan || r.loan.setAsideIn || cents <= 0) return [];
         return [{ loanId: r.loan.loanId, lenders: splitToLenders(cents, r.loan.lenders) }];
       }),
     });

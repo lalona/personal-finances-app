@@ -1,10 +1,14 @@
-import { splitByWeights } from '@sfa/core';
+import { type SplitMode, splitRepayment } from '@sfa/core';
 
-/** A repayment split over a loan's lenders by what each is still owed; the parts add up exactly. */
-export function splitToLenders(cents: number, lenders: readonly { subsectionId: string; balanceCents: number }[]) {
-  const parts = splitByWeights(
-    cents,
-    lenders.map((l) => Math.max(0, l.balanceCents)),
-  );
+/**
+ * A repayment split over a loan's lenders, by share lent unless asked otherwise; the parts add
+ * up exactly (see `splitRepayment` in core).
+ */
+export function splitToLenders(
+  cents: number,
+  lenders: readonly { subsectionId: string; principalCents: number; balanceCents: number }[],
+  mode: SplitMode = 'share',
+) {
+  const parts = splitRepayment(cents, lenders, mode);
   return lenders.map((l, i) => ({ subsectionId: l.subsectionId, amountCents: parts[i] ?? 0 }));
 }

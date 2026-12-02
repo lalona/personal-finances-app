@@ -11,6 +11,10 @@ import { EditIncomePage } from './routes/income/edit-income';
 import { IncomeSourcesPage } from './routes/income/income-sources';
 import { LogUnexpectedPage } from './routes/income/log-unexpected';
 import { NewIncomePage } from './routes/income/new-income';
+import { LoansPage } from './routes/loans/loans';
+import { NewLoanPage } from './routes/loans/new-loan';
+import { RepayLoanPage } from './routes/loans/repay-loan';
+import { MoveMoneyPage } from './routes/move-money';
 import { NotFoundPage } from './routes/not-found';
 import { ReconcilePage } from './routes/reconcile';
 import { SettingsPage } from './routes/settings';
@@ -64,6 +68,10 @@ export const router = createHashRouter([
           { path: 'expense', element: <ExpensePage /> },
           { path: 'unassigned', element: <UnassignedPage /> },
           { path: 'reconcile', element: <ReconcilePage /> },
+          { path: 'move', element: <MoveMoneyPage /> },
+          { path: 'loans', element: <LoansPage /> },
+          { path: 'loans/new', element: <NewLoanPage /> },
+          { path: 'loans/:id/repay', element: <RepayLoanPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

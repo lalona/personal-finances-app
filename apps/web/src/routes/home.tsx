@@ -4,6 +4,7 @@
  */
 import { addDays, dayNumber, today } from '@sfa/core';
 import {
+  ArrowLeftRight,
   ChevronRight,
   CreditCard,
   Download,
@@ -21,7 +22,15 @@ import { UnassignedBanner } from '@/components/unassigned-banner';
 import type { AccountSummary, PlanOverview, SubsectionPlan } from '@/db/repo';
 import { describeIncome, describeSubsectionPlan } from '@/lib/describe';
 import { formatAmount, formatDate, periodNoun } from '@/lib/format';
-import { useAccounts, useIncomeSources, useLastCount, usePayables, usePlan, useSpending } from '@/lib/queries';
+import {
+  useAccounts,
+  useIncomeSources,
+  useLastCount,
+  useLoans,
+  usePayables,
+  usePlan,
+  useSpending,
+} from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -31,12 +40,14 @@ export function HomePage() {
   const accounts = useAccounts();
   const payables = usePayables();
   const lastCount = useLastCount();
+  const loans = useLoans();
   const sources = useIncomeSources();
   const error = plan.error ?? accounts.error ?? payables.error ?? lastCount.error ?? sources.error;
   if (error) return <LoadError error={error} />;
   if (!plan.data || !accounts.data || !payables.data || lastCount.isPending || !sources.data) return <Loading />;
 
   const overview = plan.data;
+  const openLoans = loans.data?.length ?? 0;
   const home = overview.homeCurrency;
   const now = today();
   const spendingCurrencies = [
@@ -178,6 +189,7 @@ export function HomePage() {
               label="Accounts"
               detail={`${accounts.data.length}${currencyList(accounts.data.map((a) => a.currency))}`}
             />
+            <ManageTile to="/loans" icon={ArrowLeftRight} label="Self-loans" detail={`${openLoans} open`} />
             <ManageTile to="/settings" icon={Settings} label="Settings" detail="Sync, backup" />
           </div>
         </nav>
