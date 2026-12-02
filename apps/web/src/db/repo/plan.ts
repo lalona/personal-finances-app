@@ -11,6 +11,7 @@ import {
   type Period,
   type PlanContext,
   PlanError,
+  type PlanningRate,
   type PlanSubsection,
   periodContaining,
   plannedContribution,
@@ -57,6 +58,8 @@ export interface PlanOverview {
   weeksPerMonth: '4' | '4.3';
   weekStartsOn: number;
   homeCurrency: string;
+  /** The planning rates in force, for previews. */
+  rates: PlanningRate[];
   incomes: IncomePlan[];
   /** Subsections funded by hand, planned per week. */
   byHand: SubsectionPlan[];
@@ -222,5 +225,5 @@ export async function getPlanOverview(on: IsoDate = today()): Promise<PlanOvervi
   // Home currency first.
   pools.sort((a, b) => Number(b.currency === ctx.homeCurrency) - Number(a.currency === ctx.homeCurrency));
 
-  return { weeksPerMonth, weekStartsOn, homeCurrency: ctx.homeCurrency, incomes: incomePlans, byHand, pools };
+  return { weeksPerMonth, weekStartsOn, homeCurrency: ctx.homeCurrency, rates, incomes: incomePlans, byHand, pools };
 }

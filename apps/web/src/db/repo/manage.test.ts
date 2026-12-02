@@ -137,6 +137,15 @@ describe('income sources', () => {
     );
   });
 
+  it('lands in the first non-card account of its currency until one is chosen', async () => {
+    const paycheck = await sourceId('Weekly paycheck');
+    await createLocation({ name: 'Visa', currency: 'USD', kind: 'credit_card' });
+    expect((await getIncomeSource(paycheck)).defaultLocationId).toBeNull();
+    const checking = await createLocation({ name: 'Checking', currency: 'USD', kind: 'bank' });
+    await createLocation({ name: 'Savings', currency: 'USD', kind: 'bank' });
+    expect((await getIncomeSource(paycheck)).defaultLocationId).toBe(checking);
+  });
+
   it('archiving requires a new funder (same currency) or "by hand" for every subsection it funds', async () => {
     const paycheck = await sourceId('Weekly paycheck');
     const bonus = await createIncomeSource({

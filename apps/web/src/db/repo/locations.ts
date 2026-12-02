@@ -61,6 +61,22 @@ export async function createLocation(input: NewLocation): Promise<string> {
       prepayCents: isCard ? (input.prepayCents ?? null) : null,
     }),
     ...opening,
+    // Income in this currency that has nowhere to land yet lands here (never on a card).
+    ...(isCard
+      ? []
+      : [
+          db
+            .update(incomeSource)
+            .set({ defaultLocationId: id })
+            .where(
+              and(
+                eq(incomeSource.householdId, ctx.householdId),
+                eq(incomeSource.currency, input.currency),
+                isNull(incomeSource.defaultLocationId),
+                isNull(incomeSource.archivedAt),
+              ),
+            ),
+        ]),
   ]);
   return id;
 }
