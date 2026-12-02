@@ -251,7 +251,7 @@ A loan's balance is tracked in the **lender's currency**, as decided. It always 
 **How it plays out**
 
 - **Draw:** a `loan_draw` entry moves money from the lender subsection(s) to the borrower. If the currencies differ, it is also a conversion and the borrower line records the actual rate.
-- **Repayment:** during an allocation, the app proposes the planned repayment as an extra line, the "temporarily increased contribution" from the spec. Confirming writes a `loan_repayment` entry that credits the lender subsections. With several lenders you choose the split each time, pre-filled by share of principal.
+- **Repayment:** during an allocation, the app proposes the planned repayment as an extra line, the "temporarily increased contribution" from the spec. Confirming writes a `loan_repayment` entry that credits the lender subsections. With several lenders you choose the split each time, pre-filled by share of principal (or biggest balance first); a lender never gets back more than it is owed. When the lenders are in another currency than the income, the allocation line sets the money aside in the borrower subsection instead, and "Repay now" later converts it with a `loan_repayment` that records the rate.
 - **Balance per lender** = `principal_cents` − the sum of that lender's repayment lines. Loan balance = the sum over lenders. When it hits zero the app sets `closed_at`.
 
 ## Reconciliation
