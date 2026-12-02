@@ -8,6 +8,7 @@ export * from './income-sources';
 export * from './line-items';
 export * from './loans';
 export * from './locations';
+export * from './moves';
 export * from './plan';
 export * from './pools';
 export * from './reconciliations';

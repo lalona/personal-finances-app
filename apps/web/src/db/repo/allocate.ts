@@ -53,8 +53,15 @@ export interface LoanRepaymentPlan {
   loanId: string;
   name: string;
   plannedCents: number;
+  /** In the lender currency. */
   balanceCents: number;
-  lenders: { subsectionId: string; name: string; balanceCents: number }[];
+  lenderCurrency: string;
+  lenders: { subsectionId: string; name: string; principalCents: number; balanceCents: number }[];
+  /**
+   * Lent in another currency: the planned amount is set aside in the borrower subsection (an
+   * allocation line), and repaid with Repay now, which converts it.
+   */
+  setAsideIn: { subsectionId: string; name: string } | null;
 }
 
 export interface AllocationSetup {
@@ -62,7 +69,7 @@ export interface AllocationSetup {
   income: IncomePlan;
   /** Accounts the income can land in. */
   locations: AccountSummary[];
-  /** Planned repayments of open same-currency self-loans this income pays. */
+  /** Planned repayments of open self-loans this income pays. */
   loans: LoanRepaymentPlan[];
   /** The spending period this allocation closes, when the income sets the spending week. */
   closing: SpendingPeriod | null;
@@ -86,8 +93,10 @@ export async function getAllocationSetup(incomeSourceId: string, on: IsoDate = t
     const balance = balances.find((b) => b.loanId === row.id);
     const borrower = subs.find((s) => s.id === row.borrowerSubsectionId);
     if (!balance || balance.balanceCents <= 0 || !row.repayAmountCents || !borrower) continue;
-    // Cross-currency repayments move money between accounts too; they come with Move money (M4).
-    if (row.lenderCurrency !== currency || borrower.currency !== currency) continue;
+    if (borrower.currency !== currency) continue;
+    const cross = row.lenderCurrency !== currency;
+    // Across currencies the money is set aside in the borrower; spending money can't hold it apart.
+    if (cross && borrower.id === pools?.remainderId) continue;
     const paysIt =
       borrower.fundedByIncomeSourceId === incomeSourceId ||
       (borrower.id === pools?.remainderId && income.source.isSpendingPeriodSource);
@@ -95,15 +104,18 @@ export async function getAllocationSetup(incomeSourceId: string, on: IsoDate = t
     loans.push({
       loanId: row.id,
       name: row.name,
-      plannedCents: Math.min(row.repayAmountCents, balance.balanceCents),
+      plannedCents: cross ? row.repayAmountCents : Math.min(row.repayAmountCents, balance.balanceCents),
       balanceCents: balance.balanceCents,
+      lenderCurrency: row.lenderCurrency,
       lenders: balance.lenders
         .filter((l) => l.balanceCents > 0)
         .map((l) => ({
           subsectionId: l.subsectionId,
           name: nameOf.get(l.subsectionId) ?? '',
+          principalCents: l.principalCents,
           balanceCents: l.balanceCents,
         })),
+      setAsideIn: cross ? { subsectionId: borrower.id, name: borrower.name } : null,
     });
   }
   let closing: SpendingPeriod | null = null;
