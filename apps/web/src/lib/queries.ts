@@ -2,14 +2,24 @@
  * TanStack Query hooks around the repositories. All data is local, so after any write the
  * whole cache is invalidated: every screen re-reads what it shows from the database.
  */
+import { addDays, today } from '@sfa/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getAccounts,
+  getAllocationSetup,
+  getCardTopUps,
   getHousehold,
+  getLastCountDate,
+  getLatestInflow,
+  getLoanBalances,
+  getPayables,
   getPlanningRates,
   getPlanOverview,
+  getSpendingItems,
+  getSpendingPeriod,
   listIncomeSources,
   listLocations,
+  listSpendingCategories,
   listSubsections,
 } from '@/db/repo';
 
@@ -21,6 +31,37 @@ export const useLocations = () => useQuery({ queryKey: ['locations'], queryFn: l
 export const useIncomeSources = () => useQuery({ queryKey: ['income-sources'], queryFn: () => listIncomeSources() });
 export const useSubsections = () => useQuery({ queryKey: ['subsections'], queryFn: () => listSubsections() });
 export const usePlanningRates = () => useQuery({ queryKey: ['planning-rates'], queryFn: () => getPlanningRates() });
+
+export const usePayables = () => useQuery({ queryKey: ['payables'], queryFn: getPayables });
+export const useLastCount = () => useQuery({ queryKey: ['last-count'], queryFn: getLastCountDate });
+export const useCategories = () => useQuery({ queryKey: ['categories'], queryFn: listSpendingCategories });
+export const useLoans = () => useQuery({ queryKey: ['loans'], queryFn: () => getLoanBalances() });
+export const useLatestInflow = (currency: string) =>
+  useQuery({ queryKey: ['latest-inflow', currency], queryFn: async () => (await getLatestInflow(currency)) ?? null });
+export const useAllocationSetup = (incomeSourceId: string) =>
+  useQuery({ queryKey: ['allocation-setup', incomeSourceId], queryFn: () => getAllocationSetup(incomeSourceId) });
+export const useCardTopUps = (currency: string) =>
+  useQuery({ queryKey: ['card-top-ups', currency], queryFn: () => getCardTopUps(currency) });
+
+/**
+ * A currency's spending screen: this period (with its spends) or, before this period's income
+ * is allocated, the last one; null when the currency has no spending-period income source.
+ */
+export const useSpending = (currency: string | undefined) =>
+  useQuery({
+    queryKey: ['spending', currency],
+    enabled: !!currency,
+    queryFn: async () => {
+      const current = await getSpendingPeriod(currency as string, today());
+      if (!current) return null;
+      const previous = current.started
+        ? null
+        : await getSpendingPeriod(currency as string, addDays(current.period.start, -1));
+      const shown = current.started ? current : previous?.started ? previous : null;
+      const items = shown ? await getSpendingItems(shown) : [];
+      return { current, previous: previous?.started ? previous : null, items };
+    },
+  });
 
 /**
  * A write: runs `fn`, then refreshes every query. `onSaved` runs once the refreshed data is in,
