@@ -107,3 +107,11 @@ export function periodContaining(cadence: Cadence, anchor: IsoDate, date: IsoDat
 export function isInPeriod(date: IsoDate, period: Period): boolean {
   return date >= period.start && date <= period.end;
 }
+
+/** Today's date on this device, in its local time zone. */
+export function today(now: Date = new Date()): IsoDate {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
