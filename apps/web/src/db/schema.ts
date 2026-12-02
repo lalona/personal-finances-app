@@ -163,6 +163,8 @@ export const subsection = sqliteTable(
     planKind: text('plan_kind', { enum: PLAN_KINDS }).notNull().default('none'),
     amountCents: integer('amount_cents'),
     cadence: text('cadence', { enum: CADENCES }),
+    /** `recurring`: when the next payment is due. Advances by cadence after each payment. */
+    nextDueDate: text('next_due_date'),
     targetCents: integer('target_cents'),
     targetDate: text('target_date'),
     startDate: text('start_date'),

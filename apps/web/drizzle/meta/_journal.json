@@ -15,6 +15,13 @@
       "when": 1796193196706,
       "tag": "0001_data_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1796233886358,
+      "tag": "0002_subsection_next_due",
+      "breakpoints": true
     }
   ]
 }

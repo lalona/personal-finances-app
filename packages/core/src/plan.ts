@@ -247,7 +247,7 @@ export function nextTarget(sub: PlanSubsection, ctx: PlanContext): NextTarget | 
     case 'line_items': {
       const dated = sub.lineItems.filter((i): i is PlanLineItem & { nextDueDate: IsoDate } => i.nextDueDate !== null);
       if (dated.length === 0) return null;
-      const dueDate = dated.map((i) => i.nextDueDate).reduce((a, b) => (b < a ? b : a));
+      const dueDate = dated.map((i) => i.nextDueDate).sort()[0] as IsoDate;
       const amountCents = dated
         .filter((i) => i.nextDueDate === dueDate)
         .reduce(
