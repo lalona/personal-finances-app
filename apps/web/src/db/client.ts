@@ -54,7 +54,7 @@ export const db = drizzle(
   { schema },
 );
 
-/** The whole database as a .sqlite file (for backups and OneDrive sync). */
+/** The whole database as a .sqlite file (for backups and Google Drive sync). */
 export async function exportDatabase(): Promise<Uint8Array> {
   await openDatabase();
   return call<Uint8Array>({ type: 'export' });

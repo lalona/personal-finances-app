@@ -67,7 +67,7 @@ Routes are hash URLs (`/#/spending`). `:id` params are UUIDv7 strings.
 | [EntryDetail](./mockups/EntryDetail.png) | `/history/:entryId` | M5 | Edit = reversal + new entry; Undo = reversal |
 | [Review](./mockups/Review.png) | `/review/:yyyy-mm` | M5 | Targets met, bills vs estimates, weekly spending |
 | [Settings](./mockups/Settings.png) | `/settings` | M6 | A placeholder exists already |
-| [SyncConflict](./mockups/SyncConflict.png) | dialog over any screen | M6 | Whole-file sync conflict |
+| [SyncConflict](./mockups/SyncConflict.png) | dialog over any screen | M6 | Whole-file sync conflict (Google Drive) |
 | [SetupBasics](./mockups/SetupBasics.png) | `/setup/basics` | M2 | First run: step 1 of 4 |
 | [SetupAccounts](./mockups/SetupAccounts.png) | `/setup/accounts` | M2 | Step 2 |
 | [SetupSubsections](./mockups/SetupSubsections.png) | `/setup/subsections` | M2 | Step 3 |

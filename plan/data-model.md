@@ -67,9 +67,9 @@ v1 creates one household with one owner member. The tables exist now so adding a
 | `household_id` | TEXT | → `household` |
 | `display_name` | TEXT | |
 | `role` | TEXT | `owner` \| `viewer` |
-| `microsoft_account_id` | TEXT | Nullable. Set when the member signs in for sync |
+| `sync_account_id` | TEXT | Nullable. The account the member signed in with for sync (the Google account's email in v1). M1 created it as `microsoft_account_id`; M6 renames it in a new migration |
 
-One extra table, **`app_meta`**, holds device-local values (sync ETag, last sync time, device ID) as key/value pairs. It is not part of the household's data and is excluded from sync. The schema version itself uses SQLite's built-in `PRAGMA user_version`.
+One extra table, **`app_meta`**, holds device-local values (device ID, sync file ID, last synced file version, last sync time) as key/value pairs. It is not part of the household's data and is excluded from sync. The schema version itself uses SQLite's built-in `PRAGMA user_version`.
 
 ## Planning structure
 

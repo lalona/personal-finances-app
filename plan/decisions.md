@@ -11,12 +11,17 @@ What has been decided for v1, and why. Domain rules live in the [domain spec](./
 | App type | Installable **PWA** (progressive web app) | Runs on Android and desktop from one codebase, no app store, no sideloading. Developed in VS Code + the browser, no Android Studio |
 | Hosting | **GitHub Pages** (static files only) | Free, no server to run, fits an open repository |
 | Local database | **SQLite** via the official WebAssembly build (`@sqlite.org/sqlite-wasm`), `opfs-sahpool` VFS, running in a Web Worker | Real SQL on the device; `opfs-sahpool` needs no special server headers, so it works on GitHub Pages |
-| Persistence safety | Request persistent storage on first run; Export / Import of the database file | Browser storage is rarely cleared automatically, but a user clearing site data would lose everything without a backup |
-| Sync (v1) | **Whole-file sync to OneDrive**: the `.sqlite` file in the app's OneDrive App Folder, via Microsoft Graph and MSAL.js sign-in (personal and work accounts) | No server. One person, phone + desktop |
-| Sync conflicts | Pull before editing; every upload checks the file's version (ETag) and refuses to overwrite a newer cloud copy | Whole-file sync is last-write-wins otherwise |
+| Persistence safety | Request persistent storage on first run | Browser storage is rarely cleared automatically, but a user clearing site data would lose everything without a backup |
+| Backup (v1) | **Save a backup** opens the device's share sheet (Web Share API) with the `.sqlite` file, so it can go to Google Drive, OneDrive, Dropbox, email or Files; download where sharing isn't supported. **Restore** opens a `.sqlite` file | Works for everyone with no account and no setup; a safety net even for people who never connect sync |
+| Sync (v1) | **Whole-file sync to Google Drive**: the `.sqlite` file in a visible "Simple Financial App" folder in the user's My Drive. Scope `drive.file` only (the app sees just the files it created). Sign-in with Google Identity Services (token model) in the browser | No server. One person, phone + desktop. Most people already have a Google account; `drive.file` is a non-sensitive scope, so no Google security review. A visible file feels safer than a hidden one |
+| Sign-in lifetime | Browser-only Google sign-in returns short-lived access tokens and no refresh token. Sync runs automatically while a token is valid; when it has expired the sync chip says "Tap to sync" and a tap re-confirms (Google needs a user gesture to open its prompt) | Keeping people signed in for weeks would need a server to hold refresh tokens |
+| Sync conflicts | Pull before editing; before every upload, read the Drive file's `version` and refuse to overwrite a copy newer than the one this device last synced | Drive has no conditional write, so this is check-then-write; the window is small for one person on two devices |
+| Sync providers | Sync code sits behind a small `SyncProvider` interface (sign in, read version, download, upload). Google Drive is the only provider in v1 | OneDrive or Dropbox can be added later without touching the rest of the app |
 | Sync (later) | Entry-level merge: devices upload new entries, others merge by ID | Possible because entries are append-only with UUIDv7 IDs; enables household sharing |
 | Reminders (v1) | In-app "due now" list when the app opens, plus optional calendar (.ics) export | A PWA can't schedule local notifications without a server. If real notifications become necessary, wrap the same app in **Capacitor** |
 | Native fallback | **Capacitor** (same web code inside an APK) | Built with the Android command-line tools; no Android Studio |
+
+Changed Dec 2, 2026: sync moved from OneDrive to Google Drive. Registering a Microsoft Entra app with a personal account was a blocker, and Google accounts are more common among the people likely to use the app.
 
 ## License
 
