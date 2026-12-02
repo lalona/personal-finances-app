@@ -19,7 +19,7 @@ test('adds, reorders and archives subsections and income', async ({ page }) => {
   await page.getByRole('link', { name: 'Close setup' }).click();
 
   // New subsection with money already saved for it
-  await page.getByRole('link', { name: 'Subsections' }).click();
+  await page.getByRole('link', { name: /^Subsections/ }).click();
   await page.getByRole('link', { name: '+ New subsection' }).click();
   await page.getByLabel('Name').fill('Rent');
   await page.getByLabel('Amount').fill('1,600');
@@ -57,7 +57,7 @@ test('adds, reorders and archives subsections and income', async ({ page }) => {
   const rows = page.getByRole('region', { name: /Weekly paycheck/ }).getByRole('listitem');
   await expect(rows.first()).toContainText('Subscriptions');
   await page.getByRole('link', { name: 'Back' }).click();
-  await page.getByRole('link', { name: 'Income' }).click();
+  await page.getByRole('link', { name: /^Income/ }).click();
   await page.getByRole('link', { name: /Weekly paycheck/ }).click();
   const funds = page.getByRole('list', { name: 'Funds, in this order' }).getByRole('listitem');
   await expect(funds.first()).toContainText('Subscriptions');
@@ -66,7 +66,7 @@ test('adds, reorders and archives subsections and income', async ({ page }) => {
   await page.getByRole('link', { name: 'Back' }).click();
 
   // Archive Rent: its money moves to spending money first
-  await page.getByRole('link', { name: 'Subsections' }).click();
+  await page.getByRole('link', { name: /^Subsections/ }).click();
   await page.getByRole('link', { name: /^Rent/ }).click();
   await page.getByRole('link', { name: 'Edit Rent' }).click();
   await expect(page.getByText('Priority 2 of 2 in Weekly paycheck')).toBeVisible();
@@ -82,7 +82,7 @@ test('adds, reorders and archives subsections and income', async ({ page }) => {
 
   // Archive the paycheck: Subscriptions is funded by hand from now on
   await page.getByRole('link', { name: 'Back' }).click();
-  await page.getByRole('link', { name: 'Income' }).click();
+  await page.getByRole('link', { name: /^Income/ }).click();
   await page.getByRole('link', { name: /Weekly paycheck/ }).click();
   await page.getByRole('button', { name: 'Archive income source' }).click();
   dialog = page.getByRole('dialog');
@@ -91,7 +91,7 @@ test('adds, reorders and archives subsections and income', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Income' })).toBeVisible();
   await expect(page.getByText('No income sources yet.', { exact: false })).toBeVisible();
   await page.getByRole('link', { name: 'Back' }).click();
-  await page.getByRole('link', { name: 'Subsections' }).click();
+  await page.getByRole('link', { name: /^Subsections/ }).click();
   await expect(page.getByRole('heading', { name: 'Funded by hand' })).toBeVisible();
 });
 
@@ -99,7 +99,7 @@ test('adds a card account with its own cap', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Continue to accounts' }).click();
   await page.getByRole('link', { name: 'Close setup' }).click();
-  await page.getByRole('link', { name: 'Accounts' }).click();
+  await page.getByRole('link', { name: /^Accounts/ }).click();
   await page.getByRole('link', { name: 'Add account' }).click();
   await page.getByRole('radio', { name: 'Card', exact: true }).click();
   await page.getByLabel('Name').fill('Visa');

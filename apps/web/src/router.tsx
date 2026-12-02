@@ -2,21 +2,29 @@ import { createHashRouter } from 'react-router';
 import { RequireHousehold } from './components/require-household';
 import { AccountsPage } from './routes/accounts/accounts';
 import { NewAccountPage } from './routes/accounts/new-account';
+import { AllocatePage } from './routes/allocate/allocate';
+import { CloseWeekPage } from './routes/allocate/close-week';
 import { AppLayout } from './routes/app-layout';
+import { ExpensePage } from './routes/expense';
 import { HomePage } from './routes/home';
 import { EditIncomePage } from './routes/income/edit-income';
 import { IncomeSourcesPage } from './routes/income/income-sources';
+import { LogUnexpectedPage } from './routes/income/log-unexpected';
 import { NewIncomePage } from './routes/income/new-income';
 import { NotFoundPage } from './routes/not-found';
+import { ReconcilePage } from './routes/reconcile';
 import { SettingsPage } from './routes/settings';
 import { SetupAccountsPage } from './routes/setup/accounts';
 import { StartingBalancesPage } from './routes/setup/balances';
 import { SetupBasicsPage } from './routes/setup/basics';
 import { SetupSubsectionsPage } from './routes/setup/subsections';
+import { LogSpendPage } from './routes/spending/log-spend';
+import { SpendingPage } from './routes/spending/spending';
 import { EditSubsectionPage, NewSubsectionPage } from './routes/subsections/edit-subsection';
 import { EditLineItemPage, NewLineItemPage } from './routes/subsections/line-item';
 import { SubsectionPage } from './routes/subsections/subsection';
 import { SubsectionsPage } from './routes/subsections/subsections';
+import { UnassignedPage } from './routes/unassigned';
 
 /**
  * Hash URLs (/#/settings) so deep links work offline and on GitHub Pages.
@@ -37,6 +45,7 @@ export const router = createHashRouter([
           { path: 'setup/balances', element: <StartingBalancesPage /> },
           { path: 'income', element: <IncomeSourcesPage /> },
           { path: 'income/new', element: <NewIncomePage /> },
+          { path: 'income/unexpected', element: <LogUnexpectedPage /> },
           { path: 'income/:id', element: <EditIncomePage /> },
           { path: 'subsections', element: <SubsectionsPage /> },
           { path: 'subsections/new', element: <NewSubsectionPage /> },
@@ -47,6 +56,14 @@ export const router = createHashRouter([
           { path: 'subsections/:id/bills/:lineItemId', element: <EditLineItemPage /> },
           { path: 'accounts', element: <AccountsPage /> },
           { path: 'accounts/new', element: <NewAccountPage /> },
+          { path: 'allocate/:incomeSourceId', element: <AllocatePage /> },
+          { path: 'allocate/:incomeSourceId/close-week', element: <CloseWeekPage /> },
+          { path: 'spending', element: <SpendingPage /> },
+          { path: 'spending/log', element: <LogSpendPage /> },
+          { path: 'spending/log/:entryId', element: <LogSpendPage /> },
+          { path: 'expense', element: <ExpensePage /> },
+          { path: 'unassigned', element: <UnassignedPage /> },
+          { path: 'reconcile', element: <ReconcilePage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

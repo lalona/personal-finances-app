@@ -38,6 +38,15 @@ export function IncomeSourcesPage() {
             />
           ))}
         </section>
+        <Link
+          to="/income/unexpected"
+          className="flex flex-col gap-1 rounded-2xl border border-dashed bg-card p-5 hover:bg-secondary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          <span className="text-lg font-semibold">Log unexpected money</span>
+          <span className="text-sm text-muted-foreground">
+            A refund, a gift, a bonus. It waits in Unassigned until you decide where it goes.
+          </span>
+        </Link>
       </Page>
       <BottomBar>
         <Link to="/income/new" className={cn(buttonVariants(), 'flex-1')}>

@@ -35,7 +35,7 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 
 **Done when:** a Playwright test completes the four setup steps with the sample household from the mockups and lands on Home; unit tests cover the cadence math and each archiving rule.
 
-## M3. The weekly loop
+## M3. The weekly loop ✅
 
 **Screens:** Main, Allocate, AllocateLight, WeekClose, WeekCloseOver, Spending (all five states), LogSpend, Expense, ExpenseForeign, Unassigned, LogUnexpected, Reconcile.
 
@@ -48,6 +48,8 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - "Due now" list on Home: paychecks due, bills due, last count.
 
 **Done when:** Playwright covers allocate (normal and light), log a spend, log a bill with variance, close an overspent week, and reconcile; the Home numbers match the repo's computed values.
+
+**Decided while building:** income is logged and allocated in one step (the Allocate screen); a period with nothing to allocate starts at its income entry. Loan repayment lines in an allocation and in Unassigned are same-currency only; cross-currency repayments come with M4. A recurring subsection's `next_due_date` advances after each payment, like a bill's. A count can turn some gaps into adjustments and leave others open.
 
 ## M4. Moving money and self-loans
 

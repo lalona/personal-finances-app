@@ -1,6 +1,8 @@
+export * from './allocate';
 export * from './balances';
 export { type HouseholdContext, RepoError, requireContext } from './context';
 export * from './entries';
+export * from './expenses';
 export * from './household';
 export * from './income-sources';
 export * from './line-items';
@@ -12,3 +14,4 @@ export * from './reconciliations';
 export * from './settings';
 export * from './spending';
 export * from './subsections';
+export * from './unassigned';

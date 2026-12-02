@@ -10,10 +10,10 @@ import {
   type SpendingPeriodSummary,
   summarizeSpendingPeriod,
 } from '@sfa/core';
-import { and, asc, between, eq, exists, isNull, or, sql } from 'drizzle-orm';
+import { and, asc, between, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { db } from '@/db/client';
-import { entry, entryLine, incomeSource } from '@/db/schema';
+import { entry, entryLine, incomeSource, location, spendingCategory } from '@/db/schema';
 import { requireContext } from './context';
 import { getCurrencyPools } from './pools';
 
@@ -43,7 +43,9 @@ async function incomeAndAllocation(sourceId: string, period: Period) {
     .orderBy(asc(entry.id))
     .limit(1)
     .get();
-  return { incomeEntryId: income.id, allocationEntryId: allocation?.id ?? null };
+  // Income is logged and allocated in one step; with nothing to allocate, the income itself
+  // starts the period.
+  return { incomeEntryId: income.id, allocationEntryId: allocation?.id ?? income.id };
 }
 
 export interface SpendingPeriod {
@@ -54,6 +56,9 @@ export interface SpendingPeriod {
   started: boolean;
   /** The numbers, once started. */
   summary: SpendingPeriodSummary | null;
+  /** Ledger bounds: the entry that started the period, and the one that ended it (null = still running). */
+  startEntryId: string | null;
+  endEntryId: string | null;
 }
 
 /**
@@ -80,7 +85,8 @@ export async function getSpendingPeriod(currency: string, date: IsoDate): Promis
   const period = periodContaining(source.cadence, source.anchorDate, date);
   const base = { currency, incomeSourceId: source.id, period };
   const marks = await incomeAndAllocation(source.id, period);
-  if (!marks?.allocationEntryId) return { ...base, started: false, summary: null };
+  if (!marks?.allocationEntryId)
+    return { ...base, started: false, summary: null, startEntryId: null, endEntryId: null };
 
   const nextPeriod = periodContaining(source.cadence, source.anchorDate, addDays(period.end, 1));
   const next = await incomeAndAllocation(source.id, nextPeriod);
@@ -111,5 +117,61 @@ export async function getSpendingPeriod(currency: string, date: IsoDate): Promis
       nextAllocationEntryId: next?.allocationEntryId ?? null,
     },
   );
-  return { ...base, started: true, summary };
+  return {
+    ...base,
+    started: true,
+    summary,
+    startEntryId: marks.incomeEntryId,
+    endEntryId: next?.allocationEntryId ? next.incomeEntryId : null,
+  };
+}
+
+export interface SpendingItem {
+  entryId: string;
+  kind: 'expense' | 'adjustment';
+  occurredOn: IsoDate;
+  /** Positive = money spent (or missing, for an untracked gap). */
+  amountCents: number;
+  categoryId: string | null;
+  categoryName: string | null;
+  note: string | null;
+  locationId: string | null;
+  locationName: string | null;
+}
+
+/** The spends and untracked gaps of a started period, newest first. Changed or deleted ones are left out. */
+export async function getSpendingItems(period: SpendingPeriod): Promise<SpendingItem[]> {
+  const ctx = await requireContext();
+  const pools = await getCurrencyPools(period.currency, ctx.householdId);
+  if (!pools || !period.startEntryId) return [];
+  const locLine = alias(entryLine, 'loc_line');
+  const rows = await db
+    .select({
+      entryId: entry.id,
+      kind: entry.kind,
+      occurredOn: entry.occurredOn,
+      amountCents: entryLine.amountCents,
+      categoryId: entry.spendingCategoryId,
+      categoryName: spendingCategory.name,
+      note: entry.note,
+      locationId: location.id,
+      locationName: location.name,
+    })
+    .from(entryLine)
+    .innerJoin(entry, eq(entry.id, entryLine.entryId))
+    .leftJoin(locLine, and(eq(locLine.entryId, entry.id), isNotNull(locLine.locationId)))
+    .leftJoin(location, eq(location.id, locLine.locationId))
+    .leftJoin(spendingCategory, eq(spendingCategory.id, entry.spendingCategoryId))
+    .where(
+      and(
+        eq(entryLine.subsectionId, pools.remainderId),
+        inArray(entry.kind, ['expense', 'adjustment']),
+        gt(entry.id, period.startEntryId),
+        period.endEntryId ? lt(entry.id, period.endEntryId) : undefined,
+        notReversed,
+      ),
+    )
+    .orderBy(desc(entry.occurredOn), desc(entry.id))
+    .all();
+  return rows.map((r) => ({ ...r, kind: r.kind as SpendingItem['kind'], amountCents: -r.amountCents }));
 }

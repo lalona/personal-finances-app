@@ -505,7 +505,8 @@ describe('plan overview', () => {
     expect(income?.subsections[0]?.status).toMatchObject({ kind: 'behind', amountCents: 40000 });
     expect(overview.pools[0]).toMatchObject({ currency: 'USD', unassignedCents: 160000, remainderCents: 0 });
 
-    // Once this week's paycheck is logged and allocated, the plan looks at next week.
+    // Income is logged and allocated in one step, so once this week's paycheck is logged the
+    // plan looks at next week.
     const incomeId = await logIncome({
       incomeSourceId: paycheck,
       locationId: checking,
@@ -514,7 +515,7 @@ describe('plan overview', () => {
     });
     expect((await getPlanOverview(TODAY)).incomes[0]).toMatchObject({
       due: false,
-      nextPeriod: { start: '2026-11-30' },
+      nextPeriod: { start: '2026-12-07' },
     });
     const { remainderId } = await pools();
     await writeEntry(

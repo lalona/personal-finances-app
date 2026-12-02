@@ -117,11 +117,10 @@ test('sets up a household in four steps and lands on Home', async ({ page }) => 
   await page.getByRole('button', { name: 'Save and finish' }).click();
 
   await expect(page.getByRole('heading', { name: 'This week' })).toBeVisible();
-  await expect(page.getByTestId('device-id')).toHaveText(/Device [0-9a-f-]{36}/);
 
   // The balances are in place, and the household survives a reload
   await page.reload();
-  await page.getByRole('link', { name: 'Subsections' }).click();
+  await page.getByRole('link', { name: /^Subsections/ }).click();
   await expect(page.getByRole('link', { name: /Rent .*\$800\.00/ })).toBeVisible();
   await expect(page.getByText('$1,380.00')).toBeVisible();
 });

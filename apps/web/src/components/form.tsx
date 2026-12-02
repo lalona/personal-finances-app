@@ -187,3 +187,47 @@ export function SaveError({ error }: { error: Error | null }) {
     </p>
   );
 }
+
+/**
+ * Pill buttons for one choice ("Paid with", "Category · optional"). Pressed state is announced;
+ * when `optional`, pressing the chosen chip again clears it.
+ */
+export function Chips<T extends string>({
+  label,
+  value,
+  onChange,
+  options,
+  optional = false,
+}: {
+  label: string;
+  value: T | null;
+  onChange: (value: T | null) => void;
+  options: readonly { value: T; label: string }[];
+  optional?: boolean;
+}) {
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-2 text-sm font-semibold text-foreground/80">{label}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((option) => {
+          const pressed = option.value === value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={pressed}
+              onClick={() => onChange(pressed && optional ? null : option.value)}
+              className={cn(
+                'min-h-11 rounded-full border border-input bg-card px-5 text-base outline-none transition-colors',
+                'focus-visible:ring-2 focus-visible:ring-ring',
+                pressed && 'border-2 border-primary bg-primary-soft font-semibold',
+              )}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
