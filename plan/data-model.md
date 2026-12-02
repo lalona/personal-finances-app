@@ -118,7 +118,7 @@ A credit card is a location whose balance is negative when money is owed and pos
 | `plan_kind` | TEXT | `recurring` \| `dated` \| `line_items` \| `none` |
 | `amount_cents` | INTEGER | `recurring`: amount per cadence |
 | `cadence` | TEXT | `recurring`: weekly … yearly |
-| `next_due_date` | TEXT | `recurring`: when the next payment is due. Required for `yearly`; optional otherwise, where it feeds the behind/ahead flags |
+| `next_due_date` | TEXT | `recurring`: when the next payment is due. Required for `yearly`; optional otherwise, where it feeds the behind/ahead flags. Advances by cadence after each payment, like a line item's |
 | `target_cents` | INTEGER | `dated`: the goal |
 | `target_date` | TEXT | `dated`: when it's needed |
 | `start_date` | TEXT | Optional. Contributions are planned from this date (the spec's "goal starts December 1") |
@@ -275,7 +275,7 @@ A reconciliation is one sitting where you count some or all of your locations. F
 | `expected_cents` | INTEGER | What the ledger said at that moment, frozen for history |
 | `difference_cents` | INTEGER | Actual − expected |
 
-**Closing a gap.** A gap is usually untracked everyday spending from a remainder, as the spec expects. You confirm it, and the app writes an `adjustment` entry (the remainder in that location's currency −, that location −) linked to the reconciliation, and marks it `gap_adjusted`. The next count then starts from zero difference. A gap you can't explain can stay `gap_open`.
+**Closing a gap.** A gap is usually untracked everyday spending from a remainder, as the spec expects. You confirm it, and the app writes an `adjustment` entry (the remainder in that location's currency −, that location −) linked to the reconciliation, and marks it `gap_adjusted`. The next count then starts from zero difference. A gap you can't explain can stay `gap_open`. One count can confirm some locations' gaps and leave others open; it becomes `gap_adjusted` once every gap has its adjustment.
 
 ## Archiving and locked fields
 
@@ -310,7 +310,7 @@ Nothing below is stored. Sums come from SQL views; plan math lives in the TypeSc
 | Expense variance | Actual (− the expense lines) − the line item's estimate × share | Domain |
 | Loan balance | Per lender: principal − repayments received (reversing a draw or a repayment counts too). Loan: sum of lenders | Views `v_loan_lender_balance`, `v_loan_balance` |
 | Card status | Balance > 0: prepaid left. Balance < 0: borrowed from next period, still bounded by `self_cap_cents`. Week-close payment suggestion = `prepay_cents` − card balance (equals owed + prepay when the card is negative; less when some prepay is left) | Domain |
-| Spending period | Start and end from the planning periods of the currency's `is_spending_period_source`. Available = remainder balance right after that period's allocation; carried = remainder balance just before it, not counting that period's income; spent = spends in the period; untracked = adjustments in the period; left = current remainder balance. Which period an entry counts in follows ledger order (entries written after this period's allocation and before the next one's), not `occurred_on`; reversed spends are left out | Domain |
+| Spending period | Start and end from the planning periods of the currency's `is_spending_period_source`. A period starts at the allocation of its income; income is logged and allocated in one step, so when nothing is allocated (no subsections) the income entry itself marks the start. Available = remainder balance right after that period's allocation; carried = remainder balance just before it, not counting that period's income; spent = spends in the period; untracked = adjustments in the period; left = current remainder balance. Which period an entry counts in follows ledger order (entries written after this period's allocation and before the next one's), not `occurred_on`; reversed spends are left out | Domain |
 | Category totals | Sum of spends per `spending_category_id` in the period (NULL = Unlabeled) | Domain |
 | Reminders | Income: a planning period with no income entry for it. Bills: a line item whose `next_due_date` has arrived with no expense for it | Domain |
 
