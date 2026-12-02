@@ -3,16 +3,7 @@
  * the estimate in the subsection's currency; a shortfall can be covered from spending money and
  * the estimate raised. A bill charged in another currency keeps both amounts and the rate.
  */
-import {
-  estimateInCurrency,
-  formatRate,
-  type IsoDate,
-  impliedRate,
-  parseMoney,
-  type RateE8,
-  rateE8,
-  today,
-} from '@sfa/core';
+import { estimateInCurrency, formatRate, type IsoDate, impliedRate, parseMoney, type RateE8, today } from '@sfa/core';
 import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -25,6 +16,7 @@ import type { AccountSummary, Payable, PlanningRateRow } from '@/db/repo';
 import { logExpense } from '@/db/repo';
 import { CURRENCIES, centsToInput, formatAmount, formatDate } from '@/lib/format';
 import { useAccounts, usePayables, usePlan, usePlanningRates, useSave } from '@/lib/queries';
+import { planningRate } from '@/lib/rates';
 import { cn } from '@/lib/utils';
 
 const OTHER = 'other';
@@ -407,14 +399,6 @@ function CheckRow({
       <span>{children}</span>
     </label>
   );
-}
-
-/** The planning rate as "units of `to` per one `from`", whichever direction it was entered in. */
-function planningRate(rates: PlanningRateRow[], from: string, to: string): RateE8 | null {
-  const direct = rates.find((r) => r.fromCurrency === from && r.toCurrency === to);
-  if (direct) return rateE8(direct.rateE8);
-  const inverse = rates.find((r) => r.fromCurrency === to && r.toCurrency === from);
-  return inverse ? rateE8(Math.round(1e16 / inverse.rateE8)) : null;
 }
 
 /** The likeliest other currency: one with a planning rate against this one, else the first listed. */

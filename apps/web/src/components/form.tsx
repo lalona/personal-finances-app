@@ -75,6 +75,7 @@ export interface Option<T extends string> {
   value: T;
   label: ReactNode;
   description?: ReactNode;
+  disabled?: boolean;
 }
 
 /** A row of mutually exclusive options ("Week · 2 weeks · Month · Year"). */
@@ -108,6 +109,7 @@ export function Segmented<T extends string>({
         <RadioGroupPrimitive.Item
           key={option.value}
           value={option.value}
+          disabled={option.disabled}
           className={cn(
             'min-h-11 flex-1 rounded-lg px-2 text-base text-muted-foreground transition-colors outline-none',
             'focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:bg-card data-[state=checked]:font-semibold',

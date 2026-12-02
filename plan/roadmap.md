@@ -51,7 +51,7 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 
 **Decided while building:** income is logged and allocated in one step (the Allocate screen); a period with nothing to allocate starts at its income entry. Loan repayment lines in an allocation and in Unassigned are same-currency only; cross-currency repayments come with M4. A recurring subsection's `next_due_date` advances after each payment, like a bill's. A count can turn some gaps into adjustments and leave others open.
 
-## M4. Moving money and self-loans
+## M4. Moving money and self-loans ✅
 
 **Screens:** MoveMoney, MoveMoneyConvert, Loans, NewLoan, LoanRepay.
 
@@ -60,6 +60,8 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Self-loans: single or several lenders, cross-currency (balance in the lender's currency, reduced by the amount received); repayment split pre-filled with `splitByWeights` by share of principal.
 
 **Done when:** unit tests reproduce the car-repair loan example in `data-model.md` (MXN 10,000 lent, $300 repaid at 18.10, MXN 4,570 owed) and a two-lender split; Playwright covers a conversion and a repayment.
+
+**Decided while building:** a cross-currency repayment in an allocation is set aside in the borrower subsection (an allocation line), and Repay now converts it; spending money can't hold it apart, so a loan borrowed by spending money across currencies is repaid only with Repay now. Repayments can be split by share lent (the default), biggest balance first, or by hand; no lender gets back more than it is owed. A loan's name is optional and defaults to the borrower's.
 
 ## M5. History and review
 

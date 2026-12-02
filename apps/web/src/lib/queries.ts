@@ -12,6 +12,7 @@ import {
   getLastCountDate,
   getLatestInflow,
   getLoanBalances,
+  getLoanDetails,
   getPayables,
   getPlanningRates,
   getPlanOverview,
@@ -36,6 +37,7 @@ export const usePayables = () => useQuery({ queryKey: ['payables'], queryFn: get
 export const useLastCount = () => useQuery({ queryKey: ['last-count'], queryFn: getLastCountDate });
 export const useCategories = () => useQuery({ queryKey: ['categories'], queryFn: listSpendingCategories });
 export const useLoans = () => useQuery({ queryKey: ['loans'], queryFn: () => getLoanBalances() });
+export const useLoanDetails = () => useQuery({ queryKey: ['loan-details'], queryFn: () => getLoanDetails() });
 export const useLatestInflow = (currency: string) =>
   useQuery({ queryKey: ['latest-inflow', currency], queryFn: async () => (await getLatestInflow(currency)) ?? null });
 export const useAllocationSetup = (incomeSourceId: string) =>

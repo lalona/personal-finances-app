@@ -37,6 +37,11 @@ export function AccountsPage() {
           to="/"
           title="Accounts"
           description="Where your money physically sits. Each account holds one currency."
+          action={
+            <Link to="/reconcile" className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              Count
+            </Link>
+          }
         />
         {accounts.data.length === 0 && <p className="text-base text-muted-foreground">No accounts yet.</p>}
         {currencies.map((currency) => {
@@ -104,7 +109,10 @@ export function AccountsPage() {
         )}
       </Page>
       <BottomBar>
-        <Link to="/accounts/new" className={cn(buttonVariants({ variant: 'outline' }), 'flex-1')}>
+        <Link to="/move" className={cn(buttonVariants(), 'flex-1')}>
+          Move money
+        </Link>
+        <Link to="/accounts/new" className={buttonVariants({ variant: 'outline' })}>
           Add account
         </Link>
       </BottomBar>
