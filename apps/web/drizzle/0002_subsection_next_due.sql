@@ -1,0 +1,1 @@
+ALTER TABLE `subsection` ADD `next_due_date` text;

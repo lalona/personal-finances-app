@@ -1,18 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-test('opens the database on the device and keeps data across reloads', async ({ page }) => {
+test('sends a first run to setup, and Settings stays reachable', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'This week' })).toBeVisible();
-
-  const deviceId = page.getByTestId('device-id');
-  await expect(deviceId).toHaveText(/Device [0-9a-f-]{36}/);
-  const first = await deviceId.textContent();
+  await expect(page).toHaveURL(/#\/setup\/basics$/);
+  await expect(page.getByRole('heading', { name: 'Start with the basics' })).toBeVisible();
 
   await page.reload();
-  await expect(deviceId).toHaveText(first ?? '');
+  await expect(page.getByRole('heading', { name: 'Start with the basics' })).toBeVisible();
 
-  await page.getByRole('link', { name: 'Settings' }).click();
-  await expect(page).toHaveURL(/#\/settings$/);
+  await page.goto('/#/settings');
   await expect(page.getByText('Saved on this device')).toBeVisible();
   await expect(page.getByText(/Data version/)).toBeVisible();
 });

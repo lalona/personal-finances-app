@@ -22,6 +22,27 @@ export function HomePage() {
           <Settings className="size-5" aria-hidden />
         </Link>
       </header>
+      <nav aria-labelledby="manage" className="flex flex-col gap-3">
+        <h2 id="manage" className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+          Manage
+        </h2>
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            { to: '/income', label: 'Income' },
+            { to: '/subsections', label: 'Subsections' },
+            { to: '/accounts', label: 'Accounts' },
+            { to: '/settings', label: 'Settings' },
+          ].map((link) => (
+            <Link
+              key={link.to}
+              to={link.to}
+              className="flex min-h-16 items-center rounded-2xl border bg-card px-5 text-base font-semibold hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              {link.label}
+            </Link>
+          ))}
+        </div>
+      </nav>
       <section className="rounded-2xl border bg-card p-5">
         <h2 className="font-semibold">The app is set up</h2>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">

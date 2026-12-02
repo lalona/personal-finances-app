@@ -22,12 +22,13 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 
 **Done when:** unit tests cover every entry kind and every worked example in `data-model.md` (exact cents), balancing failures throw, and a repo test runs the worked examples against an in-memory SQLite (see `src/db/migrate.test.ts` for how).
 
-## M2. Setup and configuration
+## M2. Setup and configuration ✅
 
 **Screens:** SetupBasics, SetupAccounts, SetupSubsections, StartingBalances, IncomeSources, NewIncome, EditIncome, Subsections, Subsection, SubsectionBills, NewSubsection, EditSubsection, NewLineItem, EditLineItem, Accounts, NewAccount.
 
 - First run (no household yet) goes to `/setup/basics`.
-- Cadence math for planned contributions (weeks per month 4 or 4.3, dated goals divide by periods left), in `packages/core`.
+- Cadence math for planned contributions (weeks per month 4 or 4.3, yearly plans and dated goals divide by periods left), in `packages/core`.
+- Behind / ahead / on track flags on subsections with a dated next target.
 - Priority order with drag to reorder.
 - Archiving and locked-field rules from `data-model.md` "Archiving and locked fields", including reassigning subsections when an income source is archived.
 - Starting balances write `opening_balance` entries; whatever isn't assigned stays in Unassigned.
