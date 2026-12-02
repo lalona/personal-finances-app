@@ -108,7 +108,7 @@ export async function getPlanOverview(on: IsoDate = today()): Promise<PlanOvervi
       .all(),
     db.select().from(vSubsectionBalance).where(eq(vSubsectionBalance.householdId, ctx.householdId)).all(),
     getPlanningRates(on),
-    // Logged income (not reversed), with whether it has been allocated.
+    // Logged income (not reversed).
     db
       .select({
         id: entry.id,
@@ -116,7 +116,6 @@ export async function getPlanOverview(on: IsoDate = today()): Promise<PlanOvervi
         occurredOn: entry.occurredOn,
         planningDate: entry.planningDate,
         amountCents: entryLine.amountCents,
-        allocated: sql<number>`EXISTS (SELECT 1 FROM entry AS a WHERE a.parent_entry_id = ${entry.id} AND a.kind = 'allocation' AND NOT EXISTS (SELECT 1 FROM entry AS ar WHERE ar.reverses_entry_id = a.id))`,
       })
       .from(entry)
       .innerJoin(entryLine, and(eq(entryLine.entryId, entry.id), isNotNull(entryLine.locationId)))
@@ -177,9 +176,11 @@ export async function getPlanOverview(on: IsoDate = today()): Promise<PlanOvervi
         (i) => i.planningDate !== null && i.planningDate >= current.start && i.planningDate <= current.end,
       );
       due = thisPeriod.length === 0;
-      nextPeriod = thisPeriod.some((i) => i.allocated)
-        ? periodContaining(schedule.cadence, schedule.anchorDate, addDays(current.end, 1))
-        : current;
+      // Logging an income allocates it (one step), so a logged period is done.
+      nextPeriod =
+        thisPeriod.length > 0
+          ? periodContaining(schedule.cadence, schedule.anchorDate, addDays(current.end, 1))
+          : current;
     }
     const planCtx: PlanContext = { schedule, weeksPerMonth, from: nextPeriod.start, rates };
     const funded = planned.filter((s) => s.fundedByIncomeSourceId === source.id).map((s) => planFor(s, planCtx));
