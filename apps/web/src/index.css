@@ -1,0 +1,72 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/*
+ * Design tokens taken from the v1 mockups (Claude Design canvas "Simple Financial App — v1 screens").
+ * shadcn/ui components read these variables; use the Tailwind names (bg-background, text-muted-foreground,
+ * bg-primary, text-warning ...) rather than raw hex values in components.
+ */
+:root {
+  --radius: 0.75rem;
+  --background: #f5f6f4;
+  --foreground: #15171a;
+  --card: #ffffff;
+  --card-foreground: #15171a;
+  --popover: #ffffff;
+  --popover-foreground: #15171a;
+  --primary: #0f6e64;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e3f1ee;
+  --secondary: #eeeff1;
+  --secondary-foreground: #15171a;
+  --muted: #e9ebe7;
+  --muted-foreground: #5e636b;
+  --accent: #e8f0fa;
+  --accent-foreground: #1e5aa8;
+  --warning: #a94f0a;
+  --warning-soft: #fbeee3;
+  --destructive: #a3261b;
+  --border: #e3e5e1;
+  --input: #d3d6d1;
+  --ring: #0f6e64;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Space Grotesk Variable", "Inter Variable", sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 2px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+}
