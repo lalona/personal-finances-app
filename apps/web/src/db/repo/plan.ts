@@ -20,7 +20,7 @@ import {
   targetStatus,
   today,
 } from '@sfa/core';
-import { and, asc, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { db } from '@/db/client';
 import { entry, entryLine, household, incomeSource, lineItem, subsection, vSubsectionBalance } from '@/db/schema';
