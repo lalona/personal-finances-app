@@ -20,6 +20,45 @@ describe('migrations', () => {
     expect(db.selectValue("SELECT count(*) FROM sqlite_master WHERE name = 'app_meta'")).toBe(1);
   });
 
+  it('creates every table and view in data-model.md', async () => {
+    const { db, target } = await memoryDb();
+    runMigrations(target, migrations);
+    const names = (type: string) =>
+      db.selectValues(
+        `SELECT name FROM sqlite_master WHERE type = '${type}' AND name NOT LIKE 'sqlite_%' ORDER BY name`,
+      );
+    expect(names('table')).toEqual([
+      'app_meta',
+      'entry',
+      'entry_line',
+      'exchange_rate',
+      'household',
+      'income_source',
+      'line_item',
+      'loan',
+      'loan_lender',
+      'location',
+      'member',
+      'reconciliation',
+      'reconciliation_balance',
+      'spending_category',
+      'subsection',
+    ]);
+    expect(names('view')).toEqual([
+      'v_currency_total',
+      'v_loan_balance',
+      'v_loan_lender_balance',
+      'v_location_balance',
+      'v_subsection_balance',
+    ]);
+    expect(names('trigger')).toEqual([
+      'entry_line_no_delete',
+      'entry_line_no_update',
+      'entry_no_delete',
+      'entry_no_update',
+    ]);
+  });
+
   it('does nothing the second time', async () => {
     const { target } = await memoryDb();
     runMigrations(target, migrations);
