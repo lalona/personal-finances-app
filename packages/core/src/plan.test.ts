@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  estimateInCurrency,
   lineItemContribution,
   nextTarget,
   type PlanContext,
@@ -212,5 +213,16 @@ describe('targetStatus', () => {
       targetStatus(sub({ planKind: 'recurring', amountCents: 7500, cadence: 'weekly' }), 0, 7500, weekly),
     ).toBeNull();
     expect(targetStatus(sub({ planKind: 'none' }), 0, 0, weekly)).toBeNull();
+  });
+});
+
+describe('estimateInCurrency', () => {
+  const rates = [{ fromCurrency: 'USD', toCurrency: 'MXN', rateE8: 1_700_000_000 }];
+  it('converts a foreign estimate at the planning rate, rounded up', () => {
+    // MXN 349.00 at 17.00 per USD = $20.529… → $20.53 (ExpenseForeign mockup)
+    expect(estimateInCurrency(34900, 'MXN', 'USD', rates)).toBe(2053);
+  });
+  it('takes the share the subsection pays', () => {
+    expect(estimateInCurrency(15000, 'USD', 'USD', [], 4000)).toBe(6000);
   });
 });

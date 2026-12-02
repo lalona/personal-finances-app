@@ -104,6 +104,22 @@ function convertAtPlanningRate(
   throw new PlanError(`Set a planning rate between ${from} and ${to} first`);
 }
 
+/**
+ * A bill's estimate in the paying subsection's currency, for estimate vs. actual: the share it
+ * pays, converted at the planning rate when the bill is charged in another currency, rounded up.
+ */
+export function estimateInCurrency(
+  estimateCents: number,
+  paymentCurrency: CurrencyCode,
+  currency: CurrencyCode,
+  rates: readonly PlanningRate[],
+  shareBp = 10000,
+): number {
+  return ceil(
+    convertAtPlanningRate(frac(BigInt(estimateCents) * BigInt(shareBp), 10000n), paymentCurrency, currency, rates),
+  );
+}
+
 // ---------------------------------------------------------------------------
 // What a subsection plans for
 
