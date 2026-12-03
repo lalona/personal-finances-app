@@ -115,3 +115,21 @@ export function today(now: Date = new Date()): IsoDate {
   const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
+
+/** The periods of a cadence that start between `from` and `to` (both inclusive), in order. */
+export function periodsStartingIn(cadence: Cadence, anchor: IsoDate, from: IsoDate, to: IsoDate): Period[] {
+  const result: Period[] = [];
+  let p = periodContaining(cadence, anchor, from);
+  if (p.start < from) p = periodContaining(cadence, anchor, addDays(p.end, 1));
+  while (p.start <= to) {
+    result.push(p);
+    p = periodContaining(cadence, anchor, addDays(p.end, 1));
+  }
+  return result;
+}
+
+/** The first and last day of a month given as YYYY-MM. */
+export function monthRange(month: string): Period {
+  const start = `${month}-01` as IsoDate;
+  return { start, end: addDays(addMonths(start, 1), -1) };
+}

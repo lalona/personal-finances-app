@@ -63,7 +63,7 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 
 **Decided while building:** a cross-currency repayment in an allocation is set aside in the borrower subsection (an allocation line), and Repay now converts it; spending money can't hold it apart, so a loan borrowed by spending money across currencies is repaid only with Repay now. Repayments can be split by share lent (the default), biggest balance first, or by hand; no lender gets back more than it is owed. A loan's name is optional and defaults to the borrower's.
 
-## M5. History and review
+## M5. History and review ✅
 
 **Screens:** History, EntryDetail, Review.
 
@@ -72,6 +72,8 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Monthly review: subsection targets met or behind, bills estimate vs paid, weekly spending per period, totals per category.
 
 **Done when:** editing and undoing keep every balance correct (unit and Playwright tests); the review numbers match a seeded month.
+
+**Decided while building:** two new `entry` columns, `replaces_entry_id` (an edit's link to the entry it replaced) and `estimate_cents` (a bill's estimate when paid). Edit is offered for spends, bills, transfers and unexpected money; paychecks, conversions and loan entries are undo-only, and undoing a paycheck undoes its allocation too. A month's spending weeks are the ones that start in it, and its targets compare what subsections received that month with their contribution × the funding paychecks due that month, using the current plan (the plan isn't versioned). The review offers to raise a bill's estimate only within one currency.
 
 ## M6. Settings, backup and sync
 

@@ -3,6 +3,7 @@
  * Change currency: the planned money moves too, and the actual rate is saved with the move.
  */
 import { convert, formatRate, type IsoDate, impliedRate, parseMoney, today } from '@sfa/core';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -10,8 +11,16 @@ import { Field, MoneyInput, NativeSelect, SaveError, Segmented } from '@/compone
 import { BottomBar, FormHeader, LoadError, Loading, Page } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { type AccountSummary, convertMoney, type PlanningRateRow, type PlanOverview, transferMoney } from '@/db/repo';
-import { formatAmount } from '@/lib/format';
+import {
+  type AccountSummary,
+  convertMoney,
+  editTransfer,
+  getEntry,
+  type PlanningRateRow,
+  type PlanOverview,
+  transferMoney,
+} from '@/db/repo';
+import { centsToInput, formatAmount } from '@/lib/format';
 import { useAccounts, usePlan, usePlanningRates, useSave } from '@/lib/queries';
 import { moneyPlaces, planningRate } from '@/lib/rates';
 import { cn } from '@/lib/utils';
@@ -22,37 +31,68 @@ export function MoveMoneyPage() {
   const plan = usePlan();
   const accounts = useAccounts();
   const rates = usePlanningRates();
-  const error = plan.error ?? accounts.error ?? rates.error;
+  const [params] = useSearchParams();
+  const editId = params.get('edit');
+  const existing = useQuery({
+    queryKey: ['entry', editId],
+    queryFn: async () => (editId ? ((await getEntry(editId)) ?? null) : null),
+  });
+  const error = plan.error ?? accounts.error ?? rates.error ?? existing.error;
   if (error) return <LoadError error={error} />;
-  if (!plan.data || !accounts.data || !rates.data) return <Loading />;
-  return <MoveForm plan={plan.data} accounts={accounts.data} rates={rates.data} />;
+  if (!plan.data || !accounts.data || !rates.data || existing.isPending) return <Loading />;
+  if (editId && existing.data?.kind !== 'transfer') return <LoadError error={new Error('Unknown transfer')} />;
+  const e = existing.data;
+  const out = e?.lines.find((l) => l.amountCents < 0);
+  const into = e?.lines.find((l) => l.amountCents > 0);
+  const editing =
+    e && out?.locationId && into?.locationId
+      ? {
+          entryId: e.id,
+          fromId: out.locationId,
+          toId: into.locationId,
+          amount: centsToInput(into.amountCents, into.currency),
+          occurredOn: e.occurredOn,
+          note: e.note,
+        }
+      : null;
+  return <MoveForm plan={plan.data} accounts={accounts.data} rates={rates.data} editing={editing} />;
 }
 
 function MoveForm({
   plan,
   accounts,
   rates,
+  editing,
 }: {
   plan: PlanOverview;
   accounts: AccountSummary[];
   rates: PlanningRateRow[];
+  /** A transfer being edited. */
+  editing: {
+    entryId: string;
+    fromId: string;
+    toId: string;
+    amount: string;
+    occurredOn: IsoDate;
+    note: string | null;
+  } | null;
 }) {
   const navigate = useNavigate();
   const id = useId();
   const [params, setParams] = useSearchParams();
-  const mode: Mode = params.get('mode') === 'convert' ? 'convert' : 'between';
+  const mode: Mode = !editing && params.get('mode') === 'convert' ? 'convert' : 'between';
   const home = plan.homeCurrency;
   const currencies = [...new Set(accounts.map((a) => a.currency))];
 
   const firstOf = (pred: (a: AccountSummary) => boolean) => accounts.find(pred)?.id ?? '';
-  const [fromId, setFromId] = useState(firstOf((a) => a.kind !== 'credit_card'));
+  const [fromId, setFromId] = useState(editing?.fromId ?? firstOf((a) => a.kind !== 'credit_card'));
   const from = accounts.find((a) => a.id === fromId);
   const targets = accounts.filter((a) =>
     mode === 'between' ? a.currency === from?.currency && a.id !== fromId : a.currency !== from?.currency,
   );
-  const [toChoice, setToChoice] = useState('');
+  const [toChoice, setToChoice] = useState(editing?.toId ?? '');
   const to = targets.find((a) => a.id === toChoice) ?? targets[0];
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(editing?.amount ?? '');
   const [received, setReceived] = useState('');
   const fromPlaces = from ? moneyPlaces(plan, from.currency) : [];
   const toPlaces = to ? moneyPlaces(plan, to.currency) : [];
@@ -60,9 +100,13 @@ function MoveForm({
   const [putChoice, setPutChoice] = useState('');
   const take = fromPlaces.find((p) => p.id === takeChoice) ?? fromPlaces[0];
   const put = toPlaces.find((p) => p.id === putChoice) ?? toPlaces[0];
-  const [occurredOn, setOccurredOn] = useState<IsoDate>(today());
+  const [occurredOn, setOccurredOn] = useState<IsoDate>(editing?.occurredOn ?? today());
   const [touched, setTouched] = useState(false);
-  const transfer = useSave(transferMoney, { onSaved: () => navigate('/accounts') });
+  const transfer = useSave(
+    (input: Parameters<typeof transferMoney>[0]) =>
+      editing ? editTransfer(editing.entryId, { ...input, note: editing.note }) : transferMoney(input),
+    { onSaved: (id) => navigate(editing ? `/history/${id}` : '/accounts', { replace: !!editing }) },
+  );
   const conversion = useSave(convertMoney, { onSaved: () => navigate('/accounts') });
   const save = mode === 'between' ? transfer : conversion;
 
@@ -116,20 +160,25 @@ function MoveForm({
   return (
     <>
       <Page>
-        <FormHeader title="Move money" cancelTo="/accounts" />
-        <Segmented
-          label="How to move it"
-          value={mode}
-          onChange={(m) => {
-            setParams(m === 'convert' ? { mode: 'convert' } : {}, { replace: true });
-            setToChoice('');
-            setReceived('');
-          }}
-          options={[
-            { value: 'between', label: 'Between accounts' },
-            { value: 'convert', label: 'Change currency', disabled: currencies.length < 2 },
-          ]}
+        <FormHeader
+          title={editing ? 'Edit transfer' : 'Move money'}
+          cancelTo={editing ? `/history/${editing.entryId}` : '/accounts'}
         />
+        {!editing && (
+          <Segmented
+            label="How to move it"
+            value={mode}
+            onChange={(m) => {
+              setParams(m === 'convert' ? { mode: 'convert' } : {}, { replace: true });
+              setToChoice('');
+              setReceived('');
+            }}
+            options={[
+              { value: 'between', label: 'Between accounts' },
+              { value: 'convert', label: 'Change currency', disabled: currencies.length < 2 },
+            ]}
+          />
+        )}
 
         <section className="flex flex-col rounded-2xl border bg-card">
           <div className="flex flex-col gap-3 p-5">
@@ -265,7 +314,7 @@ function MoveForm({
       </Page>
       <BottomBar>
         <Button className="w-full" onClick={submit} disabled={save.isPending || !canSave}>
-          {mode === 'between' ? 'Move' : 'Convert'}
+          {editing ? 'Save' : mode === 'between' ? 'Move' : 'Convert'}
           {amountCents !== null && amountCents > 0 ? ` ${showIn(amountCents, fromCurrency)}` : ''}
         </Button>
       </BottomBar>

@@ -252,6 +252,10 @@ export const entry = sqliteTable(
     reconciliationId: text('reconciliation_id').references(() => reconciliation.id),
     reversesEntryId: text('reverses_entry_id').references((): AnySQLiteColumn => entry.id),
     spendingCategoryId: text('spending_category_id').references(() => spendingCategory.id),
+    /** An edit: the entry this one corrects (it is reversed in the same transaction). */
+    replacesEntryId: text('replaces_entry_id'),
+    /** A bill payment: the estimate when it was paid, in the subsection's currency. */
+    estimateCents: integer('estimate_cents'),
     note: text('note'),
     createdBy: text('created_by').references(() => member.id),
     createdAt: createdAt(),

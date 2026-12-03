@@ -177,6 +177,8 @@ Every movement of money is one `entry` with two or more `entry_line` rows. Each 
 | `loan_id` | TEXT | Loan draws and repayments: → `loan` |
 | `reconciliation_id` | TEXT | Adjustments: the reconciliation that found the gap |
 | `reverses_entry_id` | TEXT | Reversals: the entry being cancelled |
+| `replaces_entry_id` | TEXT | Edits: the entry this one replaced (that entry is reversed in the same transaction). Links the versions an entry's change history shows |
+| `estimate_cents` | INTEGER | Bill payments: what the bill was expected to cost when it was paid, in the subsection's currency, so the monthly review compares against the estimate of the time even after it is raised |
 | `spending_category_id` | TEXT | Expense paid from spending money: → `spending_category`, nullable (unlabeled) |
 | `note` | TEXT | |
 | `created_by` | TEXT | → `member` |
@@ -210,6 +212,8 @@ Every movement of money is one `entry` with two or more `entry_line` rows. Each 
 | `reversal` | every line of the reversed entry, signs flipped (original amounts too) | same |
 
 A reversal keeps the reversed entry's `occurred_on`, so sums by date net to zero. An entry is reversed at most once, and a reversal is never reversed: to undo an undo, enter the entry again. `entry` and `entry_line` have `created_at` but no `updated_at` or `archived_at`, and database triggers refuse any `UPDATE` or `DELETE` on them.
+
+**Edit and undo (History).** Undo writes a reversal of the entry and of every entry that points to it through `parent_entry_id` and is not reversed yet (a paycheck and its allocation), children first, in one transaction. Undoing an adjustment puts its count back to `gap_open`. Edit is offered for spends, bill payments, transfers and unexpected money: it writes the reversal plus a new entry with `replaces_entry_id` set, keeping the old `estimate_cents`. Other kinds (paychecks and their allocations, conversions, loans, counts, starting balances) are undone and entered again.
 
 An income's `planning_date` defaults to the start of the income source's planning period that the received date falls in; the user can pick another period (worked example 2).
 

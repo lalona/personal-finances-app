@@ -8,11 +8,14 @@ import {
   getAccounts,
   getAllocationSetup,
   getCardTopUps,
+  getEntryDetail,
+  getHistory,
   getHousehold,
   getLastCountDate,
   getLatestInflow,
   getLoanBalances,
   getLoanDetails,
+  getMonthReview,
   getPayables,
   getPlanningRates,
   getPlanOverview,
@@ -38,6 +41,12 @@ export const useLastCount = () => useQuery({ queryKey: ['last-count'], queryFn: 
 export const useCategories = () => useQuery({ queryKey: ['categories'], queryFn: listSpendingCategories });
 export const useLoans = () => useQuery({ queryKey: ['loans'], queryFn: () => getLoanBalances() });
 export const useLoanDetails = () => useQuery({ queryKey: ['loan-details'], queryFn: () => getLoanDetails() });
+export const useHistory = (showCorrections: boolean) =>
+  useQuery({ queryKey: ['history', showCorrections], queryFn: () => getHistory({ showCorrections }) });
+export const useEntryDetail = (id: string) =>
+  useQuery({ queryKey: ['entry-detail', id], queryFn: () => getEntryDetail(id) });
+export const useMonthReview = (month: string) =>
+  useQuery({ queryKey: ['review', month], queryFn: () => getMonthReview(month) });
 export const useLatestInflow = (currency: string) =>
   useQuery({ queryKey: ['latest-inflow', currency], queryFn: async () => (await getLatestInflow(currency)) ?? null });
 export const useAllocationSetup = (incomeSourceId: string) =>

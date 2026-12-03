@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, addMonths, isInPeriod, isIsoDate, periodContaining, periodIndex } from './date';
+import {
+  addDays,
+  addMonths,
+  isInPeriod,
+  isIsoDate,
+  monthRange,
+  periodContaining,
+  periodIndex,
+  periodsStartingIn,
+} from './date';
 
 describe('dates', () => {
   it('validates YYYY-MM-DD', () => {
@@ -57,5 +66,26 @@ describe('planning periods', () => {
     expect(isInPeriod('2026-11-30', period)).toBe(true);
     expect(isInPeriod('2026-12-06', period)).toBe(true);
     expect(isInPeriod('2026-12-07', period)).toBe(false);
+  });
+});
+
+describe('periodsStartingIn', () => {
+  it('November 2026 has four paycheck weeks starting on a Monday', () => {
+    const weeks = periodsStartingIn('weekly', '2026-11-30', '2026-11-01', '2026-11-30');
+    expect(weeks.map((w) => w.start)).toEqual(['2026-11-02', '2026-11-09', '2026-11-16', '2026-11-23', '2026-11-30']);
+    expect(weeks[0]?.end).toBe('2026-11-08');
+  });
+
+  it('a monthly source has one period a month', () => {
+    expect(periodsStartingIn('monthly', '2026-01-15', '2026-11-01', '2026-11-30')).toEqual([
+      { start: '2026-11-15', end: '2026-12-14' },
+    ]);
+  });
+});
+
+describe('monthRange', () => {
+  it('knows the length of each month', () => {
+    expect(monthRange('2026-11')).toEqual({ start: '2026-11-01', end: '2026-11-30' });
+    expect(monthRange('2028-02')).toEqual({ start: '2028-02-01', end: '2028-02-29' });
   });
 });
