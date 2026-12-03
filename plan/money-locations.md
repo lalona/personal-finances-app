@@ -145,6 +145,21 @@ New households get the same step as part of setup, after starting balances (Star
 | Settings | Spending money's and Unassigned's main accounts |
 | One-time "Where is your money?" | Migration and setup step |
 
+## Mockups
+
+Rendered in [`mockups/`](./mockups) from the design canvas ("M8 · Where the money sits" row). They use one example: USD accounts Checking $2,361.21, Savings $1,420.00, Cash $200.00 and Visa −$85.40, adding up to the USD subsections.
+
+| Mockup | Shows |
+| --- | --- |
+| [M8Home](./mockups/M8Home.png) | Pending moves in Home's "Due now", grouped by destination, Done / Skip per subsection |
+| [AllocateMoves](./mockups/AllocateMoves.png) | After confirming an allocation: "Next: move the money" |
+| [SubsectionPlaces](./mockups/SubsectionPlaces.png) | Subsection detail: split by account, out-of-place money with Move |
+| [EditKeptIn](./mockups/EditKeptIn.png) | The "Kept in" and "Also keep money in" section of New / Edit subsection |
+| [AccountDetail](./mockups/AccountDetail.png) | What an account holds, by subsection; Fix the split |
+| [ExpenseShortfall](./mockups/ExpenseShortfall.png) | The shortfall sheet when paying from an account where the subsection has too little |
+| [MoveCardPayment](./mockups/MoveCardPayment.png) | Paying a card: whose money pays it, pre-filled |
+| [WhereIsMoney](./mockups/WhereIsMoney.png) | The one-time placement screen (migration and setup) |
+
 ## Done when
 
 - Unit tests (core): the location rule, each entry kind's held accounts, the expense swap, the card-payment pre-fill, the migration placement.
