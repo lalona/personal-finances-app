@@ -107,7 +107,7 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Removing a spending category archives it, and its spends read as Unlabeled. Categories are reordered with Move up / Move down in the category dialog rather than by dragging.
 - The calendar export lists each income source's next payday, plus every bill with a next due date (line items and recurring bill subsections). Each repeats on its cadence; monthly dates after the 28th fall on the last day of shorter months.
 
-## M7. Correctness
+## M7. Correctness ✅
 
 **Goal:** fix the gaps in [`current-state.md`](./current-state.md) that make numbers wrong, plus editing and archiving accounts. No new concepts.
 
@@ -129,6 +129,15 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 7. **Self-loan rules in the repository.** `createLoan` checks lender ≠ borrower and that each lender holds the amount; `repayLoan` refuses to pay a lender more than it's owed. Tests for each.
 
 **Done when:** every item has its tests; `current-state.md` "Known gaps" items 1–6, 8 and 9 are removed or updated.
+
+**Decided while building:**
+- A bill payment also stores `raised_estimate_cents` (the estimate it set), so undo can tell whether the estimate is still the one this payment set.
+- An edit keeps a payment's side effects: the new entry carries the side-effect columns, and the cover stays linked to the first version. Undo follows `replaces_entry_id` back to find it. Edit still doesn't offer the cover or the raise.
+- What undo couldn't restore is shown on History after the undo ("Undone. The next due date was changed since; not restored.").
+- The count's own `status` is recomputed from its accounts whenever an adjustment is written or undone. Screens read the per-account status.
+- A spending week ends at the next paycheck that arrives, not at the next period's, so a week with no paycheck (skipped or missed) doesn't leave the week before it open. The week Allocate closes is the latest one that started.
+- "No paycheck this week" is offered on Allocate and on Close week. Skipped periods are listed with Undo on the income source's Edit page.
+- Accounts are edited at `/accounts/:id/edit` (NewAccount's form) and gaps are resolved at `/accounts/:locationId/resolve`. Neither screen has a mockup.
 
 ## M8. Where the money sits
 

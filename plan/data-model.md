@@ -97,6 +97,13 @@ These are the tables you configure: where money comes from, where it physically 
 | `arrival` | TEXT | `fixed` \| `irregular` |
 | `min_expected_cents` | INTEGER | Allocation proposals are based on this |
 
+**`income_skip`**: "No paycheck this period". A planning period with no income that should stop being due. It has no `updated_at`; undoing a skip archives the row.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `income_source_id` | TEXT | → `income_source` |
+| `period_start` | TEXT | The first day of the skipped planning period. At most one live skip per source and period |
+
 **`location`**: a physical place where money sits.
 
 | Column | Type | Notes |
@@ -188,6 +195,9 @@ Every movement of money is one `entry` with two or more `entry_line` rows. Each 
 | `reverses_entry_id` | TEXT | Reversals: the entry being cancelled |
 | `replaces_entry_id` | TEXT | Edits: the entry this one replaced (that entry is reversed in the same transaction). Links the versions an entry's change history shows |
 | `estimate_cents` | INTEGER | Bill payments: what the bill was expected to cost when it was paid, in the subsection's currency, so the monthly review compares against the estimate of the time even after it is raised |
+| `previous_due_date` | TEXT | Bill payments: the line item's (or recurring subsection's) `next_due_date` before this payment moved it on. Undo puts it back |
+| `previous_estimate_cents` | INTEGER | Bill payments that raised the estimate: the estimate before. Undo puts it back |
+| `raised_estimate_cents` | INTEGER | Bill payments that raised the estimate: the estimate this payment set. Undo restores only while the estimate still has this value |
 | `spending_category_id` | TEXT | Expense paid from spending money: → `spending_category`, nullable (unlabeled) |
 | `note` | TEXT | |
 | `created_by` | TEXT | → `member` |
@@ -222,7 +232,9 @@ Every movement of money is one `entry` with two or more `entry_line` rows. Each 
 
 A reversal keeps the reversed entry's `occurred_on`, so sums by date net to zero. An entry is reversed at most once, and a reversal is never reversed: to undo an undo, enter the entry again. `entry` and `entry_line` have `created_at` but no `updated_at` or `archived_at`, and database triggers refuse any `UPDATE` or `DELETE` on them.
 
-**Edit and undo (History).** Undo writes a reversal of the entry and of every entry that points to it through `parent_entry_id` and is not reversed yet (a paycheck and its allocation), children first, in one transaction. Undoing an adjustment puts its count back to `gap_open`. Edit is offered for spends, bill payments, transfers and unexpected money: it writes the reversal plus a new entry with `replaces_entry_id` set, keeping the old `estimate_cents`. Other kinds (paychecks and their allocations, conversions, loans, counts, starting balances) are undone and entered again.
+**Edit and undo (History).** Undo writes a reversal of the entry and of every entry that points to it, or to a version it replaced, through `parent_entry_id` and is not reversed yet (a paycheck and its allocation, a bill and its "cover from spending money" allocation), children first, in one transaction. Undoing a bill payment also puts back its side effects: `next_due_date` returns to `previous_due_date` while it still holds the date this payment set, and the estimate returns to `previous_estimate_cents` while it still equals `raised_estimate_cents`; anything changed since is left alone, and the undo says so. Undoing an adjustment reopens that account's gap in its count. Edit is offered for spends, bill payments, transfers and unexpected money: it writes the reversal plus a new entry with `replaces_entry_id` set, keeping the old `estimate_cents` and the side-effect columns (an edit doesn't change the due date, the estimate or the cover). Other kinds (paychecks and their allocations, conversions, loans, counts, starting balances) are undone and entered again.
+
+**Ledger position.** Entries sort by ID (UUIDv7, so by when they were written), except corrections: an entry's *anchor* is itself, except a reversal (the anchor of the entry it reverses) and a replacement (the anchor of the entry it replaces). Where order decides which spending period an entry counts in, entries sort by `(anchor id, id)`, so a correction sits right after the entry it corrects.
 
 An income's `planning_date` defaults to the start of the income source's planning period that the received date falls in; the user can pick another period (worked example 2).
 
@@ -263,8 +275,8 @@ A loan's balance is tracked in the **lender's currency**, as decided. It always 
 
 **How it plays out**
 
-- **Draw:** a `loan_draw` entry moves money from the lender subsection(s) to the borrower. If the currencies differ, it is also a conversion and the borrower line records the actual rate.
-- **Repayment:** during an allocation, the app proposes the planned repayment as an extra line, the "temporarily increased contribution" from the spec. Confirming writes a `loan_repayment` entry that credits the lender subsections. With several lenders you choose the split each time, pre-filled by share of principal (or biggest balance first); a lender never gets back more than it is owed. When the lenders are in another currency than the income, the allocation line sets the money aside in the borrower subsection instead, and "Repay now" later converts it with a `loan_repayment` that records the rate.
+- **Draw:** a `loan_draw` entry moves money from the lender subsection(s) to the borrower. If the currencies differ, it is also a conversion and the borrower line records the actual rate. The repository refuses a lender that is the borrower, a subsection listed twice, and a lender that holds less than it lends.
+- **Repayment:** during an allocation, the app proposes the planned repayment as an extra line, the "temporarily increased contribution" from the spec. Confirming writes a `loan_repayment` entry that credits the lender subsections. With several lenders you choose the split each time, pre-filled by share of principal (or biggest balance first); a lender never gets back more than it is owed (checked by the repository for every repayment, from Repay now, an allocation or Unassigned). When the lenders are in another currency than the income, the allocation line sets the money aside in the borrower subsection instead, and "Repay now" later converts it with a `loan_repayment` that records the rate.
 - **Balance per lender** = `principal_cents` − the sum of that lender's repayment lines. Loan balance = the sum over lenders. When it hits zero the app sets `closed_at`.
 
 ## Reconciliation
@@ -288,7 +300,7 @@ A reconciliation is one sitting where you count some or all of your locations. F
 | `expected_cents` | INTEGER | What the ledger said at that moment, frozen for history |
 | `difference_cents` | INTEGER | Actual − expected |
 
-**Closing a gap.** A gap is usually untracked everyday spending from a remainder, as the spec expects. You confirm it, and the app writes an `adjustment` entry (the remainder in that location's currency −, that location −) linked to the reconciliation, and marks it `gap_adjusted`. The next count then starts from zero difference. A gap you can't explain can stay `gap_open`. One count can confirm some locations' gaps and leave others open; it becomes `gap_adjusted` once every gap has its adjustment. A location holding more than expected gets the same `adjustment` with the signs flipped (remainder +, location +): the screen offers "Add it to spending money".
+**Closing a gap.** A gap is usually untracked everyday spending from a remainder, as the spec expects. You confirm it, and the app writes an `adjustment` entry (the remainder in that location's currency −, that location −) linked to the reconciliation. The next count then starts from zero difference. A gap you can't explain can stay open. Gap status is per account: an account's gap in a count is adjusted while a non-reversed adjustment for that account and count exists, and open otherwise. The count's own `status` follows its accounts (`gap_adjusted` once every gap has its adjustment) and is recomputed whenever an adjustment is written or undone. An account whose latest count left a gap open offers **Resolve** (account row and Home's "Due now") with the same choices as the count. A location holding more than expected gets the same `adjustment` with the signs flipped (remainder +, location +): the screen offers "Add it to spending money".
 
 ## Archiving and locked fields
 
@@ -298,7 +310,8 @@ Configuration rows are archived (`archived_at` set), never deleted. These rules 
 | --- | --- |
 | A subsection can be archived only when its balance is zero. The app first offers to move the money to another subsection or to that currency's remainder (an `allocation`) | Money never sits in a hidden subsection, so the balancing rule and reconciliation keep holding |
 | Archiving an income source requires each subsection it funds to get a new `funded_by_income_source_id` (another source of the same currency) or NULL (funded by hand) | No subsection is left pointing at a loop that no longer runs |
-| A subsection's or location's `currency` cannot change once it has any `entry_line` | Every past line's amount is in that currency; changing it would rewrite history |
+| A subsection's or location's `currency` cannot change once it has any `entry_line`; neither can a location's `kind` | Every past line's amount is in that currency; changing it would rewrite history |
+| A location can be archived only at a zero balance. Income sources that land in it (`default_location_id`) must first get another active, non-card location of the same currency | Money never sits in a hidden account, and income always has somewhere to land |
 | An archived line item stops its reminders and its share of the plan; its past expenses keep their `line_item_id` | Estimate vs. actual history stays intact |
 | Remainder and unassigned subsections are never archived | Each currency always has both pools |
 
@@ -323,9 +336,9 @@ Nothing below is stored. Sums come from SQL views; plan math lives in the TypeSc
 | Expense variance | Actual (− the expense lines) − the line item's estimate × share | Domain |
 | Loan balance | Per lender: principal − repayments received (reversing a draw or a repayment counts too). Loan: sum of lenders | Views `v_loan_lender_balance`, `v_loan_balance` |
 | Card status | Balance > 0: prepaid left. Balance < 0: borrowed from next period, still bounded by `self_cap_cents`. Week-close payment suggestion = `prepay_cents` − card balance (equals owed + prepay when the card is negative; less when some prepay is left) | Domain |
-| Spending period | Start and end from the planning periods of the currency's `is_spending_period_source`. A period starts at the allocation of its income; income is logged and allocated in one step, so when nothing is allocated (no subsections) the income entry itself marks the start. Available = remainder balance right after that period's allocation; carried = remainder balance just before it, not counting that period's income; spent = spends in the period; untracked = adjustments in the period; left = current remainder balance. Which period an entry counts in follows ledger order (entries written after this period's allocation and before the next one's), not `occurred_on`; reversed spends are left out | Domain |
+| Spending period | Start and end from the planning periods of the currency's `is_spending_period_source`. A period starts at the allocation of its income; income is logged and allocated in one step, so when nothing is allocated (no subsections) the income entry itself marks the start. Available = remainder balance right after that period's allocation; carried = remainder balance just before it, not counting that period's income; spent = spends in the period; untracked = adjustments in the period; left = current remainder balance. Which period an entry counts in follows ledger position (entries after this period's allocation and before the next income's, ordered by `(anchor id, id)`, see "Ledger position"), not `occurred_on`: an edited or undone spend counts in the week of the spend it corrects. A period with no income (skipped or missed) doesn't end the one before it; the next income that arrives does. Reversed spends and reversals are left out of "spent" | Domain |
 | Category totals | Sum of spends per `spending_category_id` in the period (NULL = Unlabeled) | Domain |
-| Reminders ("Due now" on Home) | Income: the current planning period has no income entry for it (earlier periods aren't checked). Bills: a line item or recurring subsection whose `next_due_date` is within 7 days; paying it advances `next_due_date` by its cadence, which clears it. Count: no count yet, or the last one 7 or more days ago | Domain |
+| Reminders ("Due now" on Home) | Income: every planning period after the latest income logged for the source (not before its anchor) up to the current one, with no income and no `income_skip`, oldest first; Allocate's "Counts for" starts at the oldest. Bills: a line item or recurring subsection whose `next_due_date` is within 7 days; paying it advances `next_due_date` by its cadence, which clears it. Counts: each account whose latest count left a gap open (Resolve), and "Count your accounts" when there's no count yet or the last one is 7 or more days old | Domain |
 
 ## Worked examples
 

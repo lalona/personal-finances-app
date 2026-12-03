@@ -30,11 +30,12 @@ Routes are hash URLs (`/#/spending`). `:id` params are UUIDv7 strings.
 | --- | --- | --- | --- |
 | [WeekClose](./mockups/WeekClose.png) | `/allocate/:incomeSourceId/close-week` | M3 | Step 1 of allocating the spending-period paycheck: leftover |
 | [WeekCloseOver](./mockups/WeekCloseOver.png) | same | M3 | Overspent week |
-| [Allocate](./mockups/Allocate.png) | `/allocate/:incomeSourceId` | M3 | Proposal by priority, editable amounts, loan repayment line |
+| [Allocate](./mockups/Allocate.png) | `/allocate/:incomeSourceId` | M3 | Proposal by priority, editable amounts, loan repayment line. M7: "Counts for" starts at the oldest period still due; "No paycheck this week" (also on WeekClose) marks a period as having no income |
 | [AllocateLight](./mockups/AllocateLight.png) | same | M3 | Paycheck below the minimum; "Keep for spending first" |
 | [Expense](./mockups/Expense.png) | `/expense` | M3 | Bill payment with variance vs the estimate |
 | [ExpenseForeign](./mockups/ExpenseForeign.png) | same | M3 | Paid in another currency: both amounts, implied rate |
 | [Reconcile](./mockups/Reconcile.png) | `/reconcile` | M3 | Count every account; differences become adjustments |
+| ResolveGap (no mockup) | `/accounts/:locationId/resolve` | M7 | An account whose latest count left a gap open: the count's choices (untracked spending, add to spending money, leave open). From the account row and Home's "Due now" |
 | [LogUnexpected](./mockups/LogUnexpected.png) | `/income/unexpected` | M3 | Unexpected money lands in Unassigned |
 
 ## Manage
@@ -53,6 +54,7 @@ Routes are hash URLs (`/#/spending`). `:id` params are UUIDv7 strings.
 | [EditLineItem](./mockups/EditLineItem.png) | `/subsections/:id/bills/:lineItemId` | M2 | |
 | [Accounts](./mockups/Accounts.png) | `/accounts` | M2 | "Move money" → M4 |
 | [NewAccount](./mockups/NewAccount.png) | `/accounts/new` | M2 | Card prepay and cap |
+| EditAccount (no mockup; NewAccount's form) | `/accounts/:id/edit` | M7 | Name and card settings; type and currency locked once it has entries. Archive at a zero balance, choosing where income that lands here lands next |
 | [MoveMoney](./mockups/MoveMoney.png) | `/move` | M4 | Between accounts |
 | [MoveMoneyConvert](./mockups/MoveMoneyConvert.png) | `/move?mode=convert` | M4 | Change currency; planned money moves too |
 | [Loans](./mockups/Loans.png) | `/loans` | M4 | |

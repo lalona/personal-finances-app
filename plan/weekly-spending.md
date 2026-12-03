@@ -67,7 +67,7 @@ An amount-only spend saves in two taps: enter the amount, save. No subsection is
 | Note | No | Free text, e.g. "Costco" |
 | Date | No | Defaults to today; can be set to an earlier day in this period |
 
-Editing or deleting a logged spend looks like a normal edit. Underneath, the ledger writes a reversal plus a new entry, as everywhere else in the app.
+Editing or deleting a logged spend looks like a normal edit. Underneath, the ledger writes a reversal plus a new entry, as everywhere else in the app. Both count in the week of the spend they correct (see "Ledger position" in [data-model.md](./data-model.md)), so editing last week's spend changes last week's numbers, not this week's.
 
 ## Closing the week
 
