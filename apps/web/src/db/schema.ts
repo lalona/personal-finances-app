@@ -91,7 +91,8 @@ export const member = sqliteTable(
     ...common(),
     displayName: text('display_name').notNull(),
     role: text('role', { enum: MEMBER_ROLES }).notNull(),
-    microsoftAccountId: text('microsoft_account_id'),
+    /** The account the member signed in with for sync: the Google account's email in v1. */
+    syncAccountId: text('sync_account_id'),
   },
   (t) => [check('member_role', oneOf(t.role, MEMBER_ROLES)), index('member_household').on(t.householdId)],
 );

@@ -29,6 +29,13 @@
       "when": 1796252249709,
       "tag": "0003_history_links",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1796315220904,
+      "tag": "0004_sync_account",
+      "breakpoints": true
     }
   ]
 }
