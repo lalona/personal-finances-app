@@ -31,6 +31,20 @@ function call<T>(request: Request): Promise<T> {
 
 let opened: Promise<OpenResult> | undefined;
 
+// Writes to the user's data (anything but the device-local app_meta), so sync knows to upload.
+const listeners = new Set<() => void>();
+const isDataWrite = (sql: string) => /^\s*(insert|update|delete|replace)\b/i.test(sql) && !/\bapp_meta\b/.test(sql);
+
+/** Calls `listener` after every write to the user's data. Returns the unsubscribe function. */
+export function onDataChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function changed(sqls: string[]) {
+  if (sqls.some(isDataWrite)) for (const listener of listeners) listener();
+}
+
 /** Opens the database and applies pending migrations. Safe to call more than once. */
 export function openDatabase(): Promise<OpenResult> {
   opened ??= call<OpenResult>({ type: 'open' });
@@ -41,18 +55,31 @@ export const db = drizzle(
   async (sql, params, method) => {
     await openDatabase();
     const rows = await call<unknown[] | undefined>({ type: 'query', sql, params, method });
+    changed([sql]);
     // For "get", Drizzle expects the single row, or undefined when there is none.
     return { rows: method === 'get' ? (rows as unknown[]) : (rows ?? []) };
   },
   async (queries) => {
     await openDatabase();
     const results = await call<(unknown[] | undefined)[]>({ type: 'batch', queries });
+    changed(queries.map((q) => q.sql));
     return results.map((rows, i) => ({
       rows: queries[i]?.method === 'get' ? (rows as unknown[]) : (rows ?? []),
     }));
   },
   { schema },
 );
+
+/**
+ * Replaces the whole database with a .sqlite file (restore, or Google Drive's copy). The file is
+ * checked first; this device's `app_meta` is kept. Callers invalidate every query afterwards.
+ */
+export async function replaceDatabase(bytes: Uint8Array): Promise<OpenResult> {
+  await openDatabase();
+  const result = await call<OpenResult>({ type: 'replace', bytes });
+  opened = Promise.resolve(result);
+  return result;
+}
 
 /** The whole database as a .sqlite file (for backups and Google Drive sync). */
 export async function exportDatabase(): Promise<Uint8Array> {
