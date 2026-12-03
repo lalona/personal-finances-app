@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router';
 import { Badge, BottomBar, LoadError, Loading, Page, SectionTitle } from '@/components/screen';
+import { SyncChip } from '@/components/sync-chip';
 import { buttonVariants } from '@/components/ui/button';
 import { UnassignedBanner } from '@/components/unassigned-banner';
 import type { AccountSummary, PlanOverview, SubsectionPlan } from '@/db/repo';
@@ -69,11 +70,14 @@ export function HomePage() {
   return (
     <>
       <Page className="gap-6">
-        <header className="pt-4">
-          <p className="text-base text-muted-foreground">
-            {WEEKDAY_NAMES[day.getUTCDay()]}, {formatDate(now)}
-          </p>
-          <h1 className="font-display text-3xl font-semibold">This week</h1>
+        <header className="flex items-start justify-between gap-3 pt-4">
+          <div>
+            <p className="text-base text-muted-foreground">
+              {WEEKDAY_NAMES[day.getUTCDay()]}, {formatDate(now)}
+            </p>
+            <h1 className="font-display text-3xl font-semibold">This week</h1>
+          </div>
+          <SyncChip />
         </header>
 
         {spendingCurrencies[0] && (

@@ -112,3 +112,19 @@ export function formatRange(start: IsoDate, end: IsoDate): string {
     ? `${formatDate(start)}–${Number(end.slice(8, 10))}`
     : `${formatDate(start)}–${formatDate(end)}`;
 }
+
+/** "just now", "2 min ago", "3 h ago", "Dec 2". */
+export function syncedAgo(iso: string | null, now = Date.now()): string {
+  if (!iso) return 'not yet';
+  const minutes = Math.round((now - new Date(iso).getTime()) / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
+
+/** "412 KB", "1.2 MB". */
+export function fileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}

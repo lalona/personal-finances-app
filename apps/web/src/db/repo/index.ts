@@ -1,5 +1,6 @@
 export * from './allocate';
 export * from './balances';
+export * from './calendar';
 export { type HouseholdContext, RepoError, requireContext } from './context';
 export * from './entries';
 export * from './expenses';

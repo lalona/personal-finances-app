@@ -6,7 +6,9 @@ export type Request =
   | { type: 'open' }
   | { type: 'query'; sql: string; params: unknown[]; method: QueryMethod }
   | { type: 'batch'; queries: { sql: string; params: unknown[]; method: QueryMethod }[] }
-  | { type: 'export' };
+  | { type: 'export' }
+  /** Replaces the whole database with a .sqlite file (restore, or a copy from Google Drive). */
+  | { type: 'replace'; bytes: Uint8Array };
 
 export interface OpenResult {
   /** false when OPFS is unavailable and the database lives in memory only (private windows, old browsers). */

@@ -93,7 +93,8 @@ async function lookups(householdId: string) {
     sub: new Map(subs.map((s) => [s.id, s])),
     loc: new Map(locs.map((l) => [l.id, l])),
     source: new Map(sources.map((s) => [s.id, s])),
-    cat: new Map(cats.map((c) => [c.id, c])),
+    // A removed (archived) category reads as Unlabeled; its spends keep their ID.
+    cat: new Map(cats.filter((c) => !c.archivedAt).map((c) => [c.id, c])),
     loan: new Map(loans.map((l) => [l.id, l])),
     item: new Map(items.map((i) => [i.id, i])),
   };

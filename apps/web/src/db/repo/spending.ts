@@ -151,7 +151,8 @@ export async function getSpendingItems(period: SpendingPeriod): Promise<Spending
       kind: entry.kind,
       occurredOn: entry.occurredOn,
       amountCents: entryLine.amountCents,
-      categoryId: entry.spendingCategoryId,
+      // A removed (archived) category doesn't join, so its spends read as Unlabeled.
+      categoryId: spendingCategory.id,
       categoryName: spendingCategory.name,
       note: entry.note,
       locationId: location.id,
@@ -161,7 +162,10 @@ export async function getSpendingItems(period: SpendingPeriod): Promise<Spending
     .innerJoin(entry, eq(entry.id, entryLine.entryId))
     .leftJoin(locLine, and(eq(locLine.entryId, entry.id), isNotNull(locLine.locationId)))
     .leftJoin(location, eq(location.id, locLine.locationId))
-    .leftJoin(spendingCategory, eq(spendingCategory.id, entry.spendingCategoryId))
+    .leftJoin(
+      spendingCategory,
+      and(eq(spendingCategory.id, entry.spendingCategoryId), isNull(spendingCategory.archivedAt)),
+    )
     .where(
       and(
         eq(entryLine.subsectionId, pools.remainderId),

@@ -8,6 +8,7 @@ import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { runMigrations } from './migrate';
 import { migrations } from './migrations';
 import type { OpenResult, Request, WorkerMessage, WorkerReply } from './protocol';
+import { deserialize, inspectBackup, readDeviceMeta, writeDeviceMeta } from './replace';
 import { runBatch, runQuery } from './sqlite-exec';
 
 type Sqlite3 = Awaited<ReturnType<typeof sqlite3InitModule>>;
@@ -18,7 +19,7 @@ const DB_FILE = '/simple-financial-app.sqlite3';
 let sqlite3: Sqlite3 | undefined;
 let db: Database | undefined;
 let poolUtil: Awaited<ReturnType<Sqlite3['installOpfsSAHPoolVfs']>> | undefined;
-let opening: Promise<OpenResult> | undefined;
+let opened: OpenResult | undefined;
 
 async function open(): Promise<OpenResult> {
   sqlite3 = await sqlite3InitModule();
@@ -31,6 +32,12 @@ async function open(): Promise<OpenResult> {
     console.warn('OPFS unavailable; using an in-memory database. Nothing will be saved.', error);
     db = new sqlite3.oo1.DB(':memory:', 'c');
   }
+  return prepare(persistent);
+}
+
+/** Turns on foreign keys and applies pending migrations to the open database. */
+function prepare(persistent: boolean): OpenResult {
+  if (!sqlite3 || !db) throw new Error('Database is not open');
   db.exec('PRAGMA foreign_keys = ON');
   const database = db;
   const result = runMigrations(
@@ -48,6 +55,26 @@ async function open(): Promise<OpenResult> {
   };
 }
 
+/**
+ * Swaps in another database file: checks it, keeps this device's `app_meta`, then migrates it.
+ * The file is checked before anything is closed, so a bad file leaves the current data alone.
+ */
+async function replace(bytes: Uint8Array): Promise<OpenResult> {
+  if (!sqlite3 || !db || !opened) throw new Error('Database is not open');
+  inspectBackup(sqlite3, bytes, migrations.length);
+  const meta = readDeviceMeta(db);
+  db.close();
+  if (poolUtil && opened.persistent) {
+    await poolUtil.importDb(DB_FILE, bytes);
+    db = new poolUtil.OpfsSAHPoolDb(DB_FILE);
+  } else {
+    db = deserialize(sqlite3, bytes);
+  }
+  const result = prepare(opened.persistent);
+  writeDeviceMeta(db, meta);
+  return result;
+}
+
 function handle(request: Request): unknown {
   switch (request.type) {
     case 'query':
@@ -61,19 +88,35 @@ function handle(request: Request): unknown {
       return sqlite3.capi.sqlite3_js_db_export(db);
     }
     case 'open':
+    case 'replace':
       throw new Error('unreachable');
   }
 }
 
-self.onmessage = async (event: MessageEvent<WorkerMessage>) => {
-  const { id, request } = event.data;
-  let reply: WorkerReply;
-  try {
-    if (request.type === 'open') opening ??= open();
-    const result = request.type === 'open' ? await opening : handle(request);
-    reply = { id, ok: true, result };
-  } catch (error) {
-    reply = { id, ok: false, error: error instanceof Error ? error.message : String(error) };
+async function run(request: Request): Promise<unknown> {
+  if (request.type === 'open') {
+    opened ??= await open();
+    return opened;
   }
-  self.postMessage(reply);
+  if (request.type === 'replace') {
+    opened = await replace(request.bytes);
+    return opened;
+  }
+  return handle(request);
+}
+
+// One request at a time: a replace awaits the file system, and nothing may run in the middle of it.
+let queue: Promise<unknown> = Promise.resolve();
+
+self.onmessage = (event: MessageEvent<WorkerMessage>) => {
+  const { id, request } = event.data;
+  queue = queue.then(async () => {
+    let reply: WorkerReply;
+    try {
+      reply = { id, ok: true, result: await run(request) };
+    } catch (error) {
+      reply = { id, ok: false, error: error instanceof Error ? error.message : String(error) };
+    }
+    self.postMessage(reply);
+  });
 };

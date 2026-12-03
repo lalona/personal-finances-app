@@ -75,7 +75,7 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 
 **Decided while building:** two new `entry` columns, `replaces_entry_id` (an edit's link to the entry it replaced) and `estimate_cents` (a bill's estimate when paid). Edit is offered for spends, bills, transfers and unexpected money; paychecks, conversions and loan entries are undo-only, and undoing a paycheck undoes its allocation too. A month's spending weeks are the ones that start in it, and its targets compare what subsections received that month with their contribution × the funding paychecks due that month, using the current plan (the plan isn't versioned). The review offers to raise a bill's estimate only within one currency.
 
-## M6. Settings, backup and sync
+## M6. Settings, backup and sync ✅
 
 **Screens:** Settings, SyncConflict.
 
@@ -94,6 +94,16 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 **Before starting M6 (manual):** set up the Google Cloud project and OAuth client by following [`google-drive-setup.md`](./google-drive-setup.md). Put the client ID in `apps/web/.env.local` as `VITE_GOOGLE_CLIENT_ID` and in the repository variable `GOOGLE_CLIENT_ID`.
 
 **Done when:** a Playwright test restores a saved backup; sync logic is unit-tested against a fake Drive provider, including first sync on a new device, the conflict path and an expired token.
+
+**Decided while building:**
+- A restored backup or a downloaded Drive copy is checked in the worker before anything is replaced: SQLite header, `PRAGMA quick_check`, the app's tables, `user_version` not newer than the app. This device's `app_meta` is carried over, and then migrations run.
+- First sync on a device: with nothing set up, it takes Drive's copy. With data of its own, it shows the conflict dialog instead of replacing either copy.
+- Uploads use `files.update` with `uploadType=multipart`, so the device name ("Desktop · Chrome") is saved on the file with the contents. The conflict dialog shows where the newer copy came from.
+- Google's sign-in script loads only once sync is connected, or when the pointer or focus reaches "Connect Google Drive". It doesn't load on every launch.
+- The token lives in memory only, so each launch starts at "Tap to sync". While the token is valid, sync runs a few seconds after changes and when the app comes back to the foreground.
+- Restoring a backup counts as a local change, so sync uploads the restored copy. If Drive is newer, that is a conflict.
+- Removing a spending category archives it, and its spends read as Unlabeled. Categories are reordered with Move up / Move down in the category dialog rather than by dragging.
+- The calendar export lists each income source's next payday, plus every bill with a next due date (line items and recurring bill subsections). Each repeats on its cadence; monthly dates after the 28th fall on the last day of shorter months.
 
 ## Later (not v1)
 
