@@ -39,7 +39,7 @@ export function SetupAccountsPage() {
         {accounts.data.length > 0 && (
           <List label="Accounts">
             {accounts.data.map((a) => (
-              <AccountRow key={a.id} account={a} homeCurrency={home} />
+              <AccountRow key={a.id} account={a} homeCurrency={home} actions={false} />
             ))}
           </List>
         )}

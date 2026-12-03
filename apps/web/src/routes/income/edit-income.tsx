@@ -14,10 +14,13 @@ import {
   getIncomeSource,
   type IncomePlan,
   type IncomeSourceInput,
+  type IncomeSourceRow,
   isIncomeCurrencyLocked,
+  listIncomeSkips,
+  undoIncomeSkip,
   updateIncomeSource,
 } from '@/db/repo';
-import { formatAmount } from '@/lib/format';
+import { formatAmount, formatDate, periodNoun } from '@/lib/format';
 import { useHousehold, useIncomeSources, useLocations, usePlan, useSave } from '@/lib/queries';
 import { IncomeForm } from './income-form';
 
@@ -87,6 +90,8 @@ export function EditIncomePage() {
           </section>
         )}
 
+        <SkippedPeriods source={source.data} />
+
         <section className="flex flex-col gap-3 rounded-2xl border border-destructive/30 bg-card p-5">
           <h2 className="text-lg font-semibold">Stop this income</h2>
           <p className="text-base text-muted-foreground">
@@ -108,6 +113,36 @@ export function EditIncomePage() {
       </BottomBar>
       {archiving && income && <ArchiveIncomeDialog income={income} home={home} onClose={() => setArchiving(false)} />}
     </>
+  );
+}
+
+/** Periods marked "No paycheck", with Undo (the period is due again). */
+function SkippedPeriods({ source }: { source: IncomeSourceRow }) {
+  const skips = useQuery({ queryKey: ['income-skips', source.id], queryFn: () => listIncomeSkips(source.id) });
+  const undo = useSave(undoIncomeSkip);
+  if (!skips.data || skips.data.length === 0) return null;
+  const noun = periodNoun(source.cadence);
+  return (
+    <section aria-labelledby="skipped" className="flex flex-col gap-3">
+      <SectionTitle id="skipped">No paycheck</SectionTitle>
+      <List label="Periods with no paycheck">
+        {skips.data.map((k) => (
+          <li key={k.id} className="flex items-center justify-between gap-3 px-5 py-2">
+            <span className="text-base">
+              The {noun} of {formatDate(k.periodStart)}
+            </span>
+            <Button variant="ghost" onClick={() => undo.mutate(k.id)} disabled={undo.isPending}>
+              Undo
+              <span className="sr-only">
+                {' '}
+                no paycheck for the {noun} of {formatDate(k.periodStart)}
+              </span>
+            </Button>
+          </li>
+        ))}
+      </List>
+      <SaveError error={undo.error} />
+    </section>
   );
 }
 

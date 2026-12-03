@@ -1,7 +1,9 @@
 import { createHashRouter } from 'react-router';
 import { RequireHousehold } from './components/require-household';
 import { AccountsPage } from './routes/accounts/accounts';
+import { EditAccountPage } from './routes/accounts/edit-account';
 import { NewAccountPage } from './routes/accounts/new-account';
+import { ResolveGapPage } from './routes/accounts/resolve-gap';
 import { AllocatePage } from './routes/allocate/allocate';
 import { CloseWeekPage } from './routes/allocate/close-week';
 import { AppLayout } from './routes/app-layout';
@@ -63,6 +65,8 @@ export const router = createHashRouter([
           { path: 'subsections/:id/bills/:lineItemId', element: <EditLineItemPage /> },
           { path: 'accounts', element: <AccountsPage /> },
           { path: 'accounts/new', element: <NewAccountPage /> },
+          { path: 'accounts/:id/edit', element: <EditAccountPage /> },
+          { path: 'accounts/:locationId/resolve', element: <ResolveGapPage /> },
           { path: 'allocate/:incomeSourceId', element: <AllocatePage /> },
           { path: 'allocate/:incomeSourceId/close-week', element: <CloseWeekPage /> },
           { path: 'spending', element: <SpendingPage /> },

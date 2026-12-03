@@ -9,6 +9,7 @@ import { useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
 import { ChoiceCards, Field, MoneyInput, NativeSelect, SaveError } from '@/components/form';
 import { BackHeader, BottomBar, Card, LoadError, Loading, Page } from '@/components/screen';
+import { SkipPeriodButton } from '@/components/skip-period';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { type AllocationSetup, type CardToTopUp, closeSpendingPeriod, getSpendingItems } from '@/db/repo';
@@ -244,6 +245,7 @@ function CloseWeekForm({
           </Card>
         )}
         <SaveError error={save.error} />
+        <SkipPeriodButton source={source} date={setup.income.nextPeriod.start} />
       </Page>
       <BottomBar>
         <div className="flex w-full flex-col items-center gap-2">

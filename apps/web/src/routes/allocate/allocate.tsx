@@ -19,6 +19,7 @@ import {
   Page,
   SectionTitle,
 } from '@/components/screen';
+import { SkipPeriodButton } from '@/components/skip-period';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { type AllocateIncomeInput, type AllocationSetup, allocateIncome } from '@/db/repo';
@@ -292,6 +293,7 @@ function AllocateForm({ setup }: { setup: AllocationSetup }) {
           )}
         </section>
         <SaveError error={save.error} />
+        {isIsoDate(countsFor) && <SkipPeriodButton source={source} date={countsFor} />}
       </Page>
       <BottomBar>
         <div className="flex w-full flex-col gap-3">

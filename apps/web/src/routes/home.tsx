@@ -6,6 +6,7 @@ import { addDays, dayNumber, today } from '@sfa/core';
 import {
   ArrowLeftRight,
   ChevronRight,
+  CircleAlert,
   Clock,
   CreditCard,
   Download,
@@ -65,6 +66,7 @@ export function HomePage() {
   const bills = payables.data.filter((p) => p.nextDueDate && p.nextDueDate <= addDays(now, 7));
   const countDays = lastCount.data ? dayNumber(now) - dayNumber(lastCount.data) : null;
   const countDue = countDays === null || countDays >= 7;
+  const openGaps = accounts.data.filter((a) => a.lastCount?.status === 'gap_open');
   const day = new Date(`${now}T00:00:00Z`);
 
   return (
@@ -87,7 +89,7 @@ export function HomePage() {
           <UnassignedBanner key={p.currency} currency={p.currency} cents={p.unassignedCents} home={home} />
         ))}
 
-        {(overview.incomes.some((i) => i.due) || bills.length > 0 || countDue) && (
+        {(overview.incomes.some((i) => i.due) || bills.length > 0 || openGaps.length > 0 || countDue) && (
           <section aria-labelledby="due-now" className="flex flex-col gap-3">
             <SectionTitle id="due-now">Due now</SectionTitle>
             {overview.incomes
@@ -99,7 +101,11 @@ export function HomePage() {
                   icon={Plus}
                   tone="bg-primary-soft text-primary"
                   title={`Log & allocate ${i.source.isSpendingPeriodSource ? 'paycheck' : i.source.name.toLowerCase()}`}
-                  detail={`${i.source.name} · ${describeIncome(i.source, home).split(' · ')[1]}`}
+                  detail={
+                    i.duePeriods.length > 1
+                      ? `${i.source.name} · ${i.duePeriods.length} not logged yet, oldest the ${periodNoun(i.source.cadence)} of ${formatDate(i.duePeriods[0]?.start as string)}`
+                      : `${i.source.name} · ${describeIncome(i.source, home).split(' · ')[1]}`
+                  }
                 />
               ))}
             {bills.map((b) => (
@@ -117,6 +123,18 @@ export function HomePage() {
                 ]
                   .filter(Boolean)
                   .join(' · ')}
+              />
+            ))}
+            {openGaps.map((a) => (
+              <DueRow
+                key={a.id}
+                to={`/accounts/${a.id}/resolve`}
+                icon={CircleAlert}
+                tone="bg-warning-soft text-warning"
+                title={`Resolve ${a.name}'s gap`}
+                detail={`${formatAmount(Math.abs(a.lastCount?.differenceCents ?? 0), a.currency, home)} ${
+                  (a.lastCount?.differenceCents ?? 0) < 0 ? 'short' : 'over'
+                } · counted ${formatDate(a.lastCount?.asOf as string)}`}
               />
             ))}
             {countDue && (
