@@ -2,6 +2,8 @@
 
 Dec 1, 2026 · @lalona
 
+**Status: v1 complete (M0–M6 merged, Dec 3, 2026).** What the app does today, and where it differs from these plans, is in [`current-state.md`](./current-state.md).
+
 v1 is built in milestones, one branch and one pull request each, in order. Each one leaves the app working and deployable. A milestone is done when everything under "Done when" is true and `npm run check` and `npm run e2e` pass.
 
 Read before any milestone: [domain spec](./Personal%20Finance%20App%20—%20Domain%20Spec.md), [data model](./data-model.md), [weekly spending](./weekly-spending.md), [decisions](./decisions.md), [screens](./screens.md).
@@ -84,7 +86,7 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Restore: check the file is SQLite, its `user_version` is not newer than the app, then replace the database and run migrations.
 - Google Drive whole-file sync (see `decisions.md`), behind a `SyncProvider` interface:
   - Sign-in with Google Identity Services (`google.accounts.oauth2.initTokenClient`), scope `https://www.googleapis.com/auth/drive.file`. Keep the access token in memory only.
-  - Drive REST v3 with `fetch` (no Google API client library): create a "Simple Financial App" folder and `finances.sqlite` in it, tagged with `appProperties` so another device can find them with `files.list`; download with `alt=media`; upload with `files.update` (`uploadType=media`).
+  - Drive REST v3 with `fetch` (no Google API client library): create a "Simple Financial App" folder and `finances.sqlite` in it, tagged with `appProperties` so another device can find them with `files.list`; download with `alt=media`; upload with `files.update` (`uploadType=multipart`, see below).
   - Sync on open and after changes (debounced) while the token is valid; otherwise the sync chip shows "Tap to sync".
   - Before uploading, read the file's `version`; if it is newer than the version this device last synced, show the conflict dialog instead of uploading.
   - `app_meta` keys: Drive file ID, last synced `version`, last sync time.
@@ -104,6 +106,10 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Restoring a backup counts as a local change, so sync uploads the restored copy. If Drive is newer, that is a conflict.
 - Removing a spending category archives it, and its spends read as Unlabeled. Categories are reordered with Move up / Move down in the category dialog rather than by dragging.
 - The calendar export lists each income source's next payday, plus every bill with a next due date (line items and recurring bill subsections). Each repeats on its cadence; monthly dates after the 28th fall on the last day of shorter months.
+
+## What's next
+
+To be planned. Start from "Known gaps and bugs" in [`current-state.md`](./current-state.md), then pick from the list below.
 
 ## Later (not v1)
 

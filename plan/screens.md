@@ -66,7 +66,7 @@ Routes are hash URLs (`/#/spending`). `:id` params are UUIDv7 strings.
 | [History](./mockups/History.png) | `/history` | M5 | Filter chips, grouped by day |
 | [EntryDetail](./mockups/EntryDetail.png) | `/history/:entryId` | M5 | Edit = reversal + new entry; Undo = reversal |
 | [Review](./mockups/Review.png) | `/review/:yyyy-mm` | M5 | Targets met, bills vs estimates, weekly spending |
-| [Settings](./mockups/Settings.png) | `/settings` | M6 | A placeholder exists already |
+| [Settings](./mockups/Settings.png) | `/settings` | M6 | Plan settings, planning rates, spending categories, backup and restore, calendar export, Google Drive sync (hidden without a client ID), storage status, about |
 | [SyncConflict](./mockups/SyncConflict.png) | dialog over any screen | M6 | Whole-file sync conflict (Google Drive) |
 | [SetupBasics](./mockups/SetupBasics.png) | `/setup/basics` | M2 | First run: step 1 of 4 |
 | [SetupAccounts](./mockups/SetupAccounts.png) | `/setup/accounts` | M2 | Step 2 |
