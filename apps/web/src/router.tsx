@@ -6,6 +6,9 @@ import { AllocatePage } from './routes/allocate/allocate';
 import { CloseWeekPage } from './routes/allocate/close-week';
 import { AppLayout } from './routes/app-layout';
 import { ExpensePage } from './routes/expense';
+import { EntryDetailPage } from './routes/history/entry-detail';
+import { HistoryPage } from './routes/history/history';
+import { ReviewPage } from './routes/history/review';
 import { HomePage } from './routes/home';
 import { EditIncomePage } from './routes/income/edit-income';
 import { IncomeSourcesPage } from './routes/income/income-sources';
@@ -72,6 +75,9 @@ export const router = createHashRouter([
           { path: 'loans', element: <LoansPage /> },
           { path: 'loans/new', element: <NewLoanPage /> },
           { path: 'loans/:id/repay', element: <RepayLoanPage /> },
+          { path: 'history', element: <HistoryPage /> },
+          { path: 'history/:entryId', element: <EntryDetailPage /> },
+          { path: 'review/:month', element: <ReviewPage /> },
         ],
       },
       { path: '*', element: <NotFoundPage /> },

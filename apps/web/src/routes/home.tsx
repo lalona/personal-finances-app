@@ -6,6 +6,7 @@ import { addDays, dayNumber, today } from '@sfa/core';
 import {
   ArrowLeftRight,
   ChevronRight,
+  Clock,
   CreditCard,
   Download,
   Landmark,
@@ -190,6 +191,7 @@ export function HomePage() {
               detail={`${accounts.data.length}${currencyList(accounts.data.map((a) => a.currency))}`}
             />
             <ManageTile to="/loans" icon={ArrowLeftRight} label="Self-loans" detail={`${openLoans} open`} />
+            <ManageTile to="/history" icon={Clock} label="History" detail="Edit or undo" />
             <ManageTile to="/settings" icon={Settings} label="Settings" detail="Sync, backup" />
           </div>
         </nav>
