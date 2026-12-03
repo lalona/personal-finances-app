@@ -1,18 +1,12 @@
 /** Accounts: where money physically sits, grouped by currency, and the planning rates. */
-import { zodResolver } from '@hookform/resolvers/zod';
-import { formatRate, parseRate, type RateE8, today } from '@sfa/core';
+import { formatRate, type RateE8 } from '@sfa/core';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
-import { z } from 'zod';
-import { Field, NativeSelect } from '@/components/form';
-import { FormDialog } from '@/components/form-dialog';
+import { RateDialog } from '@/components/rate-dialog';
 import { BackHeader, BottomBar, List, LoadError, Loading, Page, SectionTitle } from '@/components/screen';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { addExchangeRate } from '@/db/repo';
 import { formatAmount, formatDate } from '@/lib/format';
-import { useAccounts, useHousehold, usePlanningRates, useSave } from '@/lib/queries';
+import { useAccounts, useHousehold, usePlanningRates } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { AccountRow } from './account-row';
 
@@ -118,71 +112,5 @@ export function AccountsPage() {
       </BottomBar>
       {rateFor && <RateDialog {...rateFor} onClose={() => setRateFor(null)} />}
     </>
-  );
-}
-
-const rateSchema = z.object({
-  from: z.string(),
-  rate: z.string().refine((t) => parseRate(t) !== null, 'Enter a rate, like 17.00'),
-});
-
-function RateDialog({
-  from,
-  to,
-  current,
-  onClose,
-}: {
-  from: string;
-  to: string;
-  current?: number;
-  onClose: () => void;
-}) {
-  const form = useForm<z.infer<typeof rateSchema>>({
-    resolver: zodResolver(rateSchema),
-    defaultValues: { from, rate: current ? formatRate(current as RateE8, 4) : '' },
-  });
-  const save = useSave((values: { from: string; rate: string }) =>
-    addExchangeRate({
-      fromCurrency: values.from,
-      toCurrency: values.from === from ? to : from,
-      rateE8: parseRate(values.rate) as number,
-      kind: 'planning',
-      effectiveDate: today(),
-    }),
-  );
-  const v = form.watch();
-  const other = v.from === from ? to : from;
-  return (
-    <FormDialog
-      open
-      onOpenChange={(open) => !open && onClose()}
-      title="Planning rate"
-      formId="rate-form"
-      submitLabel="Save rate"
-      pending={save.isPending}
-      error={save.error}
-    >
-      <form
-        id="rate-form"
-        noValidate
-        className="flex flex-col gap-5"
-        onSubmit={form.handleSubmit((values) => save.mutate(values, { onSuccess: onClose }))}
-      >
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="One" htmlFor="rate-from">
-            <NativeSelect id="rate-from" {...form.register('from')}>
-              <option>{from}</option>
-              <option>{to}</option>
-            </NativeSelect>
-          </Field>
-          <Field label={`Is worth (${other})`} htmlFor="rate-value" error={form.formState.errors.rate?.message}>
-            <Input id="rate-value" inputMode="decimal" {...form.register('rate')} />
-          </Field>
-        </div>
-        <p className="text-sm text-muted-foreground">
-          Use a pessimistic rate: plans convert with it, so a worse rate builds a buffer. It applies from today.
-        </p>
-      </form>
-    </FormDialog>
   );
 }
