@@ -7,9 +7,12 @@ import {
   advanceDueDate,
   buildAllocation,
   buildExpense,
+  buildIncome,
   buildSpend,
+  buildTransfer,
   type Cadence,
   type EntryDraft,
+  estimateInCurrency,
   type IsoDate,
   type OriginalAmount,
   today,
@@ -21,6 +24,7 @@ import { writeEntries } from './allocate';
 import { type Query, RepoError, requireContext } from './context';
 import { getEntry, replaceEntry, reverseEntry } from './entries';
 import { ensureCurrencyPools } from './pools';
+import { getPlanningRates } from './settings';
 
 /** Something that can be paid: a bill (line item) or a subsection without bills. */
 export interface Payable {
@@ -180,8 +184,25 @@ export async function logExpense(input: LogExpenseInput): Promise<string> {
     if (newEstimate !== null && newEstimate > 0) set.amountCents = newEstimate;
     if (Object.keys(set).length > 0) updates.push(db.update(subsection).set(set).where(eq(subsection.id, sub.id)));
   }
+  // The estimate in force when paid, so the monthly review can compare even after it is raised.
+  let estimateCents: number | null = null;
+  if (item) {
+    const rates = await getPlanningRates(input.occurredOn);
+    try {
+      estimateCents = estimateInCurrency(item.estimateCents, item.paymentCurrency, sub.currency, rates, item.shareBp);
+    } catch {
+      estimateCents = null;
+    }
+  } else if (sub.planKind === 'recurring' && sub.amountCents !== null) {
+    const rates = await getPlanningRates(input.occurredOn);
+    try {
+      estimateCents = estimateInCurrency(sub.amountCents, sub.paymentCurrency, sub.currency, rates);
+    } catch {
+      estimateCents = null;
+    }
+  }
   const ids = await writeEntries(
-    drafts.map((draft) => ({ draft })),
+    drafts.map((draft, i) => ({ draft, extra: i === drafts.length - 1 ? { estimateCents } : {} })),
     updates,
   );
   return ids[ids.length - 1] as string;
@@ -218,4 +239,102 @@ export async function editSpend(id: string, input: SpendInput): Promise<string> 
 export async function deleteSpend(id: string): Promise<string> {
   await spendEntry(id);
   return reverseEntry(id);
+}
+
+/** The entry being edited: still in force and of the expected kind. */
+async function editable(id: string, kinds: readonly string[]) {
+  const ctx = await requireContext();
+  const row = await getEntry(id);
+  if (!row || row.householdId !== ctx.householdId || !kinds.includes(row.kind)) throw new RepoError('Unknown entry');
+  const reversed = await db.select({ id: entry.id }).from(entry).where(eq(entry.reversesEntryId, id)).get();
+  if (reversed) throw new RepoError('This entry was already changed or undone');
+  return row;
+}
+
+/**
+ * Edits a bill payment: same bill, new amount, account, date or note. Its due date and estimate
+ * are left alone; the estimate it was compared with is kept.
+ */
+export async function editExpense(
+  id: string,
+  input: {
+    locationId: string;
+    amountCents: number;
+    original?: OriginalAmount | null;
+    occurredOn: IsoDate;
+    note?: string | null;
+  },
+): Promise<string> {
+  const row = await editable(id, ['expense']);
+  const sub = row.lines.find((l) => l.subsectionId);
+  if (!sub?.subsectionId) throw new RepoError('Unknown entry');
+  const loc = await db.select().from(location).where(eq(location.id, input.locationId)).get();
+  if (!loc || loc.currency !== sub.currency) throw new RepoError(`Pay it from a ${sub.currency} account`);
+  return replaceEntry(
+    id,
+    buildExpense({
+      occurredOn: input.occurredOn,
+      currency: sub.currency,
+      from: [{ subsectionId: sub.subsectionId, amountCents: input.amountCents }],
+      paidWith: [{ locationId: loc.id, amountCents: input.amountCents }],
+      lineItemId: row.lineItemId,
+      original: input.original ?? null,
+      note: input.note ?? null,
+    }),
+    { estimateCents: row.estimateCents },
+  );
+}
+
+/** Edits a transfer between two accounts of one currency. */
+export async function editTransfer(
+  id: string,
+  input: {
+    fromLocationId: string;
+    toLocationId: string;
+    amountCents: number;
+    occurredOn: IsoDate;
+    note?: string | null;
+  },
+): Promise<string> {
+  await editable(id, ['transfer']);
+  const [from, to] = await Promise.all([
+    db.select().from(location).where(eq(location.id, input.fromLocationId)).get(),
+    db.select().from(location).where(eq(location.id, input.toLocationId)).get(),
+  ]);
+  if (!from || !to || from.currency !== to.currency) throw new RepoError('Both accounts must be in the same currency');
+  return replaceEntry(
+    id,
+    buildTransfer({
+      occurredOn: input.occurredOn,
+      currency: from.currency,
+      fromLocationId: from.id,
+      toLocationId: to.id,
+      amountCents: input.amountCents,
+      note: input.note ?? null,
+    }),
+  );
+}
+
+/** Edits unexpected money (income without a source); it still lands in Unassigned. */
+export async function editUnexpectedIncome(
+  id: string,
+  input: { locationId: string; amountCents: number; occurredOn: IsoDate; note?: string | null },
+): Promise<string> {
+  const row = await editable(id, ['income']);
+  if (row.incomeSourceId) throw new RepoError('A paycheck is changed by undoing it and logging it again');
+  const loc = await db.select().from(location).where(eq(location.id, input.locationId)).get();
+  if (!loc) throw new RepoError('Choose where it landed');
+  const pools = await ensureCurrencyPools(loc.currency);
+  return replaceEntry(
+    id,
+    buildIncome({
+      occurredOn: input.occurredOn,
+      pools,
+      locationId: loc.id,
+      amountCents: input.amountCents,
+      incomeSourceId: null,
+      planningDate: null,
+      note: input.note ?? null,
+    }),
+  );
 }
