@@ -4,22 +4,21 @@
  * (`replaces_entry_id`); both the reversal and the replaced entry are "corrections", hidden
  * unless asked for.
  */
-import { buildReversal, type EntryKind, type IsoDate, newId, periodContaining } from '@sfa/core';
+import {
+  advanceDueDate,
+  buildReversal,
+  type Cadence,
+  type EntryKind,
+  type IsoDate,
+  newId,
+  periodContaining,
+} from '@sfa/core';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db } from '@/db/client';
-import {
-  entry,
-  entryLine,
-  incomeSource,
-  lineItem,
-  loan,
-  location,
-  reconciliation,
-  spendingCategory,
-  subsection,
-} from '@/db/schema';
+import { entry, entryLine, incomeSource, lineItem, loan, location, spendingCategory, subsection } from '@/db/schema';
 import { type Query, RepoError, requireContext, transaction } from './context';
 import { checkLineTargets, entryInserts, getEntry, loanClosedUpdate } from './entries';
+import { countStatusUpdate } from './reconciliations';
 
 export type HistoryGroup = 'spending' | 'income' | 'planning' | 'moves';
 
@@ -402,18 +401,43 @@ export async function getEntryDetail(id: string): Promise<EntryDetail | null> {
   return { ...item, versions, children, spendingPeriod, editable, undoable };
 }
 
+export interface UndoResult {
+  /** The reversals written, children first. */
+  entryIds: string[];
+  /** Side effects that were left alone because something changed them since ("…; not restored"). */
+  notes: string[];
+}
+
 /**
  * Undo: reverses the entry and, in the same transaction, what hangs off it (an income's
- * allocation and loan repayments). Undoing a count's adjustment reopens that count's gap.
+ * allocation and loan repayments, a bill's cover from spending money), including what hangs off
+ * the versions it replaced. A bill payment's side effects go back too: the due date it moved on
+ * and an estimate it raised, when they still hold the value this payment set.
  */
-export async function undoEntry(id: string): Promise<string[]> {
+export async function undoEntry(id: string): Promise<UndoResult> {
   const ctx = await requireContext();
   const target = await getEntry(id);
   if (!target || target.householdId !== ctx.householdId) throw new RepoError('Unknown entry');
   if (target.kind === 'reversal') throw new RepoError('An undo cannot be undone; enter it again instead');
   const reversed = await db.select().from(entry).where(eq(entry.reversesEntryId, id)).get();
   if (reversed) throw new RepoError('This entry was already changed or undone');
-  const children = await db.select().from(entry).where(eq(entry.parentEntryId, id)).orderBy(asc(entry.id)).all();
+  // An edit keeps the first version's children (a cover stays linked to the bill as first paid).
+  const versions = [id];
+  for (let previous = target.replacesEntryId; previous; ) {
+    versions.push(previous);
+    const row = await db
+      .select({ replacesEntryId: entry.replacesEntryId })
+      .from(entry)
+      .where(eq(entry.id, previous))
+      .get();
+    previous = row?.replacesEntryId ?? null;
+  }
+  const children = await db
+    .select()
+    .from(entry)
+    .where(inArray(entry.parentEntryId, versions))
+    .orderBy(asc(entry.id))
+    .all();
   const toUndo = [target];
   for (const child of children) {
     const done = await db.select({ id: entry.id }).from(entry).where(eq(entry.reversesEntryId, child.id)).get();
@@ -433,11 +457,47 @@ export async function undoEntry(id: string): Promise<string[]> {
     if (original.loanId) loans.add(original.loanId);
   }
   for (const loanId of loans) queries.push(loanClosedUpdate(loanId));
-  if (target.kind === 'adjustment' && target.reconciliationId) {
-    queries.push(
-      db.update(reconciliation).set({ status: 'gap_open' }).where(eq(reconciliation.id, target.reconciliationId)),
-    );
-  }
+  const notes: string[] = [];
+  if (target.kind === 'expense') queries.push(...(await restoreBillSideEffects(target, notes)));
+  // Reopens the gap of this adjustment's account only; the count's own status follows.
+  if (target.kind === 'adjustment' && target.reconciliationId) queries.push(countStatusUpdate(target.reconciliationId));
   await transaction(queries);
-  return ids;
+  return { entryIds: ids, notes };
+}
+
+/** Puts back what a bill payment changed on its line item or recurring subsection. */
+async function restoreBillSideEffects(
+  payment: NonNullable<Awaited<ReturnType<typeof getEntry>>>,
+  notes: string[],
+): Promise<Query[]> {
+  const { previousDueDate, previousEstimateCents, raisedEstimateCents } = payment;
+  if (previousDueDate === null && previousEstimateCents === null) return [];
+  const restoreDue = (current: string | null, cadence: Cadence | null) => {
+    if (previousDueDate === null || cadence === null) return false;
+    if (current === advanceDueDate(previousDueDate, cadence)) return true;
+    notes.push('The next due date was changed since; not restored');
+    return false;
+  };
+  const restoreEstimate = (current: number | null) => {
+    if (previousEstimateCents === null) return false;
+    if (current === raisedEstimateCents) return true;
+    notes.push('The estimate was changed since; not restored');
+    return false;
+  };
+  if (payment.lineItemId) {
+    const item = await db.select().from(lineItem).where(eq(lineItem.id, payment.lineItemId)).get();
+    if (!item) return [];
+    const set: Partial<typeof lineItem.$inferInsert> = {};
+    if (restoreDue(item.nextDueDate, item.cadence)) set.nextDueDate = previousDueDate;
+    if (restoreEstimate(item.estimateCents)) set.estimateCents = previousEstimateCents as number;
+    return Object.keys(set).length > 0 ? [db.update(lineItem).set(set).where(eq(lineItem.id, item.id))] : [];
+  }
+  const subsectionId = payment.lines.find((l) => l.subsectionId)?.subsectionId;
+  if (!subsectionId) return [];
+  const sub = await db.select().from(subsection).where(eq(subsection.id, subsectionId)).get();
+  if (!sub) return [];
+  const set: Partial<typeof subsection.$inferInsert> = {};
+  if (restoreDue(sub.nextDueDate, sub.cadence)) set.nextDueDate = previousDueDate;
+  if (restoreEstimate(sub.amountCents)) set.amountCents = previousEstimateCents;
+  return Object.keys(set).length > 0 ? [db.update(subsection).set(set).where(eq(subsection.id, sub.id))] : [];
 }

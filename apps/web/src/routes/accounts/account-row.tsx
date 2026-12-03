@@ -1,5 +1,6 @@
 /** One account in a list: icon, name, what it is, balance, last count and, for a card, its cap. */
 import { Banknote, CreditCard, Ellipsis, Landmark } from 'lucide-react';
+import { Link } from 'react-router';
 import { Badge } from '@/components/screen';
 import type { AccountSummary } from '@/db/repo';
 import { formatAmount, formatDate } from '@/lib/format';
@@ -7,8 +8,19 @@ import { cn } from '@/lib/utils';
 
 const ICONS = { bank: Landmark, cash: Banknote, credit_card: CreditCard, other: Ellipsis } as const;
 const KIND_LABELS = { bank: 'Bank', cash: 'Wallet', credit_card: 'Card', other: 'Other' } as const;
+const action =
+  'inline-flex min-h-11 items-center font-semibold text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
 
-export function AccountRow({ account: a, homeCurrency }: { account: AccountSummary; homeCurrency: string }) {
+export function AccountRow({
+  account: a,
+  homeCurrency,
+  actions = true,
+}: {
+  account: AccountSummary;
+  homeCurrency: string;
+  /** Edit and Resolve links (left out during setup). */
+  actions?: boolean;
+}) {
   const Icon = ICONS[a.kind];
   const show = (cents: number) => formatAmount(cents, a.currency, homeCurrency);
   const details: string[] = [];
@@ -51,6 +63,18 @@ export function AccountRow({ account: a, homeCurrency }: { account: AccountSumma
           ) : null}
         </div>
       </div>
+      {actions && (
+        <div className="flex gap-4">
+          <Link to={`/accounts/${a.id}/edit`} className={action}>
+            Edit<span className="sr-only"> {a.name}</span>
+          </Link>
+          {count?.status === 'gap_open' && (
+            <Link to={`/accounts/${a.id}/resolve`} className={action}>
+              Resolve<span className="sr-only"> the gap in {a.name}</span>
+            </Link>
+          )}
+        </div>
+      )}
       {a.card && capUsed !== null && a.card.owedCents > 0 && (
         <div className="flex flex-col gap-2">
           <div className="h-2 overflow-hidden rounded-full bg-secondary" aria-hidden>

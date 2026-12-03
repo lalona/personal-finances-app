@@ -14,6 +14,7 @@ import {
   type EntryDraft,
   estimateInCurrency,
   type IsoDate,
+  newId,
   type OriginalAmount,
   today,
 } from '@sfa/core';
@@ -22,7 +23,7 @@ import { db } from '@/db/client';
 import { entry, lineItem, location, subsection, vSubsectionBalance } from '@/db/schema';
 import { writeEntries } from './allocate';
 import { type Query, RepoError, requireContext } from './context';
-import { getEntry, replaceEntry, reverseEntry } from './entries';
+import { type EntryExtra, getEntry, replaceEntry, reverseEntry } from './entries';
 import { ensureCurrencyPools } from './pools';
 import { getPlanningRates } from './settings';
 
@@ -145,43 +146,60 @@ export async function logExpense(input: LogExpenseInput): Promise<string> {
   if (input.lineItemId && (!item || item.subsectionId !== sub.id))
     throw new RepoError('That bill is not in this subsection');
 
-  const drafts: EntryDraft[] = [];
+  const expenseId = newId();
+  const expense = buildExpense({
+    occurredOn: input.occurredOn,
+    currency: sub.currency,
+    from: [{ subsectionId: sub.id, amountCents: input.amountCents }],
+    paidWith: [{ locationId: loc.id, amountCents: input.amountCents }],
+    lineItemId: item?.id ?? null,
+    original: input.original ?? null,
+    note: input.note ?? null,
+  });
+  // The cover is the expense's child, so undoing the bill undoes it too. Written after the
+  // expense (foreign keys); both are in the same transaction and the same spending period.
   const cover = input.coverFromSpendingCents ?? 0;
-  if (cover > 0) {
-    const pools = await ensureCurrencyPools(sub.currency, ctx.householdId);
-    drafts.push(
-      buildAllocation({
-        occurredOn: input.occurredOn,
-        currency: sub.currency,
-        fromSubsectionId: pools.remainderId,
-        to: [{ subsectionId: sub.id, amountCents: cover }],
-        note: `Covers ${item?.name ?? sub.name}`,
-      }),
-    );
-  }
-  drafts.push(
-    buildExpense({
-      occurredOn: input.occurredOn,
-      currency: sub.currency,
-      from: [{ subsectionId: sub.id, amountCents: input.amountCents }],
-      paidWith: [{ locationId: loc.id, amountCents: input.amountCents }],
-      lineItemId: item?.id ?? null,
-      original: input.original ?? null,
-      note: input.note ?? null,
-    }),
-  );
+  const coverDraft: EntryDraft | null =
+    cover > 0
+      ? buildAllocation({
+          occurredOn: input.occurredOn,
+          currency: sub.currency,
+          fromSubsectionId: (await ensureCurrencyPools(sub.currency, ctx.householdId)).remainderId,
+          to: [{ subsectionId: sub.id, amountCents: cover }],
+          parentEntryId: expenseId,
+          note: `Covers ${item?.name ?? sub.name}`,
+        })
+      : null;
 
+  // The bill's due date moves on and its estimate may be raised; the entry keeps the values
+  // from before, so undo can put them back.
   const updates: Query[] = [];
+  const sideEffects: EntryExtra = {};
   const newEstimate = input.newEstimateCents ?? null;
+  const raise = newEstimate !== null && newEstimate > 0;
   if (item) {
     const set: Partial<typeof lineItem.$inferInsert> = {};
-    if (item.nextDueDate) set.nextDueDate = advanceDueDate(item.nextDueDate, item.cadence);
-    if (newEstimate !== null && newEstimate > 0) set.estimateCents = newEstimate;
+    if (item.nextDueDate) {
+      set.nextDueDate = advanceDueDate(item.nextDueDate, item.cadence);
+      sideEffects.previousDueDate = item.nextDueDate;
+    }
+    if (raise) {
+      set.estimateCents = newEstimate;
+      sideEffects.previousEstimateCents = item.estimateCents;
+      sideEffects.raisedEstimateCents = newEstimate;
+    }
     if (Object.keys(set).length > 0) updates.push(db.update(lineItem).set(set).where(eq(lineItem.id, item.id)));
   } else if (sub.planKind === 'recurring') {
     const set: Partial<typeof subsection.$inferInsert> = {};
-    if (sub.nextDueDate && sub.cadence) set.nextDueDate = advanceDueDate(sub.nextDueDate, sub.cadence);
-    if (newEstimate !== null && newEstimate > 0) set.amountCents = newEstimate;
+    if (sub.nextDueDate && sub.cadence) {
+      set.nextDueDate = advanceDueDate(sub.nextDueDate, sub.cadence);
+      sideEffects.previousDueDate = sub.nextDueDate;
+    }
+    if (raise && sub.amountCents !== null) {
+      set.amountCents = newEstimate;
+      sideEffects.previousEstimateCents = sub.amountCents;
+      sideEffects.raisedEstimateCents = newEstimate;
+    }
     if (Object.keys(set).length > 0) updates.push(db.update(subsection).set(set).where(eq(subsection.id, sub.id)));
   }
   // The estimate in force when paid, so the monthly review can compare even after it is raised.
@@ -201,11 +219,14 @@ export async function logExpense(input: LogExpenseInput): Promise<string> {
       estimateCents = null;
     }
   }
-  const ids = await writeEntries(
-    drafts.map((draft, i) => ({ draft, extra: i === drafts.length - 1 ? { estimateCents } : {} })),
+  await writeEntries(
+    [
+      { draft: expense, id: expenseId, extra: { estimateCents, ...sideEffects } },
+      ...(coverDraft ? [{ draft: coverDraft }] : []),
+    ],
     updates,
   );
-  return ids[ids.length - 1] as string;
+  return expenseId;
 }
 
 // ---------------------------------------------------------------------------
@@ -252,8 +273,9 @@ async function editable(id: string, kinds: readonly string[]) {
 }
 
 /**
- * Edits a bill payment: same bill, new amount, account, date or note. Its due date and estimate
- * are left alone; the estimate it was compared with is kept.
+ * Edits a bill payment: same bill, new amount, account, date or note. Its side effects (the due
+ * date moved on, a raised estimate, a cover from spending money) stay as they are; the estimate
+ * it was compared with is kept.
  */
 export async function editExpense(
   id: string,
@@ -281,7 +303,14 @@ export async function editExpense(
       original: input.original ?? null,
       note: input.note ?? null,
     }),
-    { estimateCents: row.estimateCents },
+    // The edit keeps the payment's side effects: the new entry carries them, so undoing it
+    // still puts them back (its cover stays linked to the first version; see undoEntry).
+    {
+      estimateCents: row.estimateCents,
+      previousDueDate: row.previousDueDate,
+      previousEstimateCents: row.previousEstimateCents,
+      raisedEstimateCents: row.raisedEstimateCents,
+    },
   );
 }
 

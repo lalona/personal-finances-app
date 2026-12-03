@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { EntryKind } from './ledger';
-import { type RemainderLine, summarizeSpendingPeriod } from './spending';
+import {
+  compareLedgerPosition,
+  ledgerAnchor,
+  type RemainderLine,
+  type SpendingPeriodSummary,
+  summarizeSpendingPeriod,
+} from './spending';
 
 /** Entry IDs sort in ledger order, like UUIDv7. */
 function line(
@@ -96,5 +102,85 @@ describe('summarizeSpendingPeriod', () => {
     ];
     const summary = summarizeSpendingPeriod(lines, { incomeEntryId: '01-income', allocationEntryId: '02-alloc' });
     expect(summary).toMatchObject({ addedCents: 12000, spentCents: 4500, leftCents: 35000 - 4500 + 12000 });
+  });
+
+  describe('corrections count in the week they correct', () => {
+    // Week 1: paycheck, $50 spend. Week 2: paycheck. Then the week-1 spend is edited to $40
+    // (reversal + replacement) and, later, undone (a reversal of the replacement).
+    const week1 = {
+      incomeEntryId: '01-income',
+      allocationEntryId: '02-alloc',
+      nextIncomeEntryId: '04-income',
+      nextAllocationEntryId: '05-alloc',
+    };
+    const week2 = { incomeEntryId: '04-income', allocationEntryId: '05-alloc' };
+    const base = [
+      line('01-income', 'income', 125000),
+      line('02-alloc', 'allocation', -90000),
+      line('03-spend', 'expense', -5000),
+      line('04-income', 'income', 125000),
+      line('05-alloc', 'allocation', -90000),
+    ];
+    const edited = [
+      line('03-spend', 'expense', -5000, { cancelled: true }),
+      line('06-reversal', 'reversal', 5000, { cancelled: true, anchorId: '03-spend' }),
+      line('07-spend', 'expense', -4000, { anchorId: '03-spend' }),
+    ];
+    const balanced = (s: SpendingPeriodSummary) =>
+      s.availableCents + s.addedCents - s.movedOutCents - s.spentCents - s.untrackedCents;
+
+    it('an edit changes the earlier week, not this one', () => {
+      const lines = [...base.filter((l) => l.entryId !== '03-spend'), ...edited];
+      const last = summarizeSpendingPeriod(lines, week1);
+      const now = summarizeSpendingPeriod(lines, week2);
+      expect(last).toMatchObject({ spentCents: 4000, leftCents: 31000 });
+      expect(now).toMatchObject({ carriedCents: 31000, spentCents: 0, leftCents: 66000 });
+      for (const s of [last, now]) expect(s.leftCents).toBe(balanced(s));
+    });
+
+    it('undoing the edited spend empties the earlier week and leaves this one alone', () => {
+      const lines = [
+        ...base.filter((l) => l.entryId !== '03-spend'),
+        ...edited.map((l) => (l.entryId === '07-spend' ? { ...l, cancelled: true } : l)),
+        line('08-reversal', 'reversal', 4000, { cancelled: true, anchorId: '03-spend' }),
+      ];
+      const last = summarizeSpendingPeriod(lines, week1);
+      const now = summarizeSpendingPeriod(lines, week2);
+      expect(last).toMatchObject({ spentCents: 0, leftCents: 35000 });
+      expect(now).toMatchObject({ carriedCents: 35000, spentCents: 0, leftCents: 70000 });
+      for (const s of [last, now]) expect(s.leftCents).toBe(balanced(s));
+    });
+
+    it('lines can come in any order', () => {
+      const lines = [...base.filter((l) => l.entryId !== '03-spend'), ...edited].reverse();
+      expect(summarizeSpendingPeriod(lines, week1).spentCents).toBe(4000);
+    });
+  });
+});
+
+describe('ledgerAnchor', () => {
+  it('follows reversals and replacements back to the original entry', () => {
+    const anchors = ledgerAnchor([
+      { id: 'a' },
+      { id: 'b', reversesEntryId: 'a' },
+      { id: 'c', replacesEntryId: 'a' },
+      { id: 'd', reversesEntryId: 'c' },
+      { id: 'e', replacesEntryId: 'c' },
+      { id: 'f' },
+    ]);
+    expect(Object.fromEntries(anchors)).toEqual({ a: 'a', b: 'a', c: 'a', d: 'a', e: 'a', f: 'f' });
+  });
+
+  it('stops at an entry it was not given', () => {
+    expect(ledgerAnchor([{ id: 'b', reversesEntryId: 'missing' }]).get('b')).toBe('b');
+  });
+});
+
+describe('compareLedgerPosition', () => {
+  it('puts a correction right after the entry it corrects', () => {
+    const sorted = [{ entryId: '09', anchorId: '03' }, { entryId: '05' }, { entryId: '03' }].sort(
+      compareLedgerPosition,
+    );
+    expect(sorted.map((l) => l.entryId)).toEqual(['03', '09', '05']);
   });
 });

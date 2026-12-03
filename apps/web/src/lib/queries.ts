@@ -16,6 +16,7 @@ import {
   getLoanBalances,
   getLoanDetails,
   getMonthReview,
+  getOpenGaps,
   getPayables,
   getPlanningRates,
   getPlanOverview,
@@ -38,6 +39,7 @@ export const usePlanningRates = () => useQuery({ queryKey: ['planning-rates'], q
 
 export const usePayables = () => useQuery({ queryKey: ['payables'], queryFn: getPayables });
 export const useLastCount = () => useQuery({ queryKey: ['last-count'], queryFn: getLastCountDate });
+export const useOpenGaps = () => useQuery({ queryKey: ['open-gaps'], queryFn: getOpenGaps });
 export const useCategories = () => useQuery({ queryKey: ['categories'], queryFn: listSpendingCategories });
 export const useLoans = () => useQuery({ queryKey: ['loans'], queryFn: () => getLoanBalances() });
 export const useLoanDetails = () => useQuery({ queryKey: ['loan-details'], queryFn: () => getLoanDetails() });

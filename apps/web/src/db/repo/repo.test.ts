@@ -372,7 +372,12 @@ describe('self-loan from two lenders', () => {
   });
 
   it('refuses a repayment to a subsection that did not lend', async () => {
-    const emergency = await createSubsection({ name: 'Emergency', currency: 'USD', role: 'goal' });
+    const emergency = await createSubsection({
+      name: 'Emergency',
+      currency: 'USD',
+      role: 'goal',
+      startingBalanceCents: 100,
+    });
     const other = await createSubsection({ name: 'Other', currency: 'USD', role: 'goal' });
     const carRepair = await createSubsection({ name: 'Car repair', currency: 'USD', role: 'obligatory' });
     const { loanId } = await createLoan({

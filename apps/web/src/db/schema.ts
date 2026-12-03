@@ -257,6 +257,13 @@ export const entry = sqliteTable(
     replacesEntryId: text('replaces_entry_id'),
     /** A bill payment: the estimate when it was paid, in the subsection's currency. */
     estimateCents: integer('estimate_cents'),
+    /**
+     * A bill payment's side effects, so undo can put them back: the bill's `next_due_date`
+     * before this payment moved it on, and the estimate before and after a raise.
+     */
+    previousDueDate: text('previous_due_date'),
+    previousEstimateCents: integer('previous_estimate_cents'),
+    raisedEstimateCents: integer('raised_estimate_cents'),
     note: text('note'),
     createdBy: text('created_by').references(() => member.id),
     createdAt: createdAt(),
@@ -271,6 +278,26 @@ export const entry = sqliteTable(
     index('entry_income_source').on(t.incomeSourceId, t.planningDate),
     index('entry_loan').on(t.loanId),
   ],
+);
+
+/**
+ * "No paycheck this period": the period stops being due. Undoing a skip archives the row.
+ * Not a ledger table, so it has `archived_at` (but no `updated_at`).
+ */
+export const incomeSkip = sqliteTable(
+  'income_skip',
+  {
+    id: text('id').primaryKey(),
+    householdId: householdId(),
+    incomeSourceId: text('income_source_id')
+      .notNull()
+      .references(() => incomeSource.id),
+    /** The first day of the skipped planning period. */
+    periodStart: text('period_start').notNull(),
+    createdAt: createdAt(),
+    archivedAt: archivedAt(),
+  },
+  (t) => [uniqueIndex('income_skip_period').on(t.incomeSourceId, t.periodStart).where(sql`${t.archivedAt} IS NULL`)],
 );
 
 export const entryLine = sqliteTable(

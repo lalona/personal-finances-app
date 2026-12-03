@@ -10,6 +10,7 @@ import { db } from '@/db/client';
 import { entry, entryLine, loan, location, vSubsectionBalance } from '@/db/schema';
 import { writeEntries } from './allocate';
 import { RepoError, requireContext } from './context';
+import { checkRepaymentSplit } from './loans';
 import { ensureCurrencyPools } from './pools';
 
 const reversal = alias(entry, 'reversal');
@@ -75,6 +76,7 @@ export async function assignUnassigned(input: AssignInput): Promise<string[]> {
     if (row.lenderCurrency !== input.currency) {
       throw new RepoError(`${row.name} is repaid in ${row.lenderCurrency}; that comes with Move money`);
     }
+    await checkRepaymentSplit(row.id, lenders);
     drafts.push(
       buildLoanRepayment({
         occurredOn,

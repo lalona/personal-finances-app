@@ -27,6 +27,10 @@ export interface EntryExtra {
   replacesEntryId?: string | null;
   /** A bill payment: the estimate when it was paid. */
   estimateCents?: number | null;
+  /** A bill payment's side effects, put back by undo (see `undoEntry`). */
+  previousDueDate?: string | null;
+  previousEstimateCents?: number | null;
+  raisedEstimateCents?: number | null;
 }
 
 /** The insert statements for one entry and its lines. */

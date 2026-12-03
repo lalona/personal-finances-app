@@ -1,6 +1,6 @@
 # Current state: what the app does today
 
-Dec 3, 2026 · after M6 (`main` at 15bfe2c)
+Dec 3, 2026 · after M6, updated for M7 (correctness)
 
 This page describes the app as the code works today, not as the plan describes it. Where they differ, the difference is listed under the area and in [Known gaps and bugs](#known-gaps-and-bugs). File paths are relative to `apps/web/src` unless they start with `packages/`.
 
@@ -57,16 +57,16 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - List income sources (`/income`), add one (`new-income.tsx`), edit one (`edit-income.tsx`, form in `income-form.tsx`), or archive one.
 - Log unexpected money (`log-unexpected.tsx`). It is an `income` entry with no income source, credited to that currency's Unassigned (`logIncome` in `db/repo/entries.ts`).
 - Expected income is logged on the Allocate screen; see [Weekly allocation](#weekly-allocation).
+- Mark a period as having no income with **No paycheck this week** (or month, by cadence) on Allocate or Close week (`components/skip-period.tsx`, `skipIncomePeriod`). The source's Edit page lists those periods with Undo (`listIncomeSkips`, `undoIncomeSkip`, which archives the `income_skip` row).
 
 **Rules applied:**
 - An income's currency is locked once it has entries (`isIncomeCurrencyLocked`, `db/repo/income-sources.ts`).
 - Archiving requires a new home for every subsection the income funds: another active income source in the same currency (the subsection goes to the end of that source's priority list), or "funded by hand" (`null`, no priority). The archive happens in one transaction (`archiveIncomeSource`).
 - Only one spending-period source per currency (`is_spending_period_source`).
-- **Due:** an income is due when its current planning period (from cadence and anchor, `periodContaining` in `packages/core/src/date.ts`) has no income entry with a `planning_date` inside it (`getPlan` in `db/repo/plan.ts`). Before the anchor date, nothing is due.
+- **Due:** every planning period after the latest income logged for the source (not before its anchor) up to the current one, with no income and not skipped, oldest first (`incomeDue` in `packages/core/src/income.ts`, used by `getPlanOverview` in `db/repo/plan.ts`). Home shows one row per source; with more than one period waiting it says how many and the oldest. A skip is refused for a period that already has its income, isn't one of the source's periods, or is already skipped.
 
 **Missing, partial or different:**
 - `arrival` (`fixed` / `irregular`) is stored and described ("arrives irregularly", `lib/describe.ts`), but nothing else uses it.
-- "Due" looks only at the current period. A missed earlier paycheck stops showing as due once the next period starts.
 
 ## Subsections and bills
 
@@ -109,6 +109,9 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 
 - List accounts per currency with their balances (`getAccounts`, `db/repo/locations.ts`), each with its last count: date, difference, and matched or open gap (`account-row.tsx`).
 - Add an account (`new-account.tsx`): kind, currency and opening balance. For a credit card, also the prepay amount (`prepay_cents`), the borrowing cap (`self_cap_cents`) and the payoff weeks.
+- **Edit** an account (`edit-account.tsx`, `/accounts/:id/edit`; `updateLocation`): the name and, for a card, cap, payoff weeks and prepay. Type and currency are locked once it has entries (`isLocationLocked`).
+- **Archive** an account from its Edit page (`archiveLocation`): only at a zero balance. If income lands there, choose another active, non-card account of the same currency for each income source first; both are written in one transaction.
+- **Resolve** a gap the latest count left open (`resolve-gap.tsx`, `/accounts/:locationId/resolve`); see [Counting](#counting-reconcile).
 - Set planning rates (`components/rate-dialog.tsx`, shared with Settings).
 - Pick the account an income lands in (`setIncomeLandingLocation`).
 
@@ -116,15 +119,18 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - Location balances come from `v_location_balance`, never stored.
 - Opening balances go to Unassigned (`weekly-spending.md`, "Opening balances land in Unassigned").
 
+- Archived accounts leave every list; writing to them is refused (`checkLineTargets`), and reversals can still cancel their lines.
+- A non-card account can't become a card while income lands in it.
+
 **Missing, partial or different:**
-- **Accounts can't be edited or archived.** `db/repo/locations.ts` has `createLocation` but no update or archive. The name, prepay, cap and payoff can't be changed after creation, and a closed account can't be hidden.
+- There's no screen to see or unarchive an archived account.
 
 ## Weekly allocation
 
 **What the user can do** (`routes/allocate/allocate.tsx`, `/allocate/:incomeSourceId`; reached from "Due now" on Home):
 
-1. For the currency's spending-period source, Allocate first redirects to **Close week** (see [Spending and week close](#spending-and-week-close)), unless the week is already closed.
-2. Enter the amount received (pre-filled with the minimum expected), the date received, the period it "Counts for" (pre-filled with the next period that has no income) and where it landed.
+1. For the currency's spending-period source, Allocate first redirects to **Close week** (see [Spending and week close](#spending-and-week-close)), unless the week is already closed. The week it closes is the latest one that started before this paycheck's period, so a week with no paycheck in between doesn't skip the close.
+2. Enter the amount received (pre-filled with the minimum expected), the date received, the period it "Counts for" (pre-filled with the oldest period still due) and where it landed.
 3. Optionally, "Keep for spending first" comes off the top.
 4. Check the proposal ("Proposed, by priority"). Each line can be overridden, and "Reset" restores the proposal. Planned loan repayments appear as extra lines.
 5. **Confirm allocation.** This writes the income, the allocation and any loan repayments together (`allocateIncome`, `db/repo/allocate.ts`). What's left goes to spending money for a spending-period source, or to Unassigned for any other source. Confirm is disabled while an amount is invalid or spending money would go negative.
@@ -155,14 +161,13 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 
 **Rules applied:**
 - Period numbers: `summarizeSpendingPeriod` (`packages/core/src/spending.ts`) and `getSpendingPeriod` / `getSpendingItems` (`db/repo/spending.ts`).
-  - The period an entry counts in follows ledger order (UUIDv7: after this period's allocation and before the next one's), not `occurred_on`.
-  - Reversed spends are left out.
+  - The period an entry counts in follows ledger position, not `occurred_on`: entries sort by `(anchor id, id)` (`ledgerAnchor`, `compareLedgerPosition` in `packages/core/src/spending.ts`; anchors loaded by `loadAnchors` in `db/repo/spending.ts`). A reversal or an edit sits right after the entry it corrects, so editing or undoing last week's spend changes last week, and every week's "left" = available + added − moved out − spent − untracked.
+  - A period ends at the next income that arrives for the source (`incomeAndAllocation(…, { after: true })`), so a week with no paycheck doesn't end the week before it.
+  - Reversed spends and reversals are left out of "spent".
 - Card status: `cardStatus` (`packages/core/src/card.ts`). A positive balance is prepaid left. A negative one is borrowed from next week, limited by `self_cap_cents`.
 - Archived categories read as Unlabeled (the `leftJoin` with `isNull(archivedAt)` in `spending.ts`).
 
 **Missing, partial or different:**
-- **Editing a spend from an earlier week moves it into the current week.** An edit is a reversal plus a new entry. The new entry's UUIDv7 is later in ledger order, so it counts in the current period, while the reversal also lands in the current period.
-- **Reversal lines count in `left` but not in `spent`.** Undoing a spend from an earlier week raises this week's "left" without lowering any week's "spent".
 - `household.week_starts_on` doesn't define spending weeks; the spending-period source's own anchor and cadence do. The setting only affects by-hand subsections and the week shown on Home (`weekStart` in `db/repo/plan.ts`, `lib/plan-preview.ts`).
 
 ## Expenses
@@ -177,14 +182,14 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 **Rules applied** (`logExpense` in `db/repo/expenses.ts`):
 - The account must be in the subsection's currency.
 - The line item must belong to the subsection.
-- The cover is an allocation (remainder → subsection) written in the same transaction as the expense.
-- After payment, the line item's or recurring subsection's `next_due_date` moves forward by its cadence. A raised estimate updates `line_item.estimate_cents` or `subsection.amount_cents`.
+- The cover is an allocation (remainder → subsection) written in the same transaction as the expense, as its child (`parent_entry_id`).
+- After payment, the line item's or recurring subsection's `next_due_date` moves forward by its cadence. A raised estimate updates `line_item.estimate_cents` or `subsection.amount_cents`. The entry keeps the values from before: `previous_due_date`, `previous_estimate_cents` and `raised_estimate_cents`.
 - The estimate in force when paid is saved on the entry (`entry.estimate_cents`).
+- **Undo** puts the side effects back (`restoreBillSideEffects` in `db/repo/history.ts`): the due date while it still holds the date this payment set, the estimate while it still equals the raised value, and the cover with the bill. Anything changed since is left, and History says so ("The next due date was changed since; not restored").
+- **Edit** (`editExpense`) changes the amount, account, date or note and keeps the side effects: the new entry carries the side-effect columns, and the cover stays linked to the first version, which undo follows.
 
 **Missing, partial or different:**
-- **Undoing or editing a bill doesn't undo its side effects.**
-  - `next_due_date` stays moved forward, and a raised estimate stays raised (`undoEntry` in `db/repo/history.ts` reverses only entries).
-  - The cover-from-spending allocation isn't linked to the expense with `parent_entry_id`, so it isn't undone with the bill.
+- Edit doesn't offer the cover or the raise again; to change those, undo the payment and log it again.
 
 ## Unassigned
 
@@ -197,8 +202,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - Unexpected income and opening balances land here, never in spending money.
 - Loan repayments from Unassigned are in the same currency only.
 
-**Missing, partial or different:**
-- **Unassigned can go negative** (starting balances above what accounts hold, or undoing an account opening). The banner shows only when it is above zero (`if (cents <= 0) return null`), so a negative Unassigned is invisible on Home.
+- Unassigned can go negative (starting balances above what accounts hold, or undoing an account opening). The banner then says "You've assigned $X more than your accounts hold" and links to the starting balances and to counting (`components/unassigned-banner.tsx`).
 
 ## Counting (reconcile)
 
@@ -209,20 +213,14 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
    - "Untracked spending", or "Add it to spending money" when there is more than expected;
    - "Leave it open".
 3. Save. The count and the chosen adjustments are written together (`countAccounts`, `db/repo/reconciliations.ts`).
+4. Later, an account whose latest count left a gap open shows **Resolve** on its row and in Home's "Due now". Resolve offers the same choices (`resolve-gap.tsx`, `adjustReconciliationGaps` for that account, `getOpenGaps`).
 
 **Rules applied:**
 - Expected balances are frozen from `v_location_balance` when counting (`recordReconciliation`).
 - Each gap the user confirms becomes an `adjustment` against that currency's spending money, with the note "Untracked" (`adjustReconciliationGaps`, `buildAdjustment`).
-- Status:
-  - `matched` when there's no gap;
-  - `gap_adjusted` once every gap has an adjustment;
-  - otherwise `gap_open`.
-- Gaps that already have an adjustment aren't adjusted twice.
-
-**Missing, partial or different:**
-- **There's no screen for coming back to an open gap.** `adjustReconciliationGaps` is called only during the count. A gap left open is shown on the account row and stays open until the next count.
-- **Undoing one adjustment marks the whole count `gap_open`** (`undoEntry`), even when other gaps stay adjusted. Because the reversed adjustment still counts as "done" in `adjustReconciliationGaps`, the reopened gap couldn't be adjusted again even through the repository.
-- **A positive gap adds the difference to spending money.** The specs describe gaps only as untracked spending. The code is the better behaviour; the spec now says so.
+- **Status is per account** (`gapStatusSql`): no difference is `matched`; a difference with a non-reversed adjustment for that account and count is `gap_adjusted`; otherwise `gap_open`. Undoing one adjustment reopens that account only. The count's own `status` is recomputed from its accounts whenever an adjustment is written or undone (`countStatusUpdate`).
+- Only open gaps get an adjustment; resolving one with no open gap is refused.
+- A positive gap adds the difference to spending money ("Add it to spending money").
 
 ## Moving money and conversions
 
@@ -256,11 +254,8 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 **Rules applied:**
 - Balances: `v_loan_lender_balance` and `v_loan_balance` (principal − repayments received, reversals included).
 - A loan closes when its balance reaches zero, and reopens if that's undone (`refreshLoanClosed`, `loanClosedUpdate`).
-- No lender gets back more than it is owed. This is enforced in the repay form, not in the repository.
-
-**Missing, partial or different:**
-- `createLoan` doesn't check that the lenders hold enough, or that no lender is also the borrower. The New loan form leaves the borrower out of the lender list, but the repository accepts any pair.
-- The repayment caps are UI-only; `repayLoan` would accept an overpayment.
+- `createLoan` refuses a lender that is the borrower, a subsection listed twice, and a lender that holds less than it lends.
+- No lender gets back more than it is owed (`checkRepaymentSplit` in `db/repo/loans.ts`), whether the repayment comes from Repay now, an allocation or Unassigned.
 
 ## History, edit and undo
 
@@ -269,14 +264,14 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - **History** (`/history`): entries grouped by day, with filters. Corrections are hidden unless "Show corrections" is on (`getHistory`).
 - **Entry detail** (`entry-detail.tsx`): the entry's lines, its children (an income's allocation and repayments), its change history (`versions` via `replaces_entry_id`) and the spending period it counts in (`getEntryDetail`).
 - **Edit** opens the original form pre-filled. Saving writes a reversal plus a new entry linked with `replaces_entry_id` (`replaceEntry`, `db/repo/entries.ts`). Edit is offered for spends, bills, transfers and unexpected money.
-- **Undo** writes reversals for the entry and its children, children first (`undoEntry`). Paychecks, conversions, loan entries, adjustments and opening balances are undo-only.
+- **Undo** writes reversals for the entry and its children (including the children of versions it replaced), children first (`undoEntry`). A bill's side effects go back too (see [Expenses](#expenses)); what couldn't be restored is shown on History. Paychecks, conversions, loan entries, adjustments and opening balances are undo-only.
 
 **Rules applied:**
 - The database rejects any change to `entry` and `entry_line` (triggers in `0001_data_foundation.sql`).
 - An entry that's already reversed can't be changed again, and a reversal can't be undone.
 - Undoing a loan entry recomputes whether the loan is closed.
 
-**Missing, partial or different:** see [Expenses](#expenses) (side effects of a bill aren't undone), [Spending](#spending-and-week-close) (edits shift weeks) and [Counting](#counting-reconcile) (undoing an adjustment).
+**Missing, partial or different:** the entry detail's "Spending week" comes from the entry's date, while the numbers place an edit in the week of the spend it corrects. They differ only when an edit moves a spend's date into another week.
 
 ## Monthly review
 
@@ -377,12 +372,13 @@ Tables (`db/schema.ts`). Every table except `app_meta` has `household_id`. Confi
 | `household` | Name, home currency, weeks per month, week start |
 | `member` | The owner; `sync_account_id` (the Google email) |
 | `income_source` | Cadence, anchor, minimum expected, arrival, landing account, spending-period source |
+| `income_skip` | "No paycheck this period": source and period start; undo archives it |
 | `location` | Accounts: kind, currency, credit card prepay, cap and payoff |
 | `subsection` | Plan kind, behaviour, role (`remainder`, `unassigned` or none), funding source, priority, amounts and dates, `next_due_date` |
 | `line_item` | Bills of a `line_items` subsection: estimate, payment currency, share, cadence, next due date |
 | `exchange_rate` | Planning rates (`rate_e8`, effective date) |
 | `spending_category` | Name and order for spends |
-| `entry` | The ledger header: kind, dates, note, `parent_entry_id`, `reverses_entry_id`, `replaces_entry_id`, `estimate_cents`, original amount, loan and reconciliation links |
+| `entry` | The ledger header: kind, dates, note, `parent_entry_id`, `reverses_entry_id`, `replaces_entry_id`, `estimate_cents`, a bill's `previous_due_date`, `previous_estimate_cents` and `raised_estimate_cents`, original amount, loan and reconciliation links |
 | `entry_line` | Amount per subsection XOR location, currency, `rate_e8` |
 | `loan`, `loan_lender` | Self-loans and principal per lender |
 | `reconciliation`, `reconciliation_balance` | Counts and expected, actual and difference per location |
@@ -398,25 +394,22 @@ Migrations (`apps/web/drizzle/`, applied at start-up, tracked in `PRAGMA user_ve
 | 2 | `0002_subsection_next_due.sql` | `subsection.next_due_date` (M3) |
 | 3 | `0003_history_links.sql` | `entry.replaces_entry_id`, `entry.estimate_cents` (M5) |
 | 4 | `0004_sync_account.sql` | Rename `member.microsoft_account_id` to `sync_account_id` (M6) |
+| 5 | `0005_m7_correctness.sql` | `income_skip`; `entry.previous_due_date`, `previous_estimate_cents`, `raised_estimate_cents` (M7) |
 
 ## Known gaps and bugs
 
 Ordered roughly by how much they can mislead the user.
 
-1. **Editing a spend from an earlier week moves it into the current week** (ledger-order periods + reversal-and-new-entry edits). Past weeks' numbers change and the current week absorbs the correction.
-2. **Reversals count in "left" but not in "spent"** for the period they land in, so undoing an old spend inflates this week's leftover without a matching line.
-3. **Undoing or editing a bill leaves side effects behind:** `next_due_date` stays advanced, a raised estimate stays raised, and the "cover from spending money" allocation isn't linked to the bill (no `parent_entry_id`), so it isn't undone with it.
-4. **Accounts can't be edited or archived** (no update or archive in `db/repo/locations.ts`), against "configuration rows are archived, never deleted" and the locked-fields rules.
-5. **Open count gaps can't be resolved later.** There's no screen for it, undoing one adjustment reopens the whole count, and the reopened gap can't be adjusted again.
-6. **Negative Unassigned is hidden.** The banner shows only above zero.
-7. **Pass-through leftover flag** and **partner "mark as given"** aren't built (data-model "Computed values"; domain spec, partner support).
-8. **A missed paycheck stops being "due"** once its period ends. Only the current period is checked.
-9. **Repository checks missing for self-loans:** lender balance, lender ≠ borrower, and repayment caps are enforced only in forms.
-10. **`observed` exchange rates are never written.** The column value exists, but real rates live only on entry lines.
-11. **`arrival` does nothing** beyond a description.
-12. **Monthly reviews of past months use today's plan** (the plan isn't versioned).
-13. **Real Google sign-in isn't covered by automated tests.**
-14. **Only an SVG app icon.**
+M7 fixed the earlier items 1–6, 8 and 9: edits and undos counting in the wrong week, a bill's side effects, account editing and archiving, open count gaps, negative Unassigned, missed paychecks and the self-loan checks.
+
+1. **Pass-through leftover flag** and **partner "mark as given"** aren't built (data-model "Computed values"; domain spec, partner support).
+2. **`observed` exchange rates are never written.** The column value exists, but real rates live only on entry lines.
+3. **`arrival` does nothing** beyond a description.
+4. **Monthly reviews of past months use today's plan** (the plan isn't versioned).
+5. **Real Google sign-in isn't covered by automated tests.**
+6. **Only an SVG app icon.**
+7. **Archived accounts can't be seen or unarchived.**
+8. **Editing a bill can't change its cover or raise its estimate**; undo and log it again instead.
 
 ## Decisions made during development
 
@@ -433,4 +426,5 @@ These were decided in PRs and the roadmap's "Decided while building" notes, but 
 - Sync counts local changes instead of keeping a dirty flag. Uploads are multipart, so the device label travels with the file. The first sync on a device that has data is a conflict.
 - Google's sign-in script is loaded lazily, and the token is never stored.
 - Removing a spending category archives it. Categories are reordered with buttons, not by dragging.
+- M7: corrections sit right after the entry they correct (`(anchor id, id)` ordering). A bill payment stores what it changed, including the raised estimate, so undo restores only values nobody changed since. An edit keeps a payment's side effects. Gap status is per account. A spending week ends at the next paycheck that arrives, and the week Allocate closes is the latest one that started. "No paycheck" is a row in `income_skip`, undone by archiving.
 - The calendar export covers paydays and dated bills; monthly dates after the 28th fall on the last day of shorter months.

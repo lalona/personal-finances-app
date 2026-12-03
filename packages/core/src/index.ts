@@ -3,6 +3,7 @@ export * from './card';
 export * from './date';
 export * from './ics';
 export * from './id';
+export * from './income';
 export * from './ledger';
 export * from './loan';
 export * from './money';

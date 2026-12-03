@@ -7,13 +7,13 @@ import {
   addDays,
   dayNumber,
   type IsoDate,
+  incomeDue,
   lineItemContribution,
   type Period,
   type PlanContext,
   PlanError,
   type PlanningRate,
   type PlanSubsection,
-  periodContaining,
   plannedContribution,
   type Schedule,
   type TargetStatus,
@@ -23,7 +23,16 @@ import {
 import { and, asc, desc, eq, isNotNull, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { db } from '@/db/client';
-import { entry, entryLine, household, incomeSource, lineItem, subsection, vSubsectionBalance } from '@/db/schema';
+import {
+  entry,
+  entryLine,
+  household,
+  incomeSkip,
+  incomeSource,
+  lineItem,
+  subsection,
+  vSubsectionBalance,
+} from '@/db/schema';
 import { requireContext } from './context';
 import type { IncomeSourceRow } from './income-sources';
 import type { LineItemRow } from './line-items';
@@ -45,8 +54,10 @@ export interface IncomePlan {
   source: IncomeSourceRow;
   /** The planning period the next allocation belongs to; contributions count from its start. */
   nextPeriod: Period;
-  /** This period's income hasn't been logged yet. */
+  /** Some period's income hasn't been logged (or skipped) yet. */
   due: boolean;
+  /** The periods waiting for their income, oldest first (core `incomeDue`). */
+  duePeriods: Period[];
   lastIncome: { occurredOn: IsoDate; planningDate: IsoDate | null; amountCents: number } | null;
   subsections: SubsectionPlan[];
   plannedCents: number;
@@ -87,7 +98,7 @@ export async function getPlanOverview(on: IsoDate = today()): Promise<PlanOvervi
   const weeksPerMonth = home?.weeksPerMonth ?? '4';
   const weekStartsOn = home?.weekStartsOn ?? 1;
 
-  const [sources, subs, items, balances, rates, incomes] = await Promise.all([
+  const [sources, subs, items, balances, rates, incomes, skips] = await Promise.all([
     db
       .select()
       .from(incomeSource)
@@ -130,6 +141,11 @@ export async function getPlanOverview(on: IsoDate = today()): Promise<PlanOvervi
       )
       .orderBy(desc(entry.id))
       .all(),
+    db
+      .select()
+      .from(incomeSkip)
+      .where(and(eq(incomeSkip.householdId, ctx.householdId), isNull(incomeSkip.archivedAt)))
+      .all(),
   ]);
 
   const balanceOf = new Map(balances.map((b) => [b.subsectionId, b.balanceCents]));
@@ -166,22 +182,14 @@ export async function getPlanOverview(on: IsoDate = today()): Promise<PlanOvervi
   const incomePlans: IncomePlan[] = sources.map((source) => {
     const schedule: Schedule = { cadence: source.cadence, anchorDate: source.anchorDate };
     const logged = incomes.filter((i) => i.sourceId === source.id);
-    let nextPeriod: Period;
-    let due = false;
-    if (on < source.anchorDate) {
-      nextPeriod = periodContaining(schedule.cadence, schedule.anchorDate, source.anchorDate);
-    } else {
-      const current = periodContaining(schedule.cadence, schedule.anchorDate, on);
-      const thisPeriod = logged.filter(
-        (i) => i.planningDate !== null && i.planningDate >= current.start && i.planningDate <= current.end,
-      );
-      due = thisPeriod.length === 0;
-      // Logging an income allocates it (one step), so a logged period is done.
-      nextPeriod =
-        thisPeriod.length > 0
-          ? periodContaining(schedule.cadence, schedule.anchorDate, addDays(current.end, 1))
-          : current;
-    }
+    // Logging an income allocates it (one step), so a logged period is done; so is a skipped one.
+    const { due: duePeriods, next: nextPeriod } = incomeDue({
+      cadence: source.cadence,
+      anchorDate: source.anchorDate,
+      on,
+      loggedPlanningDates: logged.flatMap((i) => (i.planningDate ? [i.planningDate] : [])),
+      skippedPeriodStarts: skips.filter((k) => k.incomeSourceId === source.id).map((k) => k.periodStart),
+    });
     const planCtx: PlanContext = { schedule, weeksPerMonth, from: nextPeriod.start, rates };
     const funded = planned.filter((s) => s.fundedByIncomeSourceId === source.id).map((s) => planFor(s, planCtx));
     const plannedCents = funded.reduce((sum, s) => sum + s.contributionCents, 0);
@@ -189,7 +197,8 @@ export async function getPlanOverview(on: IsoDate = today()): Promise<PlanOvervi
     return {
       source,
       nextPeriod,
-      due,
+      due: duePeriods.length > 0,
+      duePeriods,
       lastIncome: last
         ? { occurredOn: last.occurredOn, planningDate: last.planningDate, amountCents: last.amountCents }
         : null,

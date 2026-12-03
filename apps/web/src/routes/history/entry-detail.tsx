@@ -73,7 +73,11 @@ function change(newer: HistoryItem, older: HistoryItem, home: string): string {
 function Detail({ entry: e, home }: { entry: EntryDetail; home: string }) {
   const navigate = useNavigate();
   const [confirming, setConfirming] = useState(false);
-  const undo = useSave(undoEntry, { onSaved: () => navigate('/history') });
+  const undo = useSave(undoEntry, {
+    // What undo couldn't put back (a due date changed since) is said on History.
+    onSaved: ({ notes }) =>
+      navigate('/history', { state: notes.length > 0 ? { notice: `Undone. ${notes.join('. ')}.` } : null }),
+  });
   const edit = editPath(e);
   const show = (cents: number, currency: string) =>
     `${currency !== home ? `${currency} ` : ''}${formatAmount(cents, currency, home, true)}`;

@@ -392,6 +392,8 @@ describe('counting accounts', () => {
       ]),
     ).toEqual([['adjustment', 12800, 'Cash']]);
     const cards = await getAccounts();
-    expect(cards.find((a) => a.id === cash)?.lastCount).toMatchObject({ status: 'gap_open' });
+    // Per account: Cash's gap became an adjustment; Visa's stays open.
+    expect(cards.find((a) => a.id === cash)?.lastCount).toMatchObject({ status: 'gap_adjusted' });
+    expect(cards.find((a) => a.id === visa)?.lastCount).toMatchObject({ status: 'gap_open' });
   });
 });

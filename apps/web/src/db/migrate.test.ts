@@ -33,6 +33,7 @@ describe('migrations', () => {
       'entry_line',
       'exchange_rate',
       'household',
+      'income_skip',
       'income_source',
       'line_item',
       'loan',

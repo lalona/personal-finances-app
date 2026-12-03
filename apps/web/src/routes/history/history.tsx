@@ -17,7 +17,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import { useId, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { BackHeader, LoadError, Loading, Page } from '@/components/screen';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -42,6 +42,8 @@ export function HistoryPage() {
   const [corrections, setCorrections] = useState(false);
   const household = useHousehold();
   const history = useHistory(corrections);
+  // Set by Undo when it couldn't put everything back.
+  const notice = (useLocation().state as { notice?: string } | null)?.notice;
   const error = household.error ?? history.error;
   if (error) return <LoadError error={error} />;
   if (!household.data || !history.data) return <Loading />;
@@ -77,6 +79,11 @@ export function HistoryPage() {
           </button>
         }
       />
+      {notice && (
+        <p role="status" className="rounded-xl bg-warning-soft p-3 text-base">
+          {notice}
+        </p>
+      )}
       {searching && (
         <div id={`${id}-search`} className="flex flex-col gap-3">
           <label htmlFor={`${id}-text`} className="sr-only">

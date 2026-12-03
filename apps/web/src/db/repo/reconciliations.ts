@@ -3,7 +3,7 @@
  * `adjustment` entries against that currency's spending money ("Untracked").
  */
 import { buildAdjustment, type EntryDraft, type IsoDate, newId, today } from '@sfa/core';
-import { and, desc, eq, inArray, isNotNull, ne } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { entry, entryLine, location, reconciliation, reconciliationBalance, vLocationBalance } from '@/db/schema';
 import { type Query, RepoError, requireContext, transaction } from './context';
@@ -49,9 +49,45 @@ export async function recordReconciliation(input: { asOf: IsoDate; counts: Count
 }
 
 /**
- * Confirms a count's gaps as untracked spending: one `adjustment` entry per location with a
- * difference (only `locationIds`, when given; the rest stay open). The reconciliation becomes
- * `gap_adjusted` once every gap has its adjustment. All in one transaction.
+ * A count's gap on one account is adjusted while a non-reversed `adjustment` for that account
+ * and that count exists. Undoing the adjustment reopens that account's gap only.
+ */
+const liveAdjustment = (reconciliationId: SQL | string, locationId: SQL | string) => sql`EXISTS (
+  SELECT 1 FROM ${entry} AS e JOIN ${entryLine} AS l ON l.entry_id = e.id
+  WHERE e.reconciliation_id = ${reconciliationId} AND e.kind = 'adjustment' AND l.location_id = ${locationId}
+    AND NOT EXISTS (SELECT 1 FROM ${entry} AS r WHERE r.reverses_entry_id = e.id))`;
+
+/** Per account: no difference, a difference with its adjustment, or a difference still open. */
+export const gapStatusSql = sql<GapStatus>`CASE
+  WHEN ${reconciliationBalance.differenceCents} = 0 THEN 'matched'
+  WHEN ${liveAdjustment(sql`${reconciliationBalance.reconciliationId}`, sql`${reconciliationBalance.locationId}`)} THEN 'gap_adjusted'
+  ELSE 'gap_open' END`;
+
+export type GapStatus = 'matched' | 'gap_open' | 'gap_adjusted';
+
+/**
+ * Brings a count's own status in line with its accounts: `matched` with no difference,
+ * `gap_adjusted` once every gap has its adjustment, `gap_open` otherwise. Run it after
+ * writing or reversing an adjustment, in the same transaction.
+ */
+export function countStatusUpdate(reconciliationId: string): Query {
+  const open = sql`EXISTS (SELECT 1 FROM ${reconciliationBalance} AS b
+    WHERE b.reconciliation_id = ${reconciliationId} AND b.difference_cents <> 0
+      AND NOT ${liveAdjustment(sql`b.reconciliation_id`, sql`b.location_id`)})`;
+  const anyGap = sql`EXISTS (SELECT 1 FROM ${reconciliationBalance} AS b
+    WHERE b.reconciliation_id = ${reconciliationId} AND b.difference_cents <> 0)`;
+  return db
+    .update(reconciliation)
+    .set({
+      status: sql`CASE WHEN NOT ${anyGap} THEN 'matched' WHEN ${open} THEN 'gap_open' ELSE 'gap_adjusted' END`,
+    })
+    .where(eq(reconciliation.id, reconciliationId));
+}
+
+/**
+ * Confirms a count's gaps as untracked spending (or, for more money than expected, as money
+ * added to spending money): one `adjustment` entry per account with an open gap (only
+ * `locationIds`, when given; the rest stay open). All in one transaction.
  */
 export async function adjustReconciliationGaps(
   id: string,
@@ -61,8 +97,7 @@ export async function adjustReconciliationGaps(
   const ctx = await requireContext();
   const header = await db.select().from(reconciliation).where(eq(reconciliation.id, id)).get();
   if (!header || header.householdId !== ctx.householdId) throw new RepoError(`Unknown reconciliation ${id}`);
-  if (header.status !== 'gap_open') throw new RepoError('This count has no open gap');
-  const allGaps = await db
+  const open = await db
     .select({
       locationId: reconciliationBalance.locationId,
       differenceCents: reconciliationBalance.differenceCents,
@@ -70,22 +105,10 @@ export async function adjustReconciliationGaps(
     })
     .from(reconciliationBalance)
     .innerJoin(location, eq(location.id, reconciliationBalance.locationId))
-    .where(and(eq(reconciliationBalance.reconciliationId, id), ne(reconciliationBalance.differenceCents, 0)))
+    .where(and(eq(reconciliationBalance.reconciliationId, id), sql`${gapStatusSql} = 'gap_open'`))
     .all();
-  // Gaps already turned into adjustments (an earlier partial confirmation) are not adjusted twice.
-  const done = new Set(
-    (
-      await db
-        .select({ locationId: location.id })
-        .from(entry)
-        .innerJoin(entryLine, eq(entryLine.entryId, entry.id))
-        .innerJoin(location, eq(location.id, entryLine.locationId))
-        .where(and(eq(entry.reconciliationId, id), isNotNull(entryLine.locationId)))
-        .all()
-    ).map((r) => r.locationId),
-  );
-  const open = allGaps.filter((g) => !done.has(g.locationId));
   const gaps = locationIds ? open.filter((g) => locationIds.includes(g.locationId)) : open;
+  if (gaps.length === 0) throw new RepoError('This count has no open gap');
   const drafts: EntryDraft[] = [];
   for (const gap of gaps) {
     const pools = await ensureCurrencyPools(gap.currency, ctx.householdId);
@@ -108,11 +131,48 @@ export async function adjustReconciliationGaps(
     entryIds.push(entryId);
     queries.push(...entryInserts(ctx, draft, entryId));
   }
-  if (gaps.length === open.length) {
-    queries.push(db.update(reconciliation).set({ status: 'gap_adjusted' }).where(eq(reconciliation.id, id)));
-  }
-  if (queries.length > 0) await transaction(queries);
+  queries.push(countStatusUpdate(id));
+  await transaction(queries);
   return entryIds;
+}
+
+/** An account whose latest count left a gap open: what Resolve offers to settle. */
+export interface OpenGap {
+  reconciliationId: string;
+  locationId: string;
+  locationName: string;
+  currency: string;
+  asOf: IsoDate;
+  expectedCents: number;
+  actualCents: number;
+  /** Counted − expected. Negative = money missing. */
+  differenceCents: number;
+}
+
+/** Accounts whose most recent count still has an open gap (archived accounts left out). */
+export async function getOpenGaps(): Promise<OpenGap[]> {
+  const ctx = await requireContext();
+  const rows = await db
+    .select({
+      reconciliationId: reconciliationBalance.reconciliationId,
+      locationId: reconciliationBalance.locationId,
+      locationName: location.name,
+      currency: location.currency,
+      asOf: reconciliation.asOf,
+      expectedCents: reconciliationBalance.expectedCents,
+      actualCents: reconciliationBalance.actualCents,
+      differenceCents: reconciliationBalance.differenceCents,
+      status: gapStatusSql,
+    })
+    .from(reconciliationBalance)
+    .innerJoin(reconciliation, eq(reconciliation.id, reconciliationBalance.reconciliationId))
+    .innerJoin(location, eq(location.id, reconciliationBalance.locationId))
+    .where(and(eq(reconciliation.householdId, ctx.householdId), isNull(location.archivedAt)))
+    .orderBy(desc(reconciliation.asOf), desc(reconciliation.id))
+    .all();
+  const latest = new Map<string, (typeof rows)[number]>();
+  for (const row of rows) if (!latest.has(row.locationId)) latest.set(row.locationId, row);
+  return [...latest.values()].filter((r) => r.status === 'gap_open').map(({ status: _, ...gap }) => gap);
 }
 
 /**

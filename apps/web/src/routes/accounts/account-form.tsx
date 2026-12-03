@@ -1,4 +1,7 @@
-/** The account form, shared by NewAccount and the second setup step. */
+/**
+ * The account form, shared by NewAccount, the second setup step and EditAccount. Editing has no
+ * opening balance, and the type and currency are locked once the account has entries.
+ */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { parseMoney } from '@sfa/core';
 import { Banknote, CreditCard, Ellipsis, Landmark } from 'lucide-react';
@@ -8,8 +11,8 @@ import { z } from 'zod';
 import { Field, MoneyInput, NativeSelect, Segmented } from '@/components/form';
 import { Note } from '@/components/screen';
 import { Input } from '@/components/ui/input';
-import type { NewLocation } from '@/db/repo';
-import { CURRENCIES, formatAmount } from '@/lib/format';
+import type { LocationRow, NewLocation } from '@/db/repo';
+import { CURRENCIES, centsToInput, formatAmount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const KINDS = [
@@ -50,23 +53,40 @@ type Values = z.infer<typeof schema>;
 export function AccountForm({
   id,
   homeCurrency,
+  initial,
+  locked = false,
   onSubmit,
 }: {
   id: string;
   homeCurrency: string;
+  /** Editing this account: no opening balance. */
+  initial?: LocationRow;
+  /** Type and currency can't change (the account has entries). */
+  locked?: boolean;
   onSubmit: (input: NewLocation) => void;
 }) {
+  const money = (cents: number | null, currency: string) => (cents === null ? '' : centsToInput(cents, currency));
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      kind: 'bank',
-      name: '',
-      currency: homeCurrency,
-      balance: '',
-      cap: '',
-      payoffWeeks: '3',
-      prepay: '',
-    },
+    defaultValues: initial
+      ? {
+          kind: initial.kind,
+          name: initial.name,
+          currency: initial.currency,
+          balance: '',
+          cap: money(initial.selfCapCents, initial.currency),
+          payoffWeeks: String(initial.payoffWeeks ?? 3) as Values['payoffWeeks'],
+          prepay: money(initial.prepayCents, initial.currency),
+        }
+      : {
+          kind: 'bank',
+          name: '',
+          currency: homeCurrency,
+          balance: '',
+          cap: '',
+          payoffWeeks: '3',
+          prepay: '',
+        },
   });
   const { register, control, watch, formState } = form;
   const errors = formState.errors;
@@ -105,6 +125,7 @@ export function AccountForm({
           render={({ field }) => (
             <RadioGroupPrimitive.Root
               aria-label="Type"
+              disabled={locked}
               value={field.value}
               onValueChange={field.onChange}
               className="grid grid-cols-4 gap-2"
@@ -114,7 +135,7 @@ export function AccountForm({
                   key={value}
                   value={value}
                   className={cn(
-                    'flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl border border-input bg-card text-sm outline-none',
+                    'flex min-h-20 flex-col items-center justify-center gap-1 rounded-xl border border-input bg-card text-sm outline-none disabled:opacity-60',
                     'focus-visible:ring-2 focus-visible:ring-ring data-[state=checked]:border-2 data-[state=checked]:border-primary data-[state=checked]:bg-primary-soft',
                   )}
                 >
@@ -138,29 +159,44 @@ export function AccountForm({
 
       <div className="grid grid-cols-2 gap-3">
         <Field label="Currency" htmlFor={`${id}-currency`}>
-          <NativeSelect id={`${id}-currency`} {...register('currency')}>
-            {CURRENCIES.map((c) => (
-              <option key={c}>{c}</option>
-            ))}
-          </NativeSelect>
+          {locked ? (
+            // Not registered: the value stays the default one (React Hook Form drops disabled fields).
+            <Input id={`${id}-currency`} readOnly value={v.currency} />
+          ) : (
+            <NativeSelect id={`${id}-currency`} {...register('currency')}>
+              {CURRENCIES.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </NativeSelect>
+          )}
         </Field>
-        <Field
-          label={isCard ? 'Owed right now' : 'Balance right now'}
-          htmlFor={`${id}-balance`}
-          error={errors.balance?.message}
-        >
-          <MoneyInput
-            id={`${id}-balance`}
-            placeholder="0.00"
-            aria-invalid={!!errors.balance}
-            {...register('balance')}
-          />
-        </Field>
+        {!initial && (
+          <Field
+            label={isCard ? 'Owed right now' : 'Balance right now'}
+            htmlFor={`${id}-balance`}
+            error={errors.balance?.message}
+          >
+            <MoneyInput
+              id={`${id}-balance`}
+              placeholder="0.00"
+              aria-invalid={!!errors.balance}
+              {...register('balance')}
+            />
+          </Field>
+        )}
       </div>
-      <p className="-mt-3 text-sm text-muted-foreground">
-        Saved as the {isCard ? "card's" : "account's"} opening balance in Unassigned, so your books balance from day
-        one. It never counts as spending or income.
-      </p>
+      {initial ? (
+        locked && (
+          <p className="-mt-3 text-sm text-muted-foreground">
+            The type and currency can't change once the account has entries.
+          </p>
+        )
+      ) : (
+        <p className="-mt-3 text-sm text-muted-foreground">
+          Saved as the {isCard ? "card's" : "account's"} opening balance in Unassigned, so your books balance from day
+          one. It never counts as spending or income.
+        </p>
+      )}
 
       {isCard && (
         <section aria-labelledby={`${id}-limit`} className="flex flex-col gap-4 rounded-2xl border bg-card p-5">

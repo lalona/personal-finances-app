@@ -36,6 +36,13 @@
       "when": 1796315220904,
       "tag": "0004_sync_account",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1796327855173,
+      "tag": "0005_m7_correctness",
+      "breakpoints": true
     }
   ]
 }
