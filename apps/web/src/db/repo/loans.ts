@@ -14,6 +14,7 @@ import {
   subsection,
   vLoanBalance,
   vLoanLenderBalance,
+  vSubsectionBalance,
 } from '@/db/schema';
 import { RepoError, requireContext, transaction } from './context';
 import { checkLineTargets, entryInserts, loanClosedUpdate, writeEntry } from './entries';
@@ -46,6 +47,31 @@ export async function createLoan(input: NewLoan): Promise<{ loanId: string; entr
   const [lenderCurrency] = lenderCurrencies;
   if (lenderCurrencies.size !== 1 || !lenderCurrency) {
     throw new RepoError('All lenders must be known subsections in the same currency');
+  }
+  if (input.lenders.some((l) => l.subsectionId === borrower.id)) {
+    throw new RepoError(`${borrower.name} can't lend to itself`);
+  }
+  if (new Set(input.lenders.map((l) => l.subsectionId)).size !== input.lenders.length) {
+    throw new RepoError('Each subsection lends once per loan');
+  }
+  // Each lender must hold what it lends.
+  const held = await db
+    .select({ subsectionId: vSubsectionBalance.subsectionId, balanceCents: vSubsectionBalance.balanceCents })
+    .from(vSubsectionBalance)
+    .where(
+      inArray(
+        vSubsectionBalance.subsectionId,
+        input.lenders.map((l) => l.subsectionId),
+      ),
+    )
+    .all();
+  for (const l of input.lenders) {
+    const balance = held.find((h) => h.subsectionId === l.subsectionId)?.balanceCents ?? 0;
+    if (!Number.isSafeInteger(l.principalCents) || l.principalCents <= 0) throw new RepoError('Enter what each lends');
+    if (l.principalCents > balance) {
+      const name = subs.get(l.subsectionId)?.name ?? 'A lender';
+      throw new RepoError(`${name} holds less than it would lend`);
+    }
   }
   const loanId = newId();
   const entryId = newId();
@@ -99,16 +125,29 @@ export interface LoanRepayment {
   note?: string | null;
 }
 
+/**
+ * Checks a repayment's split: it goes only to the loan's lenders, and no lender gets back more
+ * than it is still owed (lender currency). Used by every writer of `loan_repayment` entries.
+ */
+export async function checkRepaymentSplit(
+  loanId: string,
+  lenders: readonly { subsectionId: string; amountCents: number }[],
+): Promise<void> {
+  const owed = await db.select().from(vLoanLenderBalance).where(eq(vLoanLenderBalance.loanId, loanId)).all();
+  for (const l of lenders) {
+    const lender = owed.find((o) => o.subsectionId === l.subsectionId);
+    if (!lender) throw new RepoError("A repayment can only go to the loan's lenders");
+    if (!Number.isSafeInteger(l.amountCents) || l.amountCents < 0)
+      throw new RepoError('Enter what each lender gets back');
+    if (l.amountCents > lender.balanceCents) throw new RepoError('No lender gets back more than it is owed');
+  }
+}
+
 /** Writes a `loan_repayment` entry and closes the loan when its balance reaches zero. */
 export async function repayLoan(input: LoanRepayment): Promise<string> {
   const row = await db.select().from(loan).where(eq(loan.id, input.loanId)).get();
   if (!row) throw new RepoError(`Unknown loan ${input.loanId}`);
-  const lenderIds = new Set(
-    (await db.select().from(loanLender).where(eq(loanLender.loanId, row.id)).all()).map((l) => l.subsectionId),
-  );
-  for (const l of input.lenders) {
-    if (!lenderIds.has(l.subsectionId)) throw new RepoError('A repayment can only go to the loan’s lenders');
-  }
+  await checkRepaymentSplit(row.id, input.lenders);
   const payerId = input.payerSubsectionId ?? row.borrowerSubsectionId;
   const payer = (await subsectionsById([payerId])).get(payerId);
   if (!payer) throw new RepoError('Unknown payer subsection');

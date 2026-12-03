@@ -2,10 +2,10 @@
  * Income sources. Archived, never deleted. Archiving one requires every subsection it funds
  * to get another income source of the same currency, or to be funded by hand (NULL).
  */
-import { type Cadence, type IsoDate, isIsoDate, newId } from '@sfa/core';
-import { and, asc, eq, isNull, max, ne } from 'drizzle-orm';
+import { type Cadence, type IsoDate, isIsoDate, newId, periodContaining } from '@sfa/core';
+import { and, asc, between, desc, eq, isNull, max, ne, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { type ARRIVALS, entry, incomeSource, location, subsection } from '@/db/schema';
+import { type ARRIVALS, entry, incomeSkip, incomeSource, location, subsection } from '@/db/schema';
 import { type Query, RepoError, requireContext, transaction } from './context';
 import { ensureCurrencyPools, poolInserts } from './pools';
 
@@ -216,4 +216,65 @@ export async function archiveIncomeSource(id: string, reassign: Record<string, s
   }
   queries.push(db.update(incomeSource).set({ archivedAt: new Date().toISOString() }).where(eq(incomeSource.id, id)));
   await transaction(queries);
+}
+
+// ---------------------------------------------------------------------------
+// "No paycheck this period"
+
+/**
+ * Marks a planning period as having no income, so it stops being due. `periodStart` must be
+ * the start of one of the source's periods that has no income logged and isn't skipped yet.
+ */
+export async function skipIncomePeriod(incomeSourceId: string, periodStart: IsoDate): Promise<string> {
+  const ctx = await requireContext();
+  const source = await getIncomeSource(incomeSourceId);
+  if (source.archivedAt) throw new RepoError('This income source is archived');
+  const period = periodContaining(source.cadence, source.anchorDate, periodStart);
+  if (period.start !== periodStart || periodStart < source.anchorDate) throw new RepoError('Not one of its periods');
+  const logged = await db
+    .select({ id: entry.id })
+    .from(entry)
+    .where(
+      and(
+        eq(entry.kind, 'income'),
+        eq(entry.incomeSourceId, incomeSourceId),
+        between(entry.planningDate, period.start, period.end),
+        sql`NOT EXISTS (SELECT 1 FROM ${entry} AS r WHERE r.reverses_entry_id = ${entry.id})`,
+      ),
+    )
+    .get();
+  if (logged) throw new RepoError('This period already has its income');
+  const existing = await db
+    .select({ id: incomeSkip.id })
+    .from(incomeSkip)
+    .where(
+      and(
+        eq(incomeSkip.incomeSourceId, incomeSourceId),
+        eq(incomeSkip.periodStart, periodStart),
+        isNull(incomeSkip.archivedAt),
+      ),
+    )
+    .get();
+  if (existing) throw new RepoError('This period is already marked as no paycheck');
+  const id = newId();
+  await db.insert(incomeSkip).values({ id, householdId: ctx.householdId, incomeSourceId, periodStart });
+  return id;
+}
+
+/** The periods marked "No paycheck", newest first. */
+export async function listIncomeSkips(incomeSourceId: string) {
+  return db
+    .select()
+    .from(incomeSkip)
+    .where(and(eq(incomeSkip.incomeSourceId, incomeSourceId), isNull(incomeSkip.archivedAt)))
+    .orderBy(desc(incomeSkip.periodStart))
+    .all();
+}
+
+/** Undoes a "No paycheck": the period is due again. The row is archived, not deleted. */
+export async function undoIncomeSkip(id: string): Promise<void> {
+  const ctx = await requireContext();
+  const row = await db.select().from(incomeSkip).where(eq(incomeSkip.id, id)).get();
+  if (!row || row.householdId !== ctx.householdId || row.archivedAt) throw new RepoError('Unknown skipped period');
+  await db.update(incomeSkip).set({ archivedAt: new Date().toISOString() }).where(eq(incomeSkip.id, id));
 }

@@ -3,6 +3,7 @@ import { buildAccountOpeningBalance, cardStatus, type IsoDate, newId, today } fr
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { db } from '@/db/client';
 import {
+  entryLine,
   incomeSource,
   type LOCATION_KINDS,
   location,
@@ -10,9 +11,10 @@ import {
   reconciliationBalance,
   vLocationBalance,
 } from '@/db/schema';
-import { RepoError, requireContext, transaction } from './context';
+import { type Query, RepoError, requireContext, transaction } from './context';
 import { entryInserts } from './entries';
 import { ensureCurrencyPools } from './pools';
+import { type GapStatus, gapStatusSql } from './reconciliations';
 
 export type LocationRow = typeof location.$inferSelect;
 
@@ -81,6 +83,101 @@ export async function createLocation(input: NewLocation): Promise<string> {
   return id;
 }
 
+export interface LocationInput {
+  name: string;
+  /** Locked once the account has entries (see `isLocationLocked`). */
+  kind: (typeof LOCATION_KINDS)[number];
+  currency: string;
+  selfCapCents?: number | null;
+  payoffWeeks?: number | null;
+  prepayCents?: number | null;
+}
+
+export async function getLocation(id: string): Promise<LocationRow> {
+  const ctx = await requireContext();
+  const row = await db.select().from(location).where(eq(location.id, id)).get();
+  if (!row || row.householdId !== ctx.householdId) throw new RepoError('Unknown account');
+  return row;
+}
+
+/** An account's kind and currency are locked once it has any entry line (its opening balance counts). */
+export async function isLocationLocked(id: string): Promise<boolean> {
+  const line = await db.select({ id: entryLine.id }).from(entryLine).where(eq(entryLine.locationId, id)).limit(1).get();
+  return line !== undefined;
+}
+
+/** Edits an account: its name and, for a card, its cap, payoff weeks and prepay. */
+export async function updateLocation(id: string, input: LocationInput): Promise<void> {
+  const current = await getLocation(id);
+  if (current.archivedAt) throw new RepoError('This account is archived');
+  if (!input.name.trim()) throw new RepoError('Give the account a name');
+  if ((input.kind !== current.kind || input.currency !== current.currency) && (await isLocationLocked(id))) {
+    throw new RepoError("The account's type and currency can't change once it has entries");
+  }
+  const isCard = input.kind === 'credit_card';
+  if (isCard && input.payoffWeeks != null && (input.payoffWeeks < 1 || input.payoffWeeks > 4)) {
+    throw new RepoError('Pay it off within 1 to 4 weeks');
+  }
+  if (isCard && current.kind !== 'credit_card') {
+    const landing = await db
+      .select({ id: incomeSource.id })
+      .from(incomeSource)
+      .where(and(eq(incomeSource.defaultLocationId, id), isNull(incomeSource.archivedAt)))
+      .get();
+    if (landing) throw new RepoError("Income lands in this account; a card can't take income");
+  }
+  await db
+    .update(location)
+    .set({
+      name: input.name.trim(),
+      kind: input.kind,
+      currency: input.currency,
+      selfCapCents: isCard ? (input.selfCapCents ?? null) : null,
+      payoffWeeks: isCard ? (input.payoffWeeks ?? null) : null,
+      prepayCents: isCard ? (input.prepayCents ?? null) : null,
+    })
+    .where(eq(location.id, id));
+}
+
+/**
+ * Archives an account, only at a zero balance. Income that lands in it must be given another
+ * active account of the same currency first (`landing`: income source ID → account ID). One
+ * transaction. Its past entries stay as they are.
+ */
+export async function archiveLocation(id: string, landing: Record<string, string> = {}): Promise<void> {
+  const ctx = await requireContext();
+  const current = await getLocation(id);
+  if (current.archivedAt) throw new RepoError('This account is already archived');
+  const balance = await db.select().from(vLocationBalance).where(eq(vLocationBalance.locationId, id)).get();
+  if ((balance?.balanceCents ?? 0) !== 0) {
+    throw new RepoError('Move its money to another account first; only an empty account can be archived');
+  }
+  const sources = await db
+    .select()
+    .from(incomeSource)
+    .where(and(eq(incomeSource.defaultLocationId, id), isNull(incomeSource.archivedAt)))
+    .all();
+  const queries: Query[] = [];
+  for (const source of sources) {
+    const targetId = landing[source.id];
+    if (!targetId) throw new RepoError(`Choose where ${source.name} lands from now on`);
+    const target = await db.select().from(location).where(eq(location.id, targetId)).get();
+    if (
+      !target ||
+      target.id === id ||
+      target.householdId !== ctx.householdId ||
+      target.archivedAt ||
+      target.kind === 'credit_card' ||
+      target.currency !== source.currency
+    ) {
+      throw new RepoError(`${source.name} can only land in another active ${source.currency} account`);
+    }
+    queries.push(db.update(incomeSource).set({ defaultLocationId: target.id }).where(eq(incomeSource.id, source.id)));
+  }
+  queries.push(db.update(location).set({ archivedAt: new Date().toISOString() }).where(eq(location.id, id)));
+  await transaction(queries);
+}
+
 export async function listLocations() {
   const ctx = await requireContext();
   return db
@@ -100,7 +197,7 @@ export interface AccountSummary {
   /** Income sources that usually land here. */
   landingFor: string[];
   /** The most recent count of this account, if any. */
-  lastCount: { asOf: IsoDate; differenceCents: number; status: 'matched' | 'gap_open' | 'gap_adjusted' } | null;
+  lastCount: { reconciliationId: string; asOf: IsoDate; differenceCents: number; status: GapStatus } | null;
   card:
     | (ReturnType<typeof cardStatus> & {
         selfCapCents: number | null;
@@ -130,7 +227,9 @@ export async function getAccounts(): Promise<AccountSummary[]> {
       locationId: reconciliationBalance.locationId,
       asOf: reconciliation.asOf,
       differenceCents: reconciliationBalance.differenceCents,
-      status: reconciliation.status,
+      reconciliationId: reconciliation.id,
+      // This account's gap in that count, not the whole count's status.
+      status: gapStatusSql,
     })
     .from(reconciliationBalance)
     .innerJoin(reconciliation, eq(reconciliation.id, reconciliationBalance.reconciliationId))
@@ -146,7 +245,14 @@ export async function getAccounts(): Promise<AccountSummary[]> {
       kind: loc.kind,
       balanceCents,
       landingFor: sources.filter((s) => s.locationId === loc.id).map((s) => s.name),
-      lastCount: count ? { asOf: count.asOf, differenceCents: count.differenceCents, status: count.status } : null,
+      lastCount: count
+        ? {
+            reconciliationId: count.reconciliationId,
+            asOf: count.asOf,
+            differenceCents: count.differenceCents,
+            status: count.status,
+          }
+        : null,
       card:
         loc.kind === 'credit_card'
           ? {

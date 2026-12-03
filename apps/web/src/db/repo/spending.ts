@@ -3,14 +3,15 @@
  * currency's spending-period income source; the math is `summarizeSpendingPeriod` in core.
  */
 import {
-  addDays,
+  compareLedgerPosition,
   type IsoDate,
+  ledgerAnchor,
   type Period,
   periodContaining,
   type SpendingPeriodSummary,
   summarizeSpendingPeriod,
 } from '@sfa/core';
-import { and, asc, between, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, between, desc, eq, exists, gt, inArray, isNotNull, isNull, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { db } from '@/db/client';
 import { entry, entryLine, incomeSource, location, spendingCategory } from '@/db/schema';
@@ -20,7 +21,25 @@ import { getCurrencyPools } from './pools';
 const reversal = alias(entry, 'reversal');
 const notReversed = sql`NOT EXISTS (SELECT 1 FROM ${entry} AS r WHERE r.reverses_entry_id = ${entry.id})`;
 
-async function incomeAndAllocation(sourceId: string, period: Period) {
+/**
+ * Each entry's ledger anchor (core `ledgerAnchor`): a reversal or an edit sits right after the
+ * entry it corrects, so a correction counts in the period of the entry it corrects.
+ */
+async function loadAnchors(householdId: string): Promise<Map<string, string>> {
+  const links = await db
+    .select({ id: entry.id, reversesEntryId: entry.reversesEntryId, replacesEntryId: entry.replacesEntryId })
+    .from(entry)
+    .where(eq(entry.householdId, householdId))
+    .all();
+  return ledgerAnchor(links);
+}
+
+/**
+ * The income that starts a period and its allocation. With `{ after }`, the first income that
+ * counts for a later period: a period with no paycheck (skipped or missed) doesn't end the one
+ * before it, the next paycheck that arrives does.
+ */
+async function incomeAndAllocation(sourceId: string, period: Period, options: { after?: boolean } = {}) {
   const income = await db
     .select({ id: entry.id })
     .from(entry)
@@ -28,11 +47,11 @@ async function incomeAndAllocation(sourceId: string, period: Period) {
       and(
         eq(entry.kind, 'income'),
         eq(entry.incomeSourceId, sourceId),
-        between(entry.planningDate, period.start, period.end),
+        options.after ? gt(entry.planningDate, period.end) : between(entry.planningDate, period.start, period.end),
         notReversed,
       ),
     )
-    .orderBy(asc(entry.id))
+    .orderBy(asc(entry.planningDate), asc(entry.id))
     .limit(1)
     .get();
   if (!income) return null;
@@ -88,8 +107,7 @@ export async function getSpendingPeriod(currency: string, date: IsoDate): Promis
   if (!marks?.allocationEntryId)
     return { ...base, started: false, summary: null, startEntryId: null, endEntryId: null };
 
-  const nextPeriod = periodContaining(source.cadence, source.anchorDate, addDays(period.end, 1));
-  const next = await incomeAndAllocation(source.id, nextPeriod);
+  const next = await incomeAndAllocation(source.id, period, { after: true });
 
   const lines = await db
     .select({
@@ -107,9 +125,10 @@ export async function getSpendingPeriod(currency: string, date: IsoDate): Promis
     .where(eq(entryLine.subsectionId, pools.remainderId))
     .orderBy(asc(entry.id), asc(entryLine.id))
     .all();
+  const anchors = await loadAnchors(ctx.householdId);
 
   const summary = summarizeSpendingPeriod(
-    lines.map((l) => ({ ...l, cancelled: Boolean(l.cancelled) })),
+    lines.map((l) => ({ ...l, anchorId: anchors.get(l.entryId) ?? l.entryId, cancelled: Boolean(l.cancelled) })),
     {
       incomeEntryId: marks.incomeEntryId,
       allocationEntryId: marks.allocationEntryId,
@@ -167,15 +186,18 @@ export async function getSpendingItems(period: SpendingPeriod): Promise<Spending
       and(eq(spendingCategory.id, entry.spendingCategoryId), isNull(spendingCategory.archivedAt)),
     )
     .where(
-      and(
-        eq(entryLine.subsectionId, pools.remainderId),
-        inArray(entry.kind, ['expense', 'adjustment']),
-        gt(entry.id, period.startEntryId),
-        period.endEntryId ? lt(entry.id, period.endEntryId) : undefined,
-        notReversed,
-      ),
+      and(eq(entryLine.subsectionId, pools.remainderId), inArray(entry.kind, ['expense', 'adjustment']), notReversed),
     )
     .orderBy(desc(entry.occurredOn), desc(entry.id))
     .all();
-  return rows.map((r) => ({ ...r, kind: r.kind as SpendingItem['kind'], amountCents: -r.amountCents }));
+  // In the period by ledger position, so an edited spend stays in the week it was first logged.
+  const anchors = await loadAnchors(ctx.householdId);
+  const start = { entryId: period.startEntryId };
+  const end = period.endEntryId ? { entryId: period.endEntryId } : null;
+  return rows
+    .filter((r) => {
+      const at = { entryId: r.entryId, anchorId: anchors.get(r.entryId) };
+      return compareLedgerPosition(at, start) > 0 && (end === null || compareLedgerPosition(at, end) < 0);
+    })
+    .map((r) => ({ ...r, kind: r.kind as SpendingItem['kind'], amountCents: -r.amountCents }));
 }

@@ -4,7 +4,6 @@
  * what the screen needs and writes what was confirmed, each step in one transaction.
  */
 import {
-  addDays,
   buildAllocation,
   buildIncome,
   buildLoanRepayment,
@@ -18,12 +17,12 @@ import {
   today,
   validateEntry,
 } from '@sfa/core';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { loan, location, subsection } from '@/db/schema';
+import { entry, loan, location, subsection } from '@/db/schema';
 import { type Query, RepoError, requireContext, transaction } from './context';
 import { checkLineTargets, type EntryExtra, entryInserts, loanClosedUpdate } from './entries';
-import { getLoanBalances } from './loans';
+import { checkRepaymentSplit, getLoanBalances } from './loans';
 import { type AccountSummary, getAccounts } from './locations';
 import { getPlanOverview, type IncomePlan, type PlanOverview } from './plan';
 import { ensureCurrencyPools } from './pools';
@@ -120,7 +119,23 @@ export async function getAllocationSetup(incomeSourceId: string, on: IsoDate = t
   }
   let closing: SpendingPeriod | null = null;
   if (income.source.isSpendingPeriodSource) {
-    const previous = await getSpendingPeriod(currency, addDays(income.nextPeriod.start, -1));
+    // The latest period that started before this one: a week with no paycheck in between
+    // (skipped or missed) doesn't close anything, so the last started week is the one to close.
+    const last = await db
+      .select({ planningDate: entry.planningDate })
+      .from(entry)
+      .where(
+        and(
+          eq(entry.kind, 'income'),
+          eq(entry.incomeSourceId, income.source.id),
+          lt(entry.planningDate, income.nextPeriod.start),
+          sql`NOT EXISTS (SELECT 1 FROM ${entry} AS r WHERE r.reverses_entry_id = ${entry.id})`,
+        ),
+      )
+      .orderBy(desc(entry.planningDate))
+      .limit(1)
+      .get();
+    const previous = last?.planningDate ? await getSpendingPeriod(currency, last.planningDate) : null;
     closing = previous?.started ? previous : null;
   }
   return {
@@ -280,6 +295,7 @@ export async function allocateIncome(input: AllocateIncomeInput): Promise<{ inco
       .get();
     if (!row) throw new RepoError('Unknown self-loan');
     const lenders = r.lenders.filter((l) => l.amountCents > 0);
+    await checkRepaymentSplit(row.id, lenders);
     drafts.push({
       draft: buildLoanRepayment({
         occurredOn: input.occurredOn,
