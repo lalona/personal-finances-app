@@ -21,11 +21,24 @@ import { entry, entryLine, incomeSource, loan, location, subsection, vLoanBalanc
 import { type HouseholdContext, type Query, RepoError, requireContext, transaction } from './context';
 import { ensureCurrencyPools } from './pools';
 
+/** Header columns the app sets that are not part of a core draft. */
+export interface EntryExtra {
+  /** An edit: the entry this one corrects. */
+  replacesEntryId?: string | null;
+  /** A bill payment: the estimate when it was paid. */
+  estimateCents?: number | null;
+}
+
 /** The insert statements for one entry and its lines. */
-export function entryInserts(ctx: HouseholdContext, draft: EntryDraft, id: string = newId()): Query[] {
+export function entryInserts(
+  ctx: HouseholdContext,
+  draft: EntryDraft,
+  id: string = newId(),
+  extra: EntryExtra = {},
+): Query[] {
   const { lines, ...header } = draft;
   const queries: Query[] = [
-    db.insert(entry).values({ id, householdId: ctx.householdId, createdBy: ctx.memberId, ...header }),
+    db.insert(entry).values({ id, householdId: ctx.householdId, createdBy: ctx.memberId, ...header, ...extra }),
     db
       .insert(entryLine)
       .values(lines.map((line) => ({ id: newId(), householdId: ctx.householdId, entryId: id, ...line }))),
@@ -149,7 +162,7 @@ export async function reverseEntry(id: string): Promise<string> {
  * Saves an edit: reverses the entry and writes the corrected one, in one transaction.
  * Returns the new entry's ID.
  */
-export async function replaceEntry(id: string, replacement: EntryDraft): Promise<string> {
+export async function replaceEntry(id: string, replacement: EntryDraft, extra: EntryExtra = {}): Promise<string> {
   const ctx = await requireContext();
   const { draft: reversal, loanId } = await reversalOf(id);
   validateEntry(replacement);
@@ -159,7 +172,7 @@ export async function replaceEntry(id: string, replacement: EntryDraft): Promise
   const loans = [...new Set([loanId, replacement.loanId].filter((l): l is string => l !== null))];
   await transaction([
     ...entryInserts(ctx, reversal),
-    ...entryInserts(ctx, replacement, newEntryId),
+    ...entryInserts(ctx, replacement, newEntryId, { ...extra, replacesEntryId: id }),
     ...loans.map(loanClosedUpdate),
   ]);
   return newEntryId;

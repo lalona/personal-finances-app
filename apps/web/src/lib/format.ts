@@ -68,3 +68,47 @@ export const CURRENCIES = ['USD', 'MXN', 'EUR', 'CAD', 'GBP', 'JPY', 'BRL', 'COP
 export function formatShare(bp: number): string {
   return `${bp % 100 === 0 ? bp / 100 : (bp / 100).toFixed(2)}%`;
 }
+
+const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+];
+
+/** "November" for 2026-11; with the year when it is not this year's. */
+export function monthName(month: string, thisYear?: string): string {
+  const [year, m] = month.split('-');
+  const name = MONTH_NAMES[Number(m) - 1] ?? month;
+  return thisYear && year !== thisYear ? `${name} ${year}` : name;
+}
+
+/** The YYYY-MM month `delta` months from `month`. */
+export function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const index = y * 12 + (m - 1) + delta;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+}
+
+/** "Wednesday, Dec 2". */
+export function weekdayDate(date: IsoDate): string {
+  const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][
+    new Date(`${date}T00:00:00Z`).getUTCDay()
+  ];
+  return `${day}, ${formatDate(date)}`;
+}
+
+/** "Nov 2–8", or "Nov 30–Dec 6" across months. */
+export function formatRange(start: IsoDate, end: IsoDate): string {
+  return start.slice(0, 7) === end.slice(0, 7)
+    ? `${formatDate(start)}–${Number(end.slice(8, 10))}`
+    : `${formatDate(start)}–${formatDate(end)}`;
+}

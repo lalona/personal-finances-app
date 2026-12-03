@@ -1,17 +1,19 @@
 /**
  * Unexpected money (LogUnexpected): income without a source. It lands in a location and waits in
- * Unassigned until the user decides where it goes.
+ * Unassigned until the user decides where it goes. With `?edit=<entry id>` it corrects an earlier
+ * one: the original is reversed and the new one saved.
  */
 import { type IsoDate, parseMoney, today } from '@sfa/core';
+import { useQuery } from '@tanstack/react-query';
 import { CircleAlert } from 'lucide-react';
 import { useId, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { ChoiceCards, Field, MoneyInput, NativeSelect, SaveError } from '@/components/form';
 import { BottomBar, FormHeader, LoadError, Loading, Page } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { type AccountSummary, logIncome } from '@/db/repo';
-import { formatAmount } from '@/lib/format';
+import { type AccountSummary, editUnexpectedIncome, getEntry, logIncome } from '@/db/repo';
+import { centsToInput, formatAmount } from '@/lib/format';
 import { useAccounts, useHousehold, useSave } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
@@ -20,28 +22,75 @@ const KINDS = ['Tax refund', 'Gift', 'Bonus', 'Refund', 'Sold something'];
 export function LogUnexpectedPage() {
   const household = useHousehold();
   const accounts = useAccounts();
-  const error = household.error ?? accounts.error;
+  const [params] = useSearchParams();
+  const editId = params.get('edit');
+  const existing = useQuery({
+    queryKey: ['entry', editId],
+    queryFn: async () => (editId ? ((await getEntry(editId)) ?? null) : null),
+  });
+  const error = household.error ?? accounts.error ?? existing.error;
   if (error) return <LoadError error={error} />;
-  if (!household.data || !accounts.data) return <Loading />;
+  if (!household.data || !accounts.data || existing.isPending) return <Loading />;
+  const e = existing.data;
+  const landed = e?.lines.find((l) => l.locationId);
+  if (editId && (e?.kind !== 'income' || e.incomeSourceId || !landed?.locationId)) {
+    return <LoadError error={new Error('Unknown unexpected money')} />;
+  }
+  const editing =
+    e && landed?.locationId
+      ? {
+          entryId: e.id,
+          locationId: landed.locationId,
+          currency: landed.currency,
+          amount: centsToInput(landed.amountCents, landed.currency),
+          occurredOn: e.occurredOn,
+          note: e.note ?? '',
+        }
+      : null;
   // Money lands in an account you hold; paying a card back is a transfer, not income.
   const landing = accounts.data.filter((a) => a.kind !== 'credit_card');
-  return <UnexpectedForm home={household.data.homeCurrency} accounts={landing} />;
+  return <UnexpectedForm home={household.data.homeCurrency} accounts={landing} editing={editing} />;
 }
 
-function UnexpectedForm({ home, accounts }: { home: string; accounts: AccountSummary[] }) {
+type Editing = {
+  entryId: string;
+  locationId: string;
+  currency: string;
+  amount: string;
+  occurredOn: IsoDate;
+  note: string;
+};
+
+function UnexpectedForm({
+  home,
+  accounts,
+  editing,
+}: {
+  home: string;
+  accounts: AccountSummary[];
+  editing: Editing | null;
+}) {
   const navigate = useNavigate();
   const id = useId();
   const currencies = [...new Set(accounts.map((a) => a.currency))];
-  const [currency, setCurrency] = useState(currencies.includes(home) ? home : (currencies[0] ?? home));
+  const [currency, setCurrency] = useState(
+    editing?.currency ?? (currencies.includes(home) ? home : (currencies[0] ?? home)),
+  );
   const inCurrency = accounts.filter((a) => a.currency === currency);
-  const [amount, setAmount] = useState('');
-  const [what, setWhat] = useState('');
-  const [locationId, setLocationId] = useState<string | null>(inCurrency[0]?.id ?? null);
-  const [occurredOn, setOccurredOn] = useState<IsoDate>(today());
+  const [amount, setAmount] = useState(editing?.amount ?? '');
+  const [what, setWhat] = useState(editing?.note ?? '');
+  const [locationId, setLocationId] = useState<string | null>(editing?.locationId ?? inCurrency[0]?.id ?? null);
+  const [occurredOn, setOccurredOn] = useState<IsoDate>(editing?.occurredOn ?? today());
   const [touched, setTouched] = useState(false);
   const save = useSave(
-    ({ assignNow: _, ...input }: Parameters<typeof logIncome>[0] & { assignNow: boolean }) => logIncome(input),
-    { onSaved: (_, input) => navigate(input.assignNow ? `/unassigned?currency=${currency}` : '/') },
+    ({ assignNow: _, ...input }: Parameters<typeof logIncome>[0] & { assignNow: boolean }) =>
+      editing ? editUnexpectedIncome(editing.entryId, { ...input, note: input.note ?? null }) : logIncome(input),
+    {
+      onSaved: (newId, input) =>
+        editing
+          ? navigate(`/history/${newId}`, { replace: true })
+          : navigate(input.assignNow ? `/unassigned?currency=${currency}` : '/'),
+    },
   );
 
   const cents = parseMoney(amount, currency);
@@ -55,7 +104,10 @@ function UnexpectedForm({ home, accounts }: { home: string; accounts: AccountSum
   return (
     <>
       <Page>
-        <FormHeader title="Unexpected money" cancelTo="/income" />
+        <FormHeader
+          title={editing ? 'Edit unexpected money' : 'Unexpected money'}
+          cancelTo={editing ? `/history/${editing.entryId}` : '/income'}
+        />
         <div className="grid grid-cols-[1fr_7rem] gap-3">
           <Field label="Amount" htmlFor={`${id}-amount`} error={amountError}>
             <MoneyInput
@@ -154,19 +206,25 @@ function UnexpectedForm({ home, accounts }: { home: string; accounts: AccountSum
         <SaveError error={save.error} />
       </Page>
       <BottomBar>
-        <div className="flex w-full flex-col gap-2">
-          <Button className="w-full" onClick={() => submit(true)} disabled={save.isPending || !locationId}>
-            Save and assign now
+        {editing ? (
+          <Button className="w-full" onClick={() => submit(false)} disabled={save.isPending || !locationId}>
+            Save
           </Button>
-          <Button
-            variant="ghost"
-            className="w-full"
-            onClick={() => submit(false)}
-            disabled={save.isPending || !locationId}
-          >
-            Save, assign later
-          </Button>
-        </div>
+        ) : (
+          <div className="flex w-full flex-col gap-2">
+            <Button className="w-full" onClick={() => submit(true)} disabled={save.isPending || !locationId}>
+              Save and assign now
+            </Button>
+            <Button
+              variant="ghost"
+              className="w-full"
+              onClick={() => submit(false)}
+              disabled={save.isPending || !locationId}
+            >
+              Save, assign later
+            </Button>
+          </div>
+        )}
       </BottomBar>
     </>
   );

@@ -22,7 +22,7 @@ import { and, asc, eq, isNull } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { loan, location, subsection } from '@/db/schema';
 import { type Query, RepoError, requireContext, transaction } from './context';
-import { checkLineTargets, entryInserts, loanClosedUpdate } from './entries';
+import { checkLineTargets, type EntryExtra, entryInserts, loanClosedUpdate } from './entries';
 import { getLoanBalances } from './loans';
 import { type AccountSummary, getAccounts } from './locations';
 import { getPlanOverview, type IncomePlan, type PlanOverview } from './plan';
@@ -31,17 +31,17 @@ import { getSpendingPeriod, type SpendingPeriod } from './spending';
 
 /** Writes several entries (and any extra statements) in one transaction, in order. */
 export async function writeEntries(
-  drafts: { draft: EntryDraft; id?: string }[],
+  drafts: { draft: EntryDraft; id?: string; extra?: EntryExtra }[],
   extra: Query[] = [],
 ): Promise<string[]> {
   const ctx = await requireContext();
   const ids: string[] = [];
   const queries: Query[] = [];
   const loans = new Set<string>();
-  for (const { draft, id = newId() } of drafts) {
+  for (const { draft, id = newId(), extra: header } of drafts) {
     validateEntry(draft);
     await checkLineTargets(ctx, draft);
-    queries.push(...entryInserts(ctx, draft, id));
+    queries.push(...entryInserts(ctx, draft, id, header));
     if (draft.loanId) loans.add(draft.loanId);
     ids.push(id);
   }

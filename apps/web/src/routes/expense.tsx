@@ -4,6 +4,7 @@
  * the estimate raised. A bill charged in another currency keeps both amounts and the rate.
  */
 import { estimateInCurrency, formatRate, type IsoDate, impliedRate, parseMoney, type RateE8, today } from '@sfa/core';
+import { useQuery } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -13,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import type { AccountSummary, Payable, PlanningRateRow } from '@/db/repo';
-import { logExpense } from '@/db/repo';
+import { editExpense, getEntry, logExpense } from '@/db/repo';
 import { CURRENCIES, centsToInput, formatAmount, formatDate } from '@/lib/format';
 import { useAccounts, usePayables, usePlan, usePlanningRates, useSave } from '@/lib/queries';
 import { planningRate } from '@/lib/rates';
@@ -21,15 +22,34 @@ import { cn } from '@/lib/utils';
 
 const OTHER = 'other';
 
+/** A bill payment being edited: the original form, pre-filled. */
+interface Editing {
+  entryId: string;
+  key: string;
+  subsectionId: string;
+  amount: string;
+  billCurrency: string;
+  charged: string;
+  locationId: string | null;
+  occurredOn: IsoDate;
+  note: string | null;
+}
+
 export function ExpensePage() {
   const [params] = useSearchParams();
   const plan = usePlan();
   const payables = usePayables();
   const accounts = useAccounts();
   const rates = usePlanningRates();
-  const error = plan.error ?? payables.error ?? accounts.error ?? rates.error;
+  const editId = params.get('edit');
+  const existing = useQuery({
+    queryKey: ['entry', editId],
+    queryFn: async () => (editId ? ((await getEntry(editId)) ?? null) : null),
+  });
+  const error = plan.error ?? payables.error ?? accounts.error ?? rates.error ?? existing.error;
   if (error) return <LoadError error={error} />;
-  if (!plan.data || !payables.data || !accounts.data || !rates.data) return <Loading />;
+  if (!plan.data || !payables.data || !accounts.data || !rates.data || existing.isPending) return <Loading />;
+  if (editId && existing.data?.kind !== 'expense') return <LoadError error={new Error('Unknown bill payment')} />;
   if (payables.data.length === 0) {
     return (
       <Page>
@@ -41,13 +61,36 @@ export function ExpensePage() {
     );
   }
   const asked = payables.data.find((p) => p.key === params.get('pay'));
+  let editing: Editing | null = null;
+  if (existing.data) {
+    const e = existing.data;
+    const sub = e.lines.find((l) => l.subsectionId);
+    const loc = e.lines.find((l) => l.locationId);
+    const key =
+      payables.data.find((p) => (e.lineItemId ? p.lineItemId === e.lineItemId : p.key === `sub:${sub?.subsectionId}`))
+        ?.key ?? OTHER;
+    editing = {
+      entryId: e.id,
+      key,
+      subsectionId: sub?.subsectionId ?? '',
+      amount: sub?.origCurrency
+        ? centsToInput(-(sub.origAmountCents ?? 0), sub.origCurrency)
+        : centsToInput(-(sub?.amountCents ?? 0), sub?.currency ?? 'USD'),
+      billCurrency: sub?.origCurrency ?? '',
+      charged: sub?.origCurrency ? centsToInput(-(sub.amountCents ?? 0), sub.currency) : '',
+      locationId: loc?.locationId ?? null,
+      occurredOn: e.occurredOn,
+      note: e.note,
+    };
+  }
   return (
     <ExpenseForm
       home={plan.data.homeCurrency}
       payables={payables.data}
       accounts={accounts.data}
       rates={rates.data}
-      initialKey={asked?.key ?? payables.data[0]?.key ?? OTHER}
+      initialKey={editing?.key ?? asked?.key ?? payables.data[0]?.key ?? OTHER}
+      editing={editing}
     />
   );
 }
@@ -58,17 +101,19 @@ function ExpenseForm({
   accounts,
   rates,
   initialKey,
+  editing,
 }: {
   home: string;
   payables: Payable[];
   accounts: AccountSummary[];
   rates: PlanningRateRow[];
   initialKey: string;
+  editing: Editing | null;
 }) {
   const navigate = useNavigate();
   const id = useId();
   const [key, setKey] = useState(initialKey);
-  const [otherSub, setOtherSub] = useState(payables[0]?.subsectionId ?? '');
+  const [otherSub, setOtherSub] = useState(editing?.subsectionId || payables[0]?.subsectionId || '');
   const subs = [...new Map(payables.map((p) => [p.subsectionId, p])).values()];
   const payable =
     key === OTHER
@@ -84,19 +129,24 @@ function ExpenseForm({
   const currency = payable.currency;
   const sameCurrency = accounts.filter((a) => a.currency === currency);
 
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState(editing?.amount ?? '');
   const [locationId, setLocationId] = useState<string | null>(
-    sameCurrency.find((a) => a.kind !== 'credit_card')?.id ?? sameCurrency[0]?.id ?? null,
+    editing?.locationId ?? sameCurrency.find((a) => a.kind !== 'credit_card')?.id ?? sameCurrency[0]?.id ?? null,
   );
-  const [occurredOn, setOccurredOn] = useState<IsoDate>(today());
+  const [occurredOn, setOccurredOn] = useState<IsoDate>(editing?.occurredOn ?? today());
   const billedElsewhere = payable.paymentCurrency !== currency;
-  const [foreignOpen, setForeignOpen] = useState(billedElsewhere);
-  const [billCurrency, setBillCurrency] = useState(billedElsewhere ? payable.paymentCurrency : '');
-  const [charged, setCharged] = useState('');
+  const [foreignOpen, setForeignOpen] = useState(editing ? editing.billCurrency !== '' : billedElsewhere);
+  const [billCurrency, setBillCurrency] = useState(
+    editing ? editing.billCurrency : billedElsewhere ? payable.paymentCurrency : '',
+  );
+  const [charged, setCharged] = useState(editing?.charged ?? '');
   const [cover, setCover] = useState(true);
   const [raise, setRaise] = useState(false);
   const [touched, setTouched] = useState(false);
   const save = useSave(logExpense, { onSaved: () => navigate('/') });
+  const saveEdit = useSave((input: Parameters<typeof editExpense>[1]) => editExpense(editing?.entryId ?? '', input), {
+    onSaved: (newId) => navigate(`/history/${newId}`, { replace: true }),
+  });
 
   const choose = (next: string | null) => {
     if (!next) return;
@@ -151,6 +201,16 @@ function ExpenseForm({
   const submit = () => {
     setTouched(true);
     if (!locationId || billCents === null || billCents <= 0 || paidCents === null || paidCents <= 0) return;
+    if (editing) {
+      saveEdit.mutate({
+        locationId,
+        amountCents: paidCents,
+        original: foreign ? { amountCents: billCents, currency: billCurrency } : null,
+        occurredOn,
+        note: editing.note,
+      });
+      return;
+    }
     save.mutate({
       subsectionId: payable.subsectionId,
       lineItemId: payable.lineItemId,
@@ -178,31 +238,36 @@ function ExpenseForm({
   return (
     <>
       <Page>
-        <BackHeader to="/" title="Log expense" />
-        <section aria-labelledby={`${id}-what`} className="flex flex-col gap-3">
-          <SectionTitle id={`${id}-what`}>What did you pay?</SectionTitle>
-          <div className="flex flex-wrap gap-2">
-            {[
-              ...payables.map((p) => ({ value: p.key, label: chipLabel(p) })),
-              { value: OTHER, label: 'Something else…' },
-            ].map((o) => (
-              <button
-                key={o.value}
-                type="button"
-                aria-pressed={o.value === key}
-                onClick={() => choose(o.value)}
-                className={cn(
-                  'min-h-11 rounded-full border border-input bg-card px-5 text-base outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
-                  o.value === OTHER && 'border-dashed text-muted-foreground',
-                  o.value === key &&
-                    'border-2 border-solid border-primary bg-primary-soft font-semibold text-foreground',
-                )}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
-        </section>
+        <BackHeader
+          to={editing ? `/history/${editing.entryId}` : '/'}
+          title={editing ? 'Edit bill payment' : 'Log expense'}
+        />
+        {!editing && (
+          <section aria-labelledby={`${id}-what`} className="flex flex-col gap-3">
+            <SectionTitle id={`${id}-what`}>What did you pay?</SectionTitle>
+            <div className="flex flex-wrap gap-2">
+              {[
+                ...payables.map((p) => ({ value: p.key, label: chipLabel(p) })),
+                { value: OTHER, label: 'Something else…' },
+              ].map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  aria-pressed={o.value === key}
+                  onClick={() => choose(o.value)}
+                  className={cn(
+                    'min-h-11 rounded-full border border-input bg-card px-5 text-base outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring',
+                    o.value === OTHER && 'border-dashed text-muted-foreground',
+                    o.value === key &&
+                      'border-2 border-solid border-primary bg-primary-soft font-semibold text-foreground',
+                  )}
+                >
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         <Card className="flex flex-col gap-4">
           <div>
@@ -315,7 +380,7 @@ function ExpenseForm({
           </div>
         </Card>
 
-        {diff !== null && diff > 0 && (
+        {!editing && diff !== null && diff > 0 && (
           <section aria-live="polite" className="flex flex-col gap-3 rounded-2xl bg-warning-soft p-5 text-warning">
             <p className="flex flex-wrap items-baseline justify-between gap-2">
               <strong className="text-lg text-foreground">{show(diff)} over the estimate</strong>
@@ -342,7 +407,7 @@ function ExpenseForm({
             )}
           </section>
         )}
-        {diff !== null && diff < 0 && (
+        {!editing && diff !== null && diff < 0 && (
           <section aria-live="polite" className="flex flex-col gap-2 rounded-2xl bg-primary-soft p-5">
             <p className="flex flex-wrap items-baseline justify-between gap-2">
               <strong className="text-lg">{show(-diff)} under the estimate</strong>
@@ -357,7 +422,7 @@ function ExpenseForm({
             </p>
           </section>
         )}
-        {diff === null && after !== null && after < 0 && !payable.passThrough && (
+        {!editing && diff === null && after !== null && after < 0 && !payable.passThrough && (
           <section className="flex flex-col gap-3 rounded-2xl bg-warning-soft p-5 text-warning">
             <p>
               {payable.subsectionName} has {show(payable.balanceCents)}; it will be at <strong>{show(after)}</strong>{' '}
@@ -368,11 +433,12 @@ function ExpenseForm({
             </CheckRow>
           </section>
         )}
-        <SaveError error={save.error} />
+        <SaveError error={save.error ?? saveEdit.error} />
       </Page>
       <BottomBar>
-        <Button className="w-full" onClick={submit} disabled={save.isPending || !locationId}>
-          Log{paidCents !== null && paidCents > 0 ? ` ${show(paidCents)}` : ''}
+        <Button className="w-full" onClick={submit} disabled={save.isPending || saveEdit.isPending || !locationId}>
+          {editing ? 'Save' : 'Log'}
+          {paidCents !== null && paidCents > 0 ? ` ${show(paidCents)}` : ''}
         </Button>
       </BottomBar>
     </>

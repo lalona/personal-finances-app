@@ -102,6 +102,7 @@ function LogSpendForm({
   leftCents: number | null;
 }) {
   const navigate = useNavigate();
+  const fromHistory = useSearchParams()[0].get('from') === 'history' && !!entryId;
   const id = useId();
   const [amount, setAmount] = useState(initial.amount);
   const [locationId, setLocationId] = useState(initial.locationId);
@@ -109,7 +110,11 @@ function LogSpendForm({
   const [note, setNote] = useState(initial.note);
   const [occurredOn, setOccurredOn] = useState(initial.occurredOn);
   const [touched, setTouched] = useState(false);
-  const back = () => navigate(`/spending?currency=${currency}`);
+  // Opened from an entry in History: go back there (to the new version after an edit).
+  const back = (newId?: string) =>
+    fromHistory
+      ? navigate(typeof newId === 'string' ? `/history/${newId}` : '/history', { replace: true })
+      : navigate(`/spending?currency=${currency}`);
   const save = useSave(
     (input: {
       locationId: string;
@@ -118,9 +123,9 @@ function LogSpendForm({
       spendingCategoryId: string | null;
       note: string | null;
     }) => (entryId ? editSpend(entryId, input) : logSpend(input)),
-    { onSaved: back },
+    { onSaved: (newId) => back(newId) },
   );
-  const remove = useSave(deleteSpend, { onSaved: back });
+  const remove = useSave(deleteSpend, { onSaved: () => back() });
 
   const show = (cents: number) => formatAmount(cents, currency, home);
   const cents = parseMoney(amount, currency);
@@ -149,7 +154,7 @@ function LogSpendForm({
         <FormHeader
           title={entryId ? 'Edit spend' : 'Log a spend'}
           subtitle={before !== null ? `${show(before)} left this ${noun}` : undefined}
-          cancelTo={`/spending?currency=${currency}`}
+          cancelTo={fromHistory ? `/history/${entryId}` : `/spending?currency=${currency}`}
         />
         <div className="flex flex-col items-center gap-1">
           <label htmlFor={`${id}-amount`} className="sr-only">
