@@ -7,6 +7,7 @@ export * from './income';
 export * from './ledger';
 export * from './loan';
 export * from './money';
+export * from './placement';
 export * from './plan';
 export * from './rate';
 export * from './spending';
