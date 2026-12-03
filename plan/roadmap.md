@@ -107,9 +107,36 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Removing a spending category archives it, and its spends read as Unlabeled. Categories are reordered with Move up / Move down in the category dialog rather than by dragging.
 - The calendar export lists each income source's next payday, plus every bill with a next due date (line items and recurring bill subsections). Each repeats on its cadence; monthly dates after the 28th fall on the last day of shorter months.
 
-## What's next
+## M7. Correctness
 
-To be planned. Start from "Known gaps and bugs" in [`current-state.md`](./current-state.md), then pick from the list below.
+**Goal:** fix the gaps in [`current-state.md`](./current-state.md) that make numbers wrong, plus editing and archiving accounts. No new concepts.
+
+1. **Corrections count in the week they correct.** Define an entry's *anchor*: itself, except a `reversal` (anchor = the anchor of the entry it reverses) and a replacement (`replaces_entry_id` set: anchor = the anchor of the entry it replaces). Spending periods order entries by `(anchor id, id)` instead of `id`. An edited spend then stays in its original week, its reversal cancels it in that week, and "spent" and "left" agree in every week. Later weeks' carried amounts follow from the same ordering.
+   - Done when: unit tests in `packages/core` for editing and undoing a spend from an earlier week (that week's spent changes, this week's spent doesn't, every week's left = carried + available − spent − untracked).
+2. **Undoing or editing a bill undoes its side effects.**
+   - Store on the expense entry the values it changed: `previous_due_date` (the line item's or subsection's `next_due_date` before it advanced) and `previous_estimate_cents` (when the estimate was raised). New migration.
+   - Undo restores them if the current value is still the one this entry set; otherwise leave it and say so in the undo result ("The next due date was changed since; not restored").
+   - The "cover from spending money" allocation gets `parent_entry_id` = the expense, so it's undone with it.
+   - Edit = undo side effects, then apply the new entry's.
+3. **Counting gaps can be resolved later.**
+   - A gap's status is computed per account, from whether a non-reversed adjustment exists for that account in that count (stop setting the whole count's status in `undoEntry`).
+   - Accounts with an open gap show **Resolve** (account row and Home "Due now"), offering the same choices as the count: untracked spending, add to spending money, or leave open.
+4. **Negative Unassigned is shown.** The banner also shows below zero: "You've assigned $X more than your accounts hold", with links to starting balances and to counting.
+5. **Missed paychecks stay due.** Due = every planning period after the latest income for that source (and not before the anchor) with no income, oldest first. Allocate pre-fills "Counts for" with the oldest. Add **No paycheck this period**, which records a skip (new table `income_skip`: `id`, `household_id`, `income_source_id`, `period_start`, `created_at`, `archived_at`; undoing a skip archives the row).
+6. **Edit and archive accounts.**
+   - Edit: name; for cards prepay, cap and payoff weeks. Kind and currency are locked once the account has entries.
+   - Archive only at a zero balance. If it's an income's landing account, ask for a new one first (same pattern as archiving an income source).
+7. **Self-loan rules in the repository.** `createLoan` checks lender ≠ borrower and that each lender holds the amount; `repayLoan` refuses to pay a lender more than it's owed. Tests for each.
+
+**Done when:** every item has its tests; `current-state.md` "Known gaps" items 1–6, 8 and 9 are removed or updated.
+
+## M8. Where the money sits
+
+**Goal:** track each subsection's money per account, with a main account and optional others, suggested moves after a paycheck, and account defaults on bills. Full spec: [`money-locations.md`](./money-locations.md).
+
+**Before starting:** M7 merged (M8 builds on the anchor ordering and on account archiving).
+
+**Done when:** the "Done when" list in `money-locations.md`, and `data-model.md`, the domain spec and `current-state.md` describe the new rule.
 
 ## Later (not v1)
 
