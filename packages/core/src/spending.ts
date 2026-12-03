@@ -6,12 +6,21 @@
  * Which period an entry belongs to follows ledger order (entry IDs are UUIDv7, so they sort
  * by when they were written), not dates: a spend logged after this week's allocation counts
  * this week, and an untracked gap counts in the period when the count happened.
+ *
+ * Corrections are the exception: a reversal or a replacement (an edit) is placed right after
+ * the entry it corrects, by ordering on `(anchorId, entryId)` (see `ledgerAnchor`). Editing or
+ * undoing a spend from an earlier week then changes that week, not the current one.
  */
 import type { EntryKind } from './ledger';
 
 /** One line on the remainder subsection, with what the summary needs to know about its entry. */
 export interface RemainderLine {
   entryId: string;
+  /**
+   * Where the entry sits in ledger order: its own ID, or for a reversal or a replacement the
+   * anchor of the entry it corrects. Defaults to `entryId`.
+   */
+  anchorId?: string;
   kind: EntryKind;
   amountCents: number;
   /** The entry has been reversed, or is itself a reversal. Such lines are left out of the totals. */
@@ -51,9 +60,49 @@ export interface SpendingPeriodSummary {
   byCategory: { spendingCategoryId: string | null; spentCents: number }[];
 }
 
+/** An entry's link to the entry it corrects, for `ledgerAnchor`. */
+export interface EntryLink {
+  id: string;
+  reversesEntryId?: string | null;
+  replacesEntryId?: string | null;
+}
+
 /**
- * Works out a spending period's numbers from the remainder's lines, which must be sorted by
- * entry ID (ledger order).
+ * The anchor of each entry: itself, except a reversal (the anchor of the entry it reverses)
+ * and a replacement (the anchor of the entry it replaces). Links to entries not given stop at
+ * the last one known.
+ */
+export function ledgerAnchor(entries: readonly EntryLink[]): Map<string, string> {
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const anchors = new Map<string, string>();
+  const find = (id: string, seen: Set<string>): string => {
+    const known = anchors.get(id);
+    if (known) return known;
+    const e = byId.get(id);
+    const target = e?.reversesEntryId ?? e?.replacesEntryId ?? null;
+    const anchor = target && byId.has(target) && !seen.has(target) ? find(target, seen.add(id)) : id;
+    anchors.set(id, anchor);
+    return anchor;
+  };
+  for (const e of entries) find(e.id, new Set());
+  return anchors;
+}
+
+/** Ledger position: by anchor, then by entry ID. Negative when `a` comes first. */
+export function compareLedgerPosition(
+  a: { entryId: string; anchorId?: string },
+  b: { entryId: string; anchorId?: string },
+): number {
+  const aa = a.anchorId ?? a.entryId;
+  const ba = b.anchorId ?? b.entryId;
+  if (aa !== ba) return aa < ba ? -1 : 1;
+  return a.entryId === b.entryId ? 0 : a.entryId < b.entryId ? -1 : 1;
+}
+
+/**
+ * Works out a spending period's numbers from the remainder's lines, in any order: they are
+ * sorted by ledger position (`compareLedgerPosition`). The marks are never corrections, so
+ * each sits at its own ID.
  */
 export function summarizeSpendingPeriod(
   lines: readonly RemainderLine[],
@@ -72,8 +121,10 @@ export function summarizeSpendingPeriod(
   let left = 0;
   const categories = new Map<string | null, number>();
 
-  for (const line of lines) {
-    if (end !== null && line.entryId >= end) break;
+  const at = (entryId: string) => ({ entryId });
+  const sorted = [...lines].sort(compareLedgerPosition);
+  for (const line of sorted) {
+    if (end !== null && compareLedgerPosition(line, at(end)) >= 0) break;
     if (line.entryId === nextIncome) continue;
     if (line.entryId === incomeEntryId || line.entryId === allocationEntryId) {
       fromIncome += line.amountCents;
@@ -81,7 +132,7 @@ export function summarizeSpendingPeriod(
       continue;
     }
     left += line.amountCents;
-    if (line.entryId < allocationEntryId) {
+    if (compareLedgerPosition(line, at(allocationEntryId)) < 0) {
       carried += line.amountCents;
       continue;
     }
