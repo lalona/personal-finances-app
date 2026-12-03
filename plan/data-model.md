@@ -67,9 +67,18 @@ v1 creates one household with one owner member. The tables exist now so adding a
 | `household_id` | TEXT | → `household` |
 | `display_name` | TEXT | |
 | `role` | TEXT | `owner` \| `viewer` |
-| `sync_account_id` | TEXT | Nullable. The account the member signed in with for sync (the Google account's email in v1). M1 created it as `microsoft_account_id`; M6 renames it in a new migration |
+| `sync_account_id` | TEXT | Nullable. The account the member signed in with for sync (the Google account's email in v1). M1 created it as `microsoft_account_id`; M6 renamed it (migration `0004_sync_account`) |
 
-One extra table, **`app_meta`**, holds device-local values (device ID, sync file ID, last synced file version, last sync time) as key/value pairs. It is not part of the household's data and is excluded from sync. The schema version itself uses SQLite's built-in `PRAGMA user_version`.
+One extra table, **`app_meta`**, holds device-local values as key/value pairs. It is not part of the household's data: the whole file is synced, so a copy from Google Drive (or a restored backup) arrives with another device's rows, and the app swaps in this device's own `app_meta` before using it. The schema version itself uses SQLite's built-in `PRAGMA user_version`.
+
+| Key | Value |
+| --- | --- |
+| `device_id` | This device's UUIDv7 |
+| `sync_account`, `sync_account_name` | The Google account sync is signed in with (email, display name); absent when sync is off |
+| `drive_file_id` | The Drive file this device syncs with |
+| `drive_synced_version` | The Drive file's `version` when this device last downloaded or uploaded it |
+| `last_sync_at` | ISO time of the last successful sync |
+| `local_changes`, `synced_changes` | A count of writes to the household's data, and how many of them the last sync covered. More changes than synced means there is something to upload; a write during an upload stays unsynced |
 
 ## Planning structure
 
