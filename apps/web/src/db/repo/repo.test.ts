@@ -372,6 +372,7 @@ describe('self-loan from two lenders', () => {
   });
 
   it('refuses a repayment to a subsection that did not lend', async () => {
+    await createLocation({ name: 'Checking', currency: 'USD', kind: 'bank' });
     const emergency = await createSubsection({
       name: 'Emergency',
       currency: 'USD',

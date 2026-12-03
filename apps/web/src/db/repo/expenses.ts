@@ -8,6 +8,7 @@ import {
   buildAllocation,
   buildExpense,
   buildIncome,
+  buildPlacement,
   buildSpend,
   buildTransfer,
   type Cadence,
@@ -16,14 +17,18 @@ import {
   type IsoDate,
   newId,
   type OriginalAmount,
+  planShortfall,
+  type ShortfallPlan,
+  type TransferPart,
   today,
 } from '@sfa/core';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { entry, lineItem, location, subsection, vSubsectionBalance } from '@/db/schema';
-import { writeEntries } from './allocate';
-import { type Query, RepoError, requireContext } from './context';
-import { type EntryExtra, getEntry, replaceEntry, reverseEntry } from './entries';
+import { type HouseholdContext, type Query, RepoError, requireContext } from './context';
+import { type DraftToWrite, type EntryExtra, getEntry, replaceEntry, reverseEntry, writeEntries } from './entries';
+import { defaultTransferParts } from './moves';
+import { loadShares } from './places';
 import { ensureCurrencyPools } from './pools';
 import { getPlanningRates } from './settings';
 
@@ -124,6 +129,92 @@ export interface LogExpenseInput {
   coverFromSpendingCents?: number;
   /** A new estimate (in the bill's own currency, the whole bill), saved for next time. */
   newEstimateCents?: number | null;
+  /**
+   * The subsection has too little in the paying account: take the rest from its money in other
+   * accounts (the swap in `getShortfall`), in the same transaction.
+   */
+  takeFromOtherAccounts?: boolean;
+}
+
+export interface Shortfall {
+  plan: ShortfallPlan;
+  subsectionName: string;
+  locationName: string;
+  /** Account and subsection names by ID, for the sheet. */
+  names: Record<string, string>;
+}
+
+/**
+ * Paying `amountCents` for a subsection (spending money for a spend) from an account where it
+ * has too little: what the swap would be, or null when there is nothing to swap (it has enough
+ * there, the account is a card, it has no money elsewhere, or money isn't placed yet). Throws
+ * when the account itself doesn't hold enough.
+ */
+export async function getShortfall(input: {
+  subsectionId: string;
+  locationId: string;
+  amountCents: number;
+}): Promise<Shortfall | null> {
+  const ctx = await requireContext();
+  if (!ctx.placed || input.amountCents <= 0) return null;
+  const [sub, loc] = await Promise.all([
+    db.select().from(subsection).where(eq(subsection.id, input.subsectionId)).get(),
+    db.select().from(location).where(eq(location.id, input.locationId)).get(),
+  ]);
+  if (!sub || !loc || loc.kind === 'credit_card' || loc.currency !== sub.currency) return null;
+  const plan = await shortfallPlan(ctx, sub.id, sub.currency, loc.id, input.amountCents);
+  if (!plan) return null;
+  const [subs, locs] = await Promise.all([
+    db
+      .select({ id: subsection.id, name: subsection.name })
+      .from(subsection)
+      .where(eq(subsection.householdId, ctx.householdId))
+      .all(),
+    db
+      .select({ id: location.id, name: location.name })
+      .from(location)
+      .where(eq(location.householdId, ctx.householdId))
+      .all(),
+  ]);
+  const names = Object.fromEntries([...subs, ...locs].map((r) => [r.id, r.name]));
+  return { plan, subsectionName: sub.name, locationName: loc.name, names };
+}
+
+async function shortfallPlan(
+  ctx: HouseholdContext,
+  subsectionId: string,
+  currency: string,
+  locationId: string,
+  amountCents: number,
+): Promise<ShortfallPlan | null> {
+  const pools = await ensureCurrencyPools(currency, ctx.householdId);
+  try {
+    return planShortfall({
+      subsectionId,
+      currency,
+      locationId,
+      amountCents,
+      shares: await loadShares(ctx.householdId),
+      remainderId: pools.remainderId,
+    });
+  } catch (error) {
+    throw new RepoError((error as Error).message);
+  }
+}
+
+/** The swap that goes with an expense when the user takes the rest from other accounts. */
+async function swapFor(
+  ctx: HouseholdContext,
+  input: { subsectionId: string; currency: string; locationId: string; amountCents: number; occurredOn: IsoDate },
+  expenseId: string,
+): Promise<DraftToWrite | null> {
+  if (!ctx.placed) return null;
+  const loc = await db.select().from(location).where(eq(location.id, input.locationId)).get();
+  if (!loc || loc.kind === 'credit_card') return null;
+  const plan = await shortfallPlan(ctx, input.subsectionId, input.currency, input.locationId, input.amountCents);
+  if (!plan) return null;
+  const draft = buildPlacement({ occurredOn: input.occurredOn, lines: plan.lines, note: 'Taken from other accounts' });
+  return { draft: { ...draft, parentEntryId: expenseId }, moves: plan.moves };
 }
 
 /**
@@ -170,6 +261,19 @@ export async function logExpense(input: LogExpenseInput): Promise<string> {
           note: `Covers ${item?.name ?? sub.name}`,
         })
       : null;
+  const swap = input.takeFromOtherAccounts
+    ? await swapFor(
+        ctx,
+        {
+          subsectionId: sub.id,
+          currency: sub.currency,
+          locationId: loc.id,
+          amountCents: input.amountCents,
+          occurredOn: input.occurredOn,
+        },
+        expenseId,
+      )
+    : null;
 
   // The bill's due date moves on and its estimate may be raised; the entry keeps the values
   // from before, so undo can put them back.
@@ -222,11 +326,47 @@ export async function logExpense(input: LogExpenseInput): Promise<string> {
   await writeEntries(
     [
       { draft: expense, id: expenseId, extra: { estimateCents, ...sideEffects } },
-      ...(coverDraft ? [{ draft: coverDraft }] : []),
+      ...(swap ? [swap] : []),
+      // The cover comes out of spending money's share in the paying account.
+      ...(coverDraft ? [{ draft: coverDraft, prefer: loc.id }] : []),
     ],
     updates,
   );
   return expenseId;
+}
+
+/** Logs a spend from spending money, paid from a location. */
+export async function logSpend(input: {
+  locationId: string;
+  amountCents: number;
+  occurredOn: IsoDate;
+  spendingCategoryId?: string | null;
+  note?: string | null;
+  original?: OriginalAmount | null;
+  /** Spending money has too little in this account: take the rest from its money in other accounts. */
+  takeFromOtherAccounts?: boolean;
+}): Promise<string> {
+  const ctx = await requireContext();
+  const loc = await db.select().from(location).where(eq(location.id, input.locationId)).get();
+  if (!loc || loc.householdId !== ctx.householdId) throw new RepoError(`Unknown location ${input.locationId}`);
+  const pools = await ensureCurrencyPools(loc.currency, ctx.householdId);
+  const { takeFromOtherAccounts, ...spend } = input;
+  const id = newId();
+  const swap = takeFromOtherAccounts
+    ? await swapFor(
+        ctx,
+        {
+          subsectionId: pools.remainderId,
+          currency: loc.currency,
+          locationId: loc.id,
+          amountCents: input.amountCents,
+          occurredOn: input.occurredOn,
+        },
+        id,
+      )
+    : null;
+  await writeEntries([{ draft: buildSpend({ ...spend, pools }), id }, ...(swap ? [swap] : [])]);
+  return id;
 }
 
 // ---------------------------------------------------------------------------
@@ -322,10 +462,12 @@ export async function editTransfer(
     toLocationId: string;
     amountCents: number;
     occurredOn: IsoDate;
+    parts?: TransferPart[] | null;
     note?: string | null;
   },
 ): Promise<string> {
   await editable(id, ['transfer']);
+  const original = await getEntry(id);
   const [from, to] = await Promise.all([
     db.select().from(location).where(eq(location.id, input.fromLocationId)).get(),
     db.select().from(location).where(eq(location.id, input.toLocationId)).get(),
@@ -339,9 +481,27 @@ export async function editTransfer(
       fromLocationId: from.id,
       toLocationId: to.id,
       amountCents: input.amountCents,
+      parts: await editedParts(original, input),
       note: input.note ?? null,
     }),
   );
+}
+
+/** Whose money an edited transfer moves: as given, as before when nothing that matters changed, else the pre-fill. */
+async function editedParts(
+  original: Awaited<ReturnType<typeof getEntry>>,
+  input: { fromLocationId: string; toLocationId: string; amountCents: number; parts?: TransferPart[] | null },
+): Promise<TransferPart[]> {
+  if (input.parts && input.parts.length > 0) return input.parts;
+  const before = (original?.lines ?? []).filter(
+    (l) => l.subsectionId && l.amountCents > 0 && l.heldLocationId === input.toLocationId,
+  );
+  const fromBefore = original?.lines.find((l) => l.locationId && l.amountCents < 0)?.locationId;
+  const total = before.reduce((s, l) => s + l.amountCents, 0);
+  if (before.length > 0 && fromBefore === input.fromLocationId && total === input.amountCents) {
+    return before.map((l) => ({ subsectionId: l.subsectionId as string, amountCents: l.amountCents }));
+  }
+  return defaultTransferParts(input);
 }
 
 /** Edits unexpected money (income without a source); it still lands in Unassigned. */

@@ -1,5 +1,5 @@
 /** Locations ("accounts" in the UI): where money physically sits, one currency each. */
-import { buildAccountOpeningBalance, cardStatus, type IsoDate, newId, today } from '@sfa/core';
+import { buildAccountOpeningBalance, buildPlacement, cardStatus, type IsoDate, newId, today } from '@sfa/core';
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { db } from '@/db/client';
 import {
@@ -9,10 +9,13 @@ import {
   location,
   reconciliation,
   reconciliationBalance,
+  subsection,
+  subsectionLocation,
   vLocationBalance,
 } from '@/db/schema';
 import { type Query, RepoError, requireContext, transaction } from './context';
-import { entryInserts } from './entries';
+import { checkLineTargets, entryInserts } from './entries';
+import { ensureMainAccounts, loadKeptIn, loadPlacer, loadShares } from './places';
 import { ensureCurrencyPools } from './pools';
 import { type GapStatus, gapStatusSql } from './reconciliations';
 
@@ -40,15 +43,18 @@ export async function createLocation(input: NewLocation): Promise<string> {
   }
   const pools = await ensureCurrencyPools(input.currency, ctx.householdId);
   const id = newId();
+  const placer = await loadPlacer(ctx);
   const opening = input.openingBalanceCents
     ? entryInserts(
         ctx,
-        buildAccountOpeningBalance({
-          occurredOn: input.openedOn ?? today(),
-          pools,
-          locationId: id,
-          amountCents: input.openingBalanceCents,
-        }),
+        placer.place(
+          buildAccountOpeningBalance({
+            occurredOn: input.openedOn ?? today(),
+            pools,
+            locationId: id,
+            amountCents: input.openingBalanceCents,
+          }),
+        ),
       )
     : [];
   await transaction([
@@ -80,6 +86,8 @@ export async function createLocation(input: NewLocation): Promise<string> {
             ),
         ]),
   ]);
+  // Subsections in this currency that had no account to keep money in get this one.
+  await ensureMainAccounts(ctx.householdId);
   return id;
 }
 
@@ -144,7 +152,63 @@ export async function updateLocation(id: string, input: LocationInput): Promise<
  * active account of the same currency first (`landing`: income source ID → account ID). One
  * transaction. Its past entries stay as they are.
  */
-export async function archiveLocation(id: string, landing: Record<string, string> = {}): Promise<void> {
+/** What archiving an account has to settle once money is placed (plan/money-locations.md). */
+export interface ArchivePlan {
+  /** Subsections with money (or debt) in it: moved to another account in the same step. */
+  shares: { subsectionId: string; name: string; cents: number }[];
+  /** Subsections whose main account it is: they get a new one. */
+  mainsHere: { subsectionId: string; name: string }[];
+  /** Pre-fill for both: the currency's first other bank account (or other account). */
+  suggestedLocationId: string | null;
+}
+
+export async function getArchivePlan(id: string): Promise<ArchivePlan> {
+  const ctx = await requireContext();
+  const current = await getLocation(id);
+  const [shares, kept, subs, others] = await Promise.all([
+    ctx.placed ? loadShares(ctx.householdId) : Promise.resolve(new Map() as Awaited<ReturnType<typeof loadShares>>),
+    loadKeptIn(ctx.householdId),
+    db.select().from(subsection).where(eq(subsection.householdId, ctx.householdId)).all(),
+    db
+      .select()
+      .from(location)
+      .where(
+        and(
+          eq(location.householdId, ctx.householdId),
+          eq(location.currency, current.currency),
+          isNull(location.archivedAt),
+        ),
+      )
+      .orderBy(asc(location.id))
+      .all(),
+  ]);
+  const name = (s: (typeof subs)[number]) =>
+    s.role === 'remainder' ? 'Spending money' : s.role === 'unassigned' ? 'Unassigned' : s.name;
+  const candidates = others.filter((l) => l.id !== id);
+  const suggested =
+    candidates.find((l) => l.kind === 'bank') ?? candidates.find((l) => l.kind !== 'credit_card') ?? candidates[0];
+  return {
+    shares: subs
+      .map((s) => ({ subsectionId: s.id, name: name(s), cents: shares.get(s.id)?.get(id) ?? 0 }))
+      .filter((s) => s.cents !== 0),
+    mainsHere: subs
+      .filter((s) => !s.archivedAt && kept.get(s.id)?.mainLocationId === id)
+      .map((s) => ({ subsectionId: s.id, name: name(s) })),
+    suggestedLocationId: suggested?.id ?? null,
+  };
+}
+
+/**
+ * Archives an account. It must hold nothing, and every subsection's share in it must be zero:
+ * shares that cancel out (Rent +$20, spending money −$20 on a card) are moved to `moveSharesTo`
+ * with a `placement` in the same transaction. Subsections kept there get a new main account
+ * (`newMains`, else `moveSharesTo`). Income that lands there must get a new landing account.
+ */
+export async function archiveLocation(
+  id: string,
+  landing: Record<string, string> = {},
+  options: { moveSharesTo?: string | null; newMains?: Record<string, string> } = {},
+): Promise<void> {
   const ctx = await requireContext();
   const current = await getLocation(id);
   if (current.archivedAt) throw new RepoError('This account is already archived');
@@ -174,7 +238,68 @@ export async function archiveLocation(id: string, landing: Record<string, string
     }
     queries.push(db.update(incomeSource).set({ defaultLocationId: target.id }).where(eq(incomeSource.id, source.id)));
   }
-  queries.push(db.update(location).set({ archivedAt: new Date().toISOString() }).where(eq(location.id, id)));
+
+  const plan = await getArchivePlan(id);
+  const activeTarget = async (targetId: string | null | undefined, what: string) => {
+    const target = targetId ? await db.select().from(location).where(eq(location.id, targetId)).get() : undefined;
+    if (
+      !target ||
+      target.id === id ||
+      target.householdId !== ctx.householdId ||
+      target.archivedAt ||
+      target.currency !== current.currency
+    ) {
+      throw new RepoError(`Choose another active ${current.currency} account ${what}`);
+    }
+    return target.id;
+  };
+  if (plan.shares.length > 0) {
+    const to = await activeTarget(
+      options.moveSharesTo ?? plan.suggestedLocationId,
+      "to keep its subsections' money in",
+    );
+    const lines = plan.shares.flatMap((s) => [
+      { subsectionId: s.subsectionId, heldLocationId: id, currency: current.currency, amountCents: -s.cents },
+      { subsectionId: s.subsectionId, heldLocationId: to, currency: current.currency, amountCents: s.cents },
+    ]);
+    const draft = buildPlacement({ occurredOn: today(), lines, note: `Archived ${current.name}` });
+    await checkLineTargets(ctx, draft);
+    queries.push(...entryInserts(ctx, draft));
+  }
+  const now = new Date().toISOString();
+  // Its kept-in rows are archived; subsections kept there get a new main account.
+  queries.push(
+    db
+      .update(subsectionLocation)
+      .set({ archivedAt: now })
+      .where(and(eq(subsectionLocation.locationId, id), isNull(subsectionLocation.archivedAt))),
+  );
+  for (const m of plan.mainsHere) {
+    const to = await activeTarget(
+      options.newMains?.[m.subsectionId] ?? options.moveSharesTo ?? plan.suggestedLocationId,
+      `to keep ${m.name} in`,
+    );
+    queries.push(
+      db
+        .update(subsectionLocation)
+        .set({ archivedAt: now })
+        .where(
+          and(
+            eq(subsectionLocation.subsectionId, m.subsectionId),
+            eq(subsectionLocation.locationId, to),
+            isNull(subsectionLocation.archivedAt),
+          ),
+        ),
+      db.insert(subsectionLocation).values({
+        id: newId(),
+        householdId: ctx.householdId,
+        subsectionId: m.subsectionId,
+        locationId: to,
+        isMain: true,
+      }),
+    );
+  }
+  queries.push(db.update(location).set({ archivedAt: now }).where(eq(location.id, id)));
   await transaction(queries);
 }
 

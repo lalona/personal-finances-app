@@ -43,18 +43,30 @@ export function runMigrations(db: MigrationTarget, migrations: readonly Migratio
     );
   }
   const applied: string[] = [];
-  for (let i = from; i < ordered.length; i++) {
-    const migration = ordered[i] as Migration;
-    db.exec('BEGIN');
-    try {
-      for (const statement of splitStatements(migration.sql)) db.exec(statement);
-      db.exec(`PRAGMA user_version = ${i + 1}`);
-      db.exec('COMMIT');
-    } catch (error) {
-      db.exec('ROLLBACK');
-      throw new Error(`Migration ${migration.name} failed: ${(error as Error).message}`);
+  if (from === ordered.length) return { from, to: ordered.length, applied };
+  // A migration that rebuilds a table (SQLite can't alter a CHECK) drops and recreates it, which
+  // foreign keys would refuse. PRAGMA foreign_keys has no effect inside a transaction, so it is
+  // turned off around the migrations and the keys are checked before each commit.
+  const foreignKeys = Number(db.selectValue('PRAGMA foreign_keys') ?? 0);
+  if (foreignKeys) db.exec('PRAGMA foreign_keys = OFF');
+  try {
+    for (let i = from; i < ordered.length; i++) {
+      const migration = ordered[i] as Migration;
+      db.exec('BEGIN');
+      try {
+        for (const statement of splitStatements(migration.sql)) db.exec(statement);
+        const broken = db.selectValue('PRAGMA foreign_key_check');
+        if (broken !== undefined && broken !== null) throw new Error(`foreign key check failed in table ${broken}`);
+        db.exec(`PRAGMA user_version = ${i + 1}`);
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw new Error(`Migration ${migration.name} failed: ${(error as Error).message}`);
+      }
+      applied.push(migration.name);
     }
-    applied.push(migration.name);
+  } finally {
+    if (foreignKeys) db.exec('PRAGMA foreign_keys = ON');
   }
   return { from, to: ordered.length, applied };
 }

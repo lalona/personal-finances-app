@@ -18,6 +18,7 @@ import {
 } from '@/db/schema';
 import { RepoError, requireContext, transaction } from './context';
 import { checkLineTargets, entryInserts, loanClosedUpdate, writeEntry } from './entries';
+import { loadPlacer } from './places';
 
 async function subsectionsById(ids: string[]) {
   const rows = await db.select().from(subsection).where(inArray(subsection.id, ids)).all();
@@ -75,15 +76,17 @@ export async function createLoan(input: NewLoan): Promise<{ loanId: string; entr
   }
   const loanId = newId();
   const entryId = newId();
-  const draft = buildLoanDraw({
-    occurredOn: input.occurredOn,
-    loanId,
-    lenderCurrency,
-    lenders: input.lenders.map((l) => ({ subsectionId: l.subsectionId, amountCents: l.principalCents })),
-    borrower: { subsectionId: borrower.id, currency: borrower.currency },
-    conversion: input.conversion ?? null,
-    note: input.note ?? null,
-  });
+  const draft = (await loadPlacer(ctx)).place(
+    buildLoanDraw({
+      occurredOn: input.occurredOn,
+      loanId,
+      lenderCurrency,
+      lenders: input.lenders.map((l) => ({ subsectionId: l.subsectionId, amountCents: l.principalCents })),
+      borrower: { subsectionId: borrower.id, currency: borrower.currency },
+      conversion: input.conversion ?? null,
+      note: input.note ?? null,
+    }),
+  );
   await checkLineTargets(ctx, draft);
   await transaction([
     db.insert(loan).values({

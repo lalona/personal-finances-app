@@ -3,13 +3,13 @@
  * opening balances wait here until the user splits them between this period's spending money,
  * subsections and self-loans.
  */
-import { buildAllocation, buildLoanRepayment, type EntryDraft, type IsoDate, today } from '@sfa/core';
+import { buildAllocation, buildLoanRepayment, type IsoDate, today } from '@sfa/core';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/sqlite-core';
 import { db } from '@/db/client';
 import { entry, entryLine, loan, location, vSubsectionBalance } from '@/db/schema';
-import { writeEntries } from './allocate';
 import { RepoError, requireContext } from './context';
+import { type DraftToWrite, writeEntries } from './entries';
 import { checkRepaymentSplit } from './loans';
 import { ensureCurrencyPools } from './pools';
 
@@ -64,9 +64,12 @@ export async function assignUnassigned(input: AssignInput): Promise<string[]> {
     ...(input.toSpendingCents ? [{ subsectionId: pools.remainderId, amountCents: input.toSpendingCents }] : []),
     ...(input.topUps ?? []),
   ].filter((t) => t.amountCents > 0);
-  const drafts: EntryDraft[] = [];
+  const drafts: DraftToWrite[] = [];
   if (to.length > 0) {
-    drafts.push(buildAllocation({ occurredOn, currency: input.currency, fromSubsectionId: pools.unassignedId, to }));
+    drafts.push({
+      suggestMoves: true,
+      draft: buildAllocation({ occurredOn, currency: input.currency, fromSubsectionId: pools.unassignedId, to }),
+    });
   }
   for (const r of input.repayments ?? []) {
     const lenders = r.lenders.filter((l) => l.amountCents > 0);
@@ -77,8 +80,8 @@ export async function assignUnassigned(input: AssignInput): Promise<string[]> {
       throw new RepoError(`${row.name} is repaid in ${row.lenderCurrency}; that comes with Move money`);
     }
     await checkRepaymentSplit(row.id, lenders);
-    drafts.push(
-      buildLoanRepayment({
+    drafts.push({
+      draft: buildLoanRepayment({
         occurredOn,
         loanId: row.id,
         payer: {
@@ -89,7 +92,7 @@ export async function assignUnassigned(input: AssignInput): Promise<string[]> {
         lenderCurrency: row.lenderCurrency,
         lenders,
       }),
-    );
+    });
   }
   if (drafts.length === 0) throw new RepoError('Enter an amount to assign');
   const assigned =
@@ -101,5 +104,5 @@ export async function assignUnassigned(input: AssignInput): Promise<string[]> {
     .where(eq(vSubsectionBalance.subsectionId, pools.unassignedId))
     .get();
   if (assigned > (waiting?.cents ?? 0)) throw new RepoError('That is more than is waiting in Unassigned');
-  return writeEntries(drafts.map((draft) => ({ draft })));
+  return writeEntries(drafts);
 }

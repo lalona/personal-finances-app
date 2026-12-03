@@ -49,6 +49,8 @@ export async function createHousehold(input: NewHousehold): Promise<HouseholdCon
       homeCurrency: input.homeCurrency,
       weeksPerMonth: input.weeksPerMonth ?? '4',
       weekStartsOn: input.weekStartsOn ?? 1,
+      // A new household tracks where each subsection's money is from the start.
+      placedAt: new Date().toISOString(),
     }),
     db.insert(member).values({ id: memberId, householdId, displayName: input.ownerName ?? 'Me', role: 'owner' }),
     db
@@ -57,5 +59,5 @@ export async function createHousehold(input: NewHousehold): Promise<HouseholdCon
     ...poolInserts(householdId, input.homeCurrency),
     ...sources.flatMap((source) => incomeSourceInserts(householdId, source)),
   ]);
-  return { householdId, memberId, homeCurrency: input.homeCurrency };
+  return { householdId, memberId, homeCurrency: input.homeCurrency, placed: true };
 }
