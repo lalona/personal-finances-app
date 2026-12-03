@@ -38,7 +38,7 @@ When this ships, `data-model.md` and the domain spec are updated to match; until
 | `position` | INTEGER | Display order of the other accounts |
 | `created_at`, `updated_at`, `archived_at` | TEXT | Archived, never deleted |
 
-Defaults when a subsection is created: main = the landing account of its funding income source; for a subsection funded by hand, the currency's first bank account. Spending money's main defaults to the landing account of the currency's spending-period source; Unassigned's to the same. The user can change any of these.
+Defaults when a subsection is created: main = the landing account (`income_source.default_location_id`) of its funding income source; for a subsection funded by hand, the currency's first bank account. Spending money's main defaults to the landing account of the currency's spending-period source; Unassigned's to the same. The user can change any of these.
 
 ### `entry_line.held_location_id` (new column)
 
@@ -120,6 +120,16 @@ Undoing the source entry cancels its pending moves (status `skipped`); undoing a
 ### Counting accounts
 
 Unchanged for the user. An adjustment is spending money's share in the counted account. If a subsection's share in an account looks wrong, the user can correct it with **Fix the split** on the account screen, which writes a `placement`.
+
+### Archiving an account (extends M7's rule)
+
+M7 lets an account be archived only at a zero balance. With shares, a zero balance can still hide shares that cancel out (Rent +$20 and spending money −$20 on the same card). So archiving also needs **every share in it to be zero**; if not, offer a `placement` that moves each share to that subsection's main account (or, if the main is the account being archived, to the currency's first other bank account). Subsections whose main account is the archived one get a new main in the same step: the user picks one, pre-filled the same way.
+
+## Routes
+
+- Account detail (AccountDetail mockup): `/accounts/:id`. Edit stays at `/accounts/:id/edit` and Resolve at `/accounts/:locationId/resolve` (both from M7).
+- Where is your money? (WhereIsMoney mockup): `/placement`, and `/placement?currency=XXX` for one currency.
+- Pending moves have no screen of their own: Home and Allocate show them.
 
 ## Migration of existing data
 
