@@ -42,7 +42,7 @@ erDiagram
     reconciliation_balance }o--|| location : counts
 ```
 
-Subsections and locations don't reference each other: they meet in `entry_line`, which points at either a subsection or a location and carries its currency. Every table also carries `household_id`.
+Subsections and locations don't reference each other: they meet in `entry_line`, which points at either a subsection or a location and carries its currency. **Planned for M8:** each subsection line will also record the account its money is held in, and subsections get a main account; see [`money-locations.md`](./money-locations.md). Until M8 ships, this page describes the current model. Every table also carries `household_id`.
 
 ## Ownership and settings
 
