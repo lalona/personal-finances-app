@@ -116,6 +116,24 @@ test('sets up a household in four steps and lands on Home', async ({ page }) => 
   await page.getByLabel('Rental maintenance').fill('1,500.00');
   await page.getByRole('button', { name: 'Save and finish' }).click();
 
+  // Last step: USD has several accounts, so say which account each subsection's money is in.
+  // Each account's opening balance starts out as Unassigned money in that account.
+  await expect(page.getByRole('heading', { name: 'Where is your money?' })).toBeVisible();
+  await expect(page.getByText('Last step')).toBeVisible();
+  await expect(page.getByText('Placed $200.00 · holds $200.00')).toBeVisible();
+  await expect(page.getByText('MXN has one account each')).toBeVisible();
+  // Keep $100.00 of the vacation money in Cash instead
+  await page.getByRole('button', { name: 'Split Summer vacation' }).click();
+  await page.getByLabel('Summer vacation in Checking').fill('320.00');
+  await page.getByLabel('Summer vacation in Cash').fill('100.00');
+  await expect(page.getByText('$100.00 too much')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Split Unassigned' }).click();
+  await page.getByLabel('Unassigned in Checking').fill('1,280.00');
+  await page.getByLabel('Unassigned in Cash').fill('100.00');
+  await expect(page.getByText('Split adds up to $1,380.00')).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm' }).click();
+
   await expect(page.getByRole('heading', { name: 'This week' })).toBeVisible();
 
   // The balances are in place, and the household survives a reload
@@ -123,4 +141,10 @@ test('sets up a household in four steps and lands on Home', async ({ page }) => 
   await page.getByRole('link', { name: /^Subsections/ }).click();
   await expect(page.getByRole('link', { name: /Rent .*\$800\.00/ })).toBeVisible();
   await expect(page.getByText('$1,380.00')).toBeVisible();
+
+  // The vacation money is split across two accounts
+  await page.getByRole('link', { name: /Summer vacation/ }).click();
+  const whereItIs = page.getByRole('list', { name: 'Where it is' });
+  await expect(whereItIs.getByText('Cash')).toBeVisible();
+  await expect(whereItIs.getByText('$100.00')).toBeVisible();
 });

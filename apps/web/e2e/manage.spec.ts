@@ -27,7 +27,7 @@ test('adds, reorders and archives subsections and income', async ({ page }) => {
   await page.getByLabel('Already saved for this').fill('800');
   await page.getByRole('button', { name: 'Create subsection' }).click();
   await expect(page.getByRole('heading', { name: 'Rent' })).toBeVisible();
-  await expect(page.getByText('$800.00', { exact: true })).toBeVisible();
+  await expect(page.getByText('$800.00', { exact: true }).first()).toBeVisible();
   await expect(page.getByText('Starting balance')).toBeVisible();
 
   // A subsection planned from bills, and its first bill
