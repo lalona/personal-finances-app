@@ -7,6 +7,7 @@ import { cardPaymentSplit } from '@sfa/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetTestDb } from '../test-db';
 import {
+  assignUnassigned,
   closeSpendingPeriod,
   createHousehold,
   createLocation,
@@ -15,8 +16,10 @@ import {
   getCardTopUps,
   getCurrencyPools,
   getShareRows,
+  getSubsectionBalances,
   logSpend,
   transferMoney,
+  undoEntry,
 } from './index';
 
 vi.mock('@/db/client', async () => ({ db: (await import('../test-db')).testDb }));
@@ -134,5 +137,73 @@ describe('week-close top-up', () => {
     // The debt from before is untouched: still Unassigned's.
     expect(await share(unassigned, card)).toBe(-41553);
     expect(await cardOf()).toMatchObject({ prepaidCents: 10000, borrowedCents: 0, topUpCents: 0 });
+  });
+});
+
+describe('paying card debt with this week’s spending money (M11)', () => {
+  const total = async (sub: string) =>
+    (await getSubsectionBalances()).find((s) => s.subsectionId === sub)?.balanceCents ?? 0;
+
+  beforeEach(async () => {
+    // This week's spending money: $310 in FCB Main.
+    await assignUnassigned({ currency: 'USD', toSpendingCents: 31000, occurredOn: '2026-12-03' });
+  });
+
+  it('$100 prepay + $159 of the old debt, paid with spending money', async () => {
+    const unassignedBefore = await total(unassigned);
+    const parts = cardPaymentSplit({
+      amountCents: 25900,
+      prepayCents: 10000,
+      debts: await getCardDebts(card),
+      remainderId: remainder,
+    });
+    const id = await transferMoney({
+      fromLocationId: checking,
+      toLocationId: card,
+      amountCents: 25900,
+      occurredOn: '2026-12-04',
+      parts,
+      debtPaidWithSpending: true,
+    });
+    // Spending money paid the $159: it's down to $151, $51 in FCB Main and the $100 prepay.
+    expect(await total(remainder)).toBe(15100);
+    expect(await share(remainder, checking)).toBe(5100);
+    expect(await share(remainder, card)).toBe(10000);
+    // The debt it paid no longer needs Unassigned's money: Unassigned goes up by $159.
+    expect(await total(unassigned)).toBe(unassignedBefore + 15900);
+    expect(await share(unassigned, card)).toBe(-25653);
+    expect(await cardOf()).toMatchObject({ prepaidCents: 10000, borrowedCents: 0, debtBeforeCents: 25653 });
+
+    // Undoing the payment undoes the hand-over too.
+    await undoEntry(id);
+    expect(await total(remainder)).toBe(31000);
+    expect(await total(unassigned)).toBe(unassignedBefore);
+    expect(await share(unassigned, card)).toBe(-41553);
+  });
+
+  it('can’t pay more than is owed on the card', async () => {
+    await expect(
+      transferMoney({
+        fromLocationId: checking,
+        toLocationId: card,
+        amountCents: 50000,
+        occurredOn: '2026-12-04',
+        parts: [{ subsectionId: unassigned, amountCents: 50000 }],
+        debtPaidWithSpending: true,
+      }),
+    ).rejects.toThrow(/only pay what is owed/);
+  });
+
+  it('without it, the debt is paid with the money set aside for it (as before)', async () => {
+    const unassignedBefore = await total(unassigned);
+    await transferMoney({
+      fromLocationId: checking,
+      toLocationId: card,
+      amountCents: 15900,
+      occurredOn: '2026-12-04',
+      parts: [{ subsectionId: unassigned, amountCents: 15900 }],
+    });
+    expect(await total(remainder)).toBe(31000);
+    expect(await total(unassigned)).toBe(unassignedBefore);
   });
 });

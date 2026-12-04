@@ -2,14 +2,20 @@
  * Paying a credit card (M9): what the payment is for. The prepay part is spending money's money
  * for this week's card spends; the rest pays down what other subsections owe on the card (debt
  * from before), oldest first. "Choose whose money instead" opens the full Whose money rows.
+ *
+ * M11: "Paid with" says whose money pays that debt: the money set aside for it (the debt's owner
+ * pays) or this week's spending money (spending money goes down; the owner's money is freed).
+ * The default is spending money when the owners have too little in the paying account.
  */
 import { cardPaymentSplit, parseMoney, type TransferPart } from '@sfa/core';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useState } from 'react';
-import { MoneyInput } from '@/components/form';
+import { ChoiceCards, MoneyInput } from '@/components/form';
 import { Note, SectionTitle } from '@/components/screen';
 import { type AccountSummary, getTransferPrefill } from '@/db/repo';
 import { centsToInput, formatAmount } from '@/lib/format';
+
+type PaidWith = 'spending' | 'set_aside';
 
 export function CardPayment({
   from,
@@ -23,8 +29,8 @@ export function CardPayment({
   card: AccountSummary;
   amountCents: number;
   home: string;
-  /** The parts when the split is valid, else null. */
-  onChange: (parts: TransferPart[] | null) => void;
+  /** The parts when the split is valid (else null), and whether spending money pays the debt (M11). */
+  onChange: (parts: TransferPart[] | null, debtPaidWithSpending: boolean) => void;
   onChooseWhose: () => void;
 }) {
   const id = useId();
@@ -36,6 +42,7 @@ export function CardPayment({
   });
   const suggested = Math.min(amountCents, card.card?.topUpCents ?? 0);
   const [prepayText, setPrepayText] = useState<string | null>(null);
+  const [paidWithChoice, setPaidWith] = useState<PaidWith | null>(null);
   const prepayInput = prepayText ?? centsToInput(suggested, currency);
   const prepayCents = prepayInput.trim() ? parseMoney(prepayInput, currency) : 0;
   const prepayError =
@@ -50,10 +57,21 @@ export function CardPayment({
     remainderId && !prepayError && prepayCents !== null
       ? cardPaymentSplit({ amountCents, prepayCents, debts: prefill.data?.debts ?? [], remainderId })
       : null;
-  const key = JSON.stringify(parts);
+  const debtParts = (parts ?? []).filter((p) => p.subsectionId !== remainderId);
+  const toDebt = debtParts.reduce((s, p) => s + p.amountCents, 0);
+  // What the debts' owners have in the paying account: if it can't cover their part, this week's
+  // spending money is what really paid it (the default then).
+  const ownersHere = debtParts.reduce(
+    (s, p) =>
+      s + Math.max(0, prefill.data?.subsections.find((x) => x.subsectionId === p.subsectionId)?.inFromCents ?? 0),
+    0,
+  );
+  const paidWith: PaidWith = paidWithChoice ?? (ownersHere < toDebt ? 'spending' : 'set_aside');
+  const withSpending = toDebt > 0 && paidWith === 'spending';
+  const key = JSON.stringify([parts, withSpending]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: reported when the parts change
   useEffect(() => {
-    onChange(parts);
+    onChange(parts, withSpending);
   }, [key]);
 
   const borrowed = card.card?.borrowedCents ?? 0;
@@ -67,8 +85,7 @@ export function CardPayment({
 
   if (!prefill.data) return null;
   const names = new Map(prefill.data.subsections.map((s) => [s.subsectionId, s.name]));
-  const debtParts = (parts ?? []).filter((p) => p.subsectionId !== remainderId);
-  const toDebt = debtParts.reduce((s, p) => s + p.amountCents, 0);
+  const owners = [...new Set(debtParts.map((p) => names.get(p.subsectionId) ?? 'Subsection'))].join(', ');
   const extra = amountCents - (prepayCents ?? 0) - toDebt;
   const owedBefore = (prefill.data.debts ?? [])
     .filter((d) => d.subsectionId !== remainderId)
@@ -111,6 +128,32 @@ export function CardPayment({
           </span>
           <span className="text-lg font-semibold tabular-nums">{show(toDebt)}</span>
         </li>
+        {toDebt > 0 && (
+          <li className="flex flex-col gap-2 px-5 py-4">
+            <span className="text-base font-semibold">Paid with</span>
+            <ChoiceCards<PaidWith>
+              label="Paid with"
+              columns={1}
+              value={paidWith}
+              onChange={setPaidWith}
+              options={[
+                {
+                  value: 'spending',
+                  label: "This week's spending money",
+                  description: `Spending money goes down by ${show(toDebt)}. The ${show(toDebt)} ${owners} set aside for this debt is freed.`,
+                },
+                {
+                  value: 'set_aside',
+                  label: 'Money set aside for it',
+                  description:
+                    ownersHere < toDebt
+                      ? `${owners} pays its own debt, but has only ${show(ownersHere)} in ${from.name}: the rest shows as Not sorted yet there.`
+                      : `${owners} pays its own debt. Weekly spending stays the same.`,
+                },
+              ]}
+            />
+          </li>
+        )}
         {extra > 0 && (
           <li className="flex items-center justify-between gap-3 bg-secondary/40 px-5 py-3 text-base">
             <span>More than the debt: extra prepay</span>
@@ -126,8 +169,8 @@ export function CardPayment({
         Choose whose money instead
       </button>
       <Note tone="neutral">
-        The prepay is this week's spending money on {card.name}. Card debt from before is paid by whoever owes it and
-        never counts as this week's spending. Each part comes out of that money in {from.name}.
+        The prepay is this week's spending money on {card.name}. Card debt from before only lowers this week's spending
+        when you pay it with spending money. Each part comes out of that money in {from.name}.
       </Note>
     </section>
   );

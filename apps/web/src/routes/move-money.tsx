@@ -103,6 +103,8 @@ function MoveForm({
     editing?.amount ?? (asked('amount') && from ? centsToInput(Number(asked('amount')), from.currency) : ''),
   );
   const [parts, setParts] = useState<TransferPart[] | null>(null);
+  // M11: a card payment's debt part paid with this week's spending money.
+  const [debtWithSpending, setDebtWithSpending] = useState(false);
   // Paying a card: "What is it for?" (M9), or the full Whose money rows when asked.
   const [chooseWhose, setChooseWhose] = useState(false);
   const [received, setReceived] = useState('');
@@ -155,6 +157,8 @@ function MoveForm({
         amountCents,
         occurredOn,
         parts: whose ? parts : null,
+        debtPaidWithSpending:
+          whose && to.kind === 'credit_card' && !chooseWhose && !asked('subsection') ? debtWithSpending : false,
       });
       return;
     }
@@ -284,9 +288,13 @@ function MoveForm({
             card={to}
             amountCents={amountCents}
             home={home}
-            onChange={setParts}
+            onChange={(p, withSpending) => {
+              setParts(p);
+              setDebtWithSpending(withSpending);
+            }}
             onChooseWhose={() => {
               setParts(null);
+              setDebtWithSpending(false);
               setChooseWhose(true);
             }}
           />

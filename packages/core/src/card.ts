@@ -84,3 +84,21 @@ export function cardPaymentSplit(input: {
   const spending = prepay + (amount - prepay - toDebt);
   return [...(spending > 0 ? [{ subsectionId: input.remainderId, amountCents: spending }] : []), ...debtParts];
 }
+
+/**
+ * M11: the card-debt parts of a payment are paid with this week's spending money instead of the
+ * money set aside for them. The transfer then moves spending money's money onto the card, and an
+ * allocation (spending money → each debtor, held on the card) hands it to the debts. Spending money
+ * goes down by what it paid; each debtor's debt on the card goes down by the same amount.
+ */
+export function payDebtWithSpending(
+  parts: readonly TransferPart[],
+  remainderId: string,
+): { parts: TransferPart[]; allocation: TransferPart[] } {
+  const allocation = parts.filter((p) => p.subsectionId !== remainderId && p.amountCents > 0);
+  const total = parts.reduce((s, p) => s + p.amountCents, 0);
+  return {
+    parts: total > 0 ? [{ subsectionId: remainderId, amountCents: total }] : [],
+    allocation: allocation.map((p) => ({ ...p })),
+  };
+}

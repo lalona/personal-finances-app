@@ -205,9 +205,26 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Repository tests: confirming pre-filled splits that don't match places them as they are, with each account's difference in Unassigned there and Unassigned's total unchanged; a subsection whose split doesn't add up is still refused; Fix the split can leave the rest unsorted too.
 - Playwright: Fix the split with the emergency fund said to be in an empty Savings → "Confirm, leave the rest unsorted" → Savings shows "Not sorted yet".
 
+## M11. Paying card debt with this week's spending money ✅
+
+**Goal:** a card payment's debt part can be paid with this week's spending money, not only with the money set aside for the debt. In practice the weekly money in the paying account often pays old card debt; recording it as the debt owner's money left weekly spending unchanged and the paying account with a "Not sorted yet" gap.
+
+**Rules**
+- Under **Pay down card debt**, **Paid with** offers:
+  - **This week's spending money:** spending money goes down by the debt part; the money the debt's owner had set aside for it is freed (for a starting card debt, Unassigned goes up by the same amount).
+  - **Money set aside for it:** the debt's owner pays, as in M9. Weekly spending doesn't change.
+- **Default:** spending money when the owners have less in the paying account than their part of the payment; otherwise the money set aside for it.
+- **Ledger:** the transfer moves spending money's money onto the card (subsection totals unchanged), and a **child allocation** (spending money → each debt owner, held on the card) hands it to the debts. Undoing the payment undoes both. A debt part can't exceed what that owner owes on the card.
+- The prepay part and the week-close top-up are unchanged.
+
+**Done when**
+- Core: `payDebtWithSpending` tests.
+- Repository: $100 prepay + $159 of a starting debt paid with spending money → spending money −$159, Unassigned +$159, $100 prepaid on the card, $256.53 debt from before; undo restores everything; paying more than is owed is refused; without the option, nothing changes from M9.
+- Playwright: choosing "This week's spending money" lowers the week's money by the debt part.
+
 ## What's next
 
-Nothing planned yet. New milestones go here, starting with M11.
+Nothing planned yet. New milestones go here, starting with M12.
 
 ## Later (not v1)
 
