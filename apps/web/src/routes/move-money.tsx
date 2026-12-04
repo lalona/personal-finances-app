@@ -6,7 +6,7 @@ import { convert, formatRate, type IsoDate, impliedRate, parseMoney, type Transf
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDown } from 'lucide-react';
 import { useId, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { Field, MoneyInput, NativeSelect, SaveError, Segmented } from '@/components/form';
 import { BottomBar, FormHeader, LoadError, Loading, Page } from '@/components/screen';
 import { Button } from '@/components/ui/button';
@@ -24,6 +24,7 @@ import { centsToInput, formatAmount } from '@/lib/format';
 import { useAccounts, usePlan, usePlanningRates, useSave } from '@/lib/queries';
 import { moneyPlaces, planningRate } from '@/lib/rates';
 import { cn } from '@/lib/utils';
+import { CardPayment } from './card-payment';
 import { WhoseMoney } from './whose-money';
 
 type Mode = 'between' | 'convert';
@@ -102,6 +103,8 @@ function MoveForm({
     editing?.amount ?? (asked('amount') && from ? centsToInput(Number(asked('amount')), from.currency) : ''),
   );
   const [parts, setParts] = useState<TransferPart[] | null>(null);
+  // Paying a card: "What is it for?" (M9), or the full Whose money rows when asked.
+  const [chooseWhose, setChooseWhose] = useState(false);
   const [received, setReceived] = useState('');
   const fromPlaces = from ? moneyPlaces(plan, from.currency) : [];
   const toPlaces = to ? moneyPlaces(plan, to.currency) : [];
@@ -244,6 +247,7 @@ function MoveForm({
                   onChange={(e) => {
                     setToChoice(e.target.value);
                     setPutChoice('');
+                    setChooseWhose(false);
                   }}
                 >
                   {targets.map(accountOption)}
@@ -273,7 +277,20 @@ function MoveForm({
           </div>
         </section>
 
-        {whose && from && to && amountCents ? (
+        {whose && from && to && amountCents && to.kind === 'credit_card' && !chooseWhose && !asked('subsection') ? (
+          <CardPayment
+            key={`${from.id}-${to.id}`}
+            from={from}
+            card={to}
+            amountCents={amountCents}
+            home={home}
+            onChange={setParts}
+            onChooseWhose={() => {
+              setParts(null);
+              setChooseWhose(true);
+            }}
+          />
+        ) : whose && from && to && amountCents ? (
           <WhoseMoney
             fromId={from.id}
             fromName={from.name}
@@ -285,6 +302,14 @@ function MoveForm({
             initialSubsectionId={asked('subsection') || null}
             onChange={setParts}
           />
+        ) : mode === 'between' && !plan.placed && to?.kind === 'credit_card' ? (
+          <p className="rounded-2xl bg-secondary p-4 text-base text-muted-foreground">
+            Only where the money sits changes. To say how much of a card payment is this week's prepay and how much pays
+            older card debt, first finish{' '}
+            <Link to="/placement" className="font-semibold text-primary underline">
+              Where is your money?
+            </Link>
+          </p>
         ) : mode === 'between' ? (
           <p className="rounded-2xl bg-secondary p-4 text-base text-muted-foreground">
             Only where the money sits changes. Your subsections and spending money stay exactly the same.

@@ -64,9 +64,8 @@ export function advanceDueDate(due: IsoDate, cadence: Cadence): IsoDate {
 }
 
 /**
- * The week-close card payment suggestion (data-model.md, "Card status"): prepay − card balance,
- * which is what was borrowed plus the prepay when the card is negative. Without a prepay, what
- * is owed. Never negative.
+ * The week-close card payment suggestion before M9: prepay − card balance. Kept for callers that
+ * have no shares; prefer `cardTopUpCents` (card.ts), which uses spending money's share.
  */
 export function cardTopUp(prepayCents: number | null, balanceCents: number): number {
   return Math.max(0, (prepayCents ?? 0) - balanceCents);

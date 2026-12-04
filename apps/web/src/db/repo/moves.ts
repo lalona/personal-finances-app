@@ -51,6 +51,10 @@ export interface TransferPrefill {
   isCardPayment: boolean;
   /** Every subsection with money in either account, for the rows and "Add a subsection". */
   subsections: { subsectionId: string; name: string; inFromCents: number; owedOnToCents: number }[];
+  /** The currency's spending money (M9: a card payment's prepay part is its money). */
+  remainderId: string | null;
+  /** What each subsection owes on the to card, for the M9 "what is it for" split. Empty otherwise. */
+  debts: CardDebt[];
 }
 
 /** The "Whose money" pre-fill for Move money (plan/money-locations.md, "Moving money"). */
@@ -65,7 +69,8 @@ export async function getTransferPrefill(input: {
     db.select().from(location).where(eq(location.id, input.fromLocationId)).get(),
     db.select().from(location).where(eq(location.id, input.toLocationId)).get(),
   ]);
-  if (!from || !to || from.currency !== to.currency) return { parts: [], isCardPayment: false, subsections: [] };
+  if (!from || !to || from.currency !== to.currency)
+    return { parts: [], isCardPayment: false, subsections: [], remainderId: null, debts: [] };
   const [shares, kept, subs, pools] = await Promise.all([
     loadShares(ctx.householdId),
     loadKeptIn(ctx.householdId),
@@ -100,7 +105,7 @@ export async function getTransferPrefill(input: {
       inFromCents: shares.get(s.id)?.get(from.id) ?? 0,
       owedOnToCents: debts.find((d) => d.subsectionId === s.id)?.owedCents ?? 0,
     }));
-  return { parts, isCardPayment, subsections: rows };
+  return { parts, isCardPayment, subsections: rows, remainderId: pools.remainderId, debts };
 }
 
 /**

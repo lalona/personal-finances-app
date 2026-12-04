@@ -160,9 +160,40 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Undoing an entry written before the placement places its reversal like a new entry: in the accounts on its location lines, and any rest in spending money.
 - Migration `0006` rebuilds `entry` for the new kind. The migration runner turns foreign keys off around migrations and checks them before committing.
 
+## M9. Card payments: prepay vs debt ✅
+
+**Goal:** a credit card's status reflects this week's spending only, and a card payment says what it's for. Today the Spending screen reads the card's whole balance, so debt from before (a starting balance, or debt kept on the card) shows as "borrowed from next week", and the week-close top-up pays the oldest debt first instead of spending money's.
+
+**Rules**
+- **Card status comes from spending money's share on the card** (M8 shares), not from the card's balance:
+  - spending money's share > 0: **prepaid left**;
+  - spending money's share < 0: **borrowed from next week** (and the self-imposed cap applies to this amount);
+  - every other subsection's share below zero: **card debt from before**, listed by subsection. It's already covered by that subsection's (or Unassigned's) money elsewhere, so it never touches spending money.
+- **Before a household is placed** (`placed_at` NULL) the app can't tell the two apart: the card shows **Owed $X** with no "borrowed" or "prepaid used up" wording, and a link to Where is your money?
+- **Week-close top-up** = `prepay − spending money's share on the card` (never negative). It is paid **entirely as spending money's** money (from its share in the paying account). Before placement: `prepay − card balance`, as before.
+- **Paying a card** (Move money, to a credit card, once placed) asks **what it's for**:
+  - **Prepay this week's spending**: spending money's money. Pre-filled with the top-up above, capped at the amount.
+  - **Pay down card debt**: the rest of the amount, split over the subsections that owe on the card (spending money excluded), oldest first (`cardPaymentParts`). Anything beyond what they owe goes to spending money (extra prepay).
+  - **Choose whose money** switches to the M8 "Whose money pays it" rows for full control.
+  - Each part comes out of that subsection's money in the paying account, like every transfer.
+- The card never claims a prepay that wasn't made (see "Decided while building" for the wording).
+
+**Done when**
+- Core unit tests: card status (prepaid, borrowed, debt from before, cap on the borrowed part, before placement) and the payment split (prepay part, debt part oldest first, rest to spending money).
+- Repository tests: a card with a starting debt and a prepay shows the prepay as prepaid and the starting debt as debt from before; the week-close top-up credits spending money's share only.
+- Playwright: pay a card with a starting debt as $100 prepay + $159 debt; the Spending screen shows "$100.00 of $100.00 prepaid left" and the debt from before.
+- `data-model.md` ("Card status") and `current-state.md` updated.
+
+**Decided while building:**
+- The payment row is labelled **This week's spending** rather than "Prepay": when spending money has borrowed on the card, the same amount first clears that ("Clears the $50.00 spending money borrowed and prepays $100.00").
+- Spending money's share at exactly zero reads **"Nothing prepaid on <card>"**, and borrowing shows "Nothing prepaid left", instead of "Prepaid $X used up", which claimed a prepay that may never have been made.
+- The account row's cap bar now measures borrowing only, so a card added with a starting debt shows 0% of its cap used; "Pay $X / wk to clear it" still uses everything owed.
+- Move money opened from a subsection's **Move** button (a `subsection` in the URL) keeps the M8 "Whose money" rows; the M9 split is the default only for a plain card payment.
+- The week-close top-up writes spending money's money only (it used to pay the oldest debt on the card first).
+
 ## What's next
 
-Nothing planned yet. New milestones go here, starting with M9.
+Nothing planned yet. New milestones go here, starting with M10.
 
 ## Later (not v1)
 

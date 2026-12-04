@@ -10,6 +10,7 @@ import { BackHeader, Card, List, LoadError, Loading, Page, SectionTitle } from '
 import { buttonVariants } from '@/components/ui/button';
 import { UnassignedBanner } from '@/components/unassigned-banner';
 import type { AccountSummary, SpendingItem, SpendingPeriod } from '@/db/repo';
+import { cardText } from '@/lib/card-text';
 import { formatAmount, formatDate, periodNoun } from '@/lib/format';
 import { useAccounts, useIncomeSources, usePlan, useSpending } from '@/lib/queries';
 import { cn } from '@/lib/utils';
@@ -184,23 +185,8 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 function CardTile({ card, show, noun }: { card: AccountSummary; show: (c: number) => string; noun: string }) {
-  const prepay = card.card?.prepayCents ?? null;
-  const cap = card.card?.selfCapCents ?? null;
-  const balance = card.balanceCents;
-  const borrowing = balance < 0;
-  const title = borrowing
-    ? `${show(-balance)} borrowed from next ${noun}`
-    : prepay
-      ? `${show(balance)} of ${show(prepay)} prepaid left`
-      : `${show(balance)} on the card`;
-  const detail = borrowing
-    ? [
-        prepay ? `Prepaid ${show(prepay)} used up` : null,
-        cap ? (-balance <= cap ? `still within your ${show(cap)} cap` : `over your ${show(cap)} cap`) : null,
-      ]
-    : balance === 0 && prepay
-      ? [`More card spends are borrowed from next ${noun}`, cap ? `cap ${show(cap)}` : null]
-      : [card.name, cap ? `your cap ${show(cap)}` : null];
+  const { title, details, borrowing } = cardText(card, show, noun);
+  const detail = details;
   return (
     <div
       className={cn(
@@ -216,7 +202,7 @@ function CardTile({ card, show, noun }: { card: AccountSummary; show: (c: number
       </span>
       <div className="flex flex-col">
         <span className={cn('text-lg font-semibold', borrowing && 'text-warning')}>{title}</span>
-        <span className="text-sm text-muted-foreground">{detail.filter(Boolean).join(' · ')}</span>
+        <span className="text-sm text-muted-foreground">{detail.join(' · ')}</span>
       </div>
     </div>
   );

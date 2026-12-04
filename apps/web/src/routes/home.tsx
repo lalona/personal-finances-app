@@ -25,6 +25,7 @@ import { SyncChip } from '@/components/sync-chip';
 import { buttonVariants } from '@/components/ui/button';
 import { UnassignedBanner } from '@/components/unassigned-banner';
 import type { AccountSummary, PlanOverview, SubsectionPlan } from '@/db/repo';
+import { cardText } from '@/lib/card-text';
 import { describeIncome, describeSubsectionPlan } from '@/lib/describe';
 import { formatAmount, formatDate, periodNoun } from '@/lib/format';
 import {
@@ -298,7 +299,6 @@ function SpendingCard({
   const available = s ? s.availableCents + s.addedCents : 0;
   const over = !!s && s.leftCents < 0;
   const card = accounts.find((a) => a.currency === currency && a.kind === 'credit_card');
-  const prepay = card?.card?.prepayCents ?? null;
   return (
     <Link
       to={`/spending?currency=${currency}`}
@@ -331,15 +331,7 @@ function SpendingCard({
               }}
             />
           </span>
-          {card && (
-            <span className="text-base">
-              {card.balanceCents < 0
-                ? `Card: ${show(-card.balanceCents)} borrowed from next ${noun}`
-                : prepay
-                  ? `Card: ${show(card.balanceCents)} of ${show(prepay)} prepaid left`
-                  : `Card: ${show(card.balanceCents)} on it`}
-            </span>
-          )}
+          {card && <span className="text-base">Card: {cardText(card, show, noun).title}</span>}
         </>
       ) : (
         <span className="text-lg">Not started · log &amp; allocate this {noun}'s paycheck to start it</span>

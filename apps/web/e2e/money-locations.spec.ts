@@ -149,9 +149,11 @@ test('paying the card is filled in with whose money was spent on it', async ({ p
   await selectAccount(page, 'From', 'Checking');
   await page.getByLabel('Amount (USD)').fill('50');
   await selectAccount(page, 'To', 'Visa');
-  await expect(page.getByRole('heading', { name: 'Whose money pays it' })).toBeVisible();
-  await expect(page.getByLabel('Spending money')).toHaveValue('50.00');
-  await expect(page.getByText('Owes $50.00 on Visa')).toBeVisible();
+  // M9: a card payment says what it's for. Spending money borrowed the $50, so it all goes there.
+  await expect(page.getByRole('heading', { name: 'What is this payment for?' })).toBeVisible();
+  await expect(page.getByLabel("This week's spending")).toHaveValue('50.00');
+  await expect(page.getByText('Clears the $50.00 spending money borrowed')).toBeVisible();
+  await expect(page.getByTestId('debt-parts')).toHaveText('No card debt from before');
   await page.getByRole('button', { name: 'Pay $50.00 to Visa' }).click();
   await expect(page.getByRole('heading', { name: 'Accounts' })).toBeVisible();
 

@@ -1,5 +1,13 @@
 /** Locations ("accounts" in the UI): where money physically sits, one currency each. */
-import { buildAccountOpeningBalance, buildPlacement, cardStatus, type IsoDate, newId, today } from '@sfa/core';
+import {
+  buildAccountOpeningBalance,
+  buildPlacement,
+  cardStatus,
+  cardTopUpCents,
+  type IsoDate,
+  newId,
+  today,
+} from '@sfa/core';
 import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { db } from '@/db/client';
 import {
@@ -328,6 +336,10 @@ export interface AccountSummary {
         selfCapCents: number | null;
         payoffWeeks: number | null;
         prepayCents: number | null;
+        /** Subsections other than spending money that owe on the card: debt from before (M9). */
+        debtsBefore: { subsectionId: string; name: string; owedCents: number }[];
+        /** What the week-close payment would pay to refill spending money's prepay (M9). */
+        topUpCents: number;
       })
     | null;
 }
@@ -361,8 +373,30 @@ export async function getAccounts(): Promise<AccountSummary[]> {
     .where(eq(reconciliation.householdId, ctx.householdId))
     .orderBy(desc(reconciliation.asOf), desc(reconciliation.id))
     .all();
+  // Card status reads spending money's share on each card once money is placed (M9).
+  const hasCard = rows.some((r) => r.location.kind === 'credit_card');
+  const shares = hasCard && ctx.placed ? await loadShares(ctx.householdId) : null;
+  const subs =
+    shares !== null
+      ? await db
+          .select({ id: subsection.id, name: subsection.name, role: subsection.role, currency: subsection.currency })
+          .from(subsection)
+          .where(eq(subsection.householdId, ctx.householdId))
+          .all()
+      : [];
+  const remainderOf = (currency: string) => subs.find((s) => s.role === 'remainder' && s.currency === currency)?.id;
+  const cardShares = (loc: LocationRow) => {
+    if (shares === null) return { spending: null, debts: [] };
+    const remainderId = remainderOf(loc.currency);
+    const debts = subs
+      .filter((s) => s.id !== remainderId && (shares.get(s.id)?.get(loc.id) ?? 0) < 0)
+      .map((s) => ({ subsectionId: s.id, name: s.name, owedCents: -(shares.get(s.id)?.get(loc.id) ?? 0) }))
+      .sort((a, b) => b.owedCents - a.owedCents);
+    return { spending: remainderId ? (shares.get(remainderId)?.get(loc.id) ?? 0) : 0, debts };
+  };
   return rows.map(({ location: loc, balanceCents }) => {
     const count = counts.find((c) => c.locationId === loc.id);
+    const onCard = loc.kind === 'credit_card' ? cardShares(loc) : null;
     return {
       id: loc.id,
       name: loc.name,
@@ -381,10 +415,12 @@ export async function getAccounts(): Promise<AccountSummary[]> {
       card:
         loc.kind === 'credit_card'
           ? {
-              ...cardStatus(balanceCents, loc.selfCapCents, loc.payoffWeeks),
+              ...cardStatus(balanceCents, loc.selfCapCents, loc.payoffWeeks, onCard?.spending ?? null),
               selfCapCents: loc.selfCapCents,
               payoffWeeks: loc.payoffWeeks,
               prepayCents: loc.prepayCents,
+              debtsBefore: onCard?.debts ?? [],
+              topUpCents: cardTopUpCents(loc.prepayCents, balanceCents, onCard?.spending ?? null),
             }
           : null,
     };

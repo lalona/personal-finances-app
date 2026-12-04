@@ -108,6 +108,8 @@ test('adds a card account with its own cap', async ({ page }) => {
   await page.getByLabel(/Prepay/).fill('100');
   await expect(page.getByText(/Card spends up to \$100\.00 a week are already paid for/)).toBeVisible();
   await page.getByRole('button', { name: 'Add account' }).click();
-  await expect(page.getByText('28% of your cap used')).toBeVisible();
+  // M9: what the card owed when it was added is debt from before, not borrowing; the cap measures
+  // only what spending money borrows on the card.
+  await expect(page.getByText('0% of your cap used')).toBeVisible();
   await expect(page.getByText('Pay $28.47 / wk to clear it')).toBeVisible();
 });

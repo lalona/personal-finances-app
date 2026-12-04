@@ -167,7 +167,8 @@ function LogSpendForm({
   const amountError = touched && (cents === null || cents <= 0) ? 'Enter what you spent, like 42.50' : undefined;
   const location = locations.find((l) => l.id === locationId);
   const card = location?.kind === 'credit_card' ? location : null;
-  const cardLeft = card ? Math.max(0, card.balanceCents) : 0;
+  // Spending money's prepay left on the card (M9); before placement, a positive balance.
+  const cardLeft = card?.card?.prepaidCents ?? 0;
 
   const shortfallCheck = useShortfall();
   const submit = async (takeFromOtherAccounts = false) => {
