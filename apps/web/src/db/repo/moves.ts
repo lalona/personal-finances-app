@@ -3,11 +3,14 @@
  * money sits changes), or from one currency to another, where the planned money moves too.
  */
 import {
+  buildAllocation,
   buildConversion,
   buildTransfer,
   type CardDebt,
   cardPaymentParts,
   type IsoDate,
+  newId,
+  payDebtWithSpending,
   type TransferPart,
   transferParts,
 } from '@sfa/core';
@@ -15,7 +18,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { entry, entryLine, location, subsection } from '@/db/schema';
 import { RepoError, requireContext } from './context';
-import { writeEntry } from './entries';
+import { writeEntries, writeEntry } from './entries';
 import { ensureMainAccounts, loadKeptIn, loadShares } from './places';
 import { ensureCurrencyPools } from './pools';
 
@@ -134,6 +137,11 @@ export async function defaultTransferParts(input: {
 /**
  * A transfer between two locations of the same currency. Subsection balances are unchanged;
  * once money is placed, `parts` says whose money moves (default: `defaultTransferParts`).
+ *
+ * M11: paying a credit card with `debtPaidWithSpending`, the parts that pay other subsections'
+ * debt on the card are paid with this week's spending money instead. The transfer then moves only
+ * spending money's money, and a child allocation (spending money → each debtor, on the card) hands
+ * it to the debts, so spending money goes down and undoing the payment undoes both.
  */
 export async function transferMoney(input: {
   fromLocationId: string;
@@ -141,6 +149,8 @@ export async function transferMoney(input: {
   amountCents: number;
   occurredOn: IsoDate;
   parts?: TransferPart[] | null;
+  /** Paying a card: pay the debt parts with this week's spending money (M11). */
+  debtPaidWithSpending?: boolean;
   note?: string | null;
 }): Promise<string> {
   const from = await own(
@@ -154,6 +164,52 @@ export async function transferMoney(input: {
   if (from.id === to.id) throw new RepoError('Choose two different accounts');
   if (from.currency !== to.currency)
     throw new RepoError('Both accounts must be in the same currency; use Change currency');
+  const parts = await partsFor(input);
+  if (input.debtPaidWithSpending) {
+    const ctx = await requireContext();
+    if (!ctx.placed) throw new RepoError('Finish "Where is your money?" first');
+    if (to.kind !== 'credit_card') throw new RepoError('Only a card payment can pay card debt');
+    const pools = await ensureCurrencyPools(to.currency, ctx.householdId);
+    const paid = payDebtWithSpending(parts, pools.remainderId);
+    const owed = new Map((await getCardDebts(to.id)).map((d) => [d.subsectionId, d.owedCents]));
+    for (const part of paid.allocation) {
+      if (part.amountCents > (owed.get(part.subsectionId) ?? 0)) {
+        throw new RepoError('Spending money can only pay what is owed on the card');
+      }
+    }
+    const transferId = newId();
+    await writeEntries([
+      {
+        id: transferId,
+        draft: buildTransfer({
+          occurredOn: input.occurredOn,
+          currency: from.currency,
+          fromLocationId: from.id,
+          toLocationId: to.id,
+          amountCents: input.amountCents,
+          parts: paid.parts,
+          note: input.note ?? null,
+        }),
+      },
+      ...(paid.allocation.length > 0
+        ? [
+            {
+              draft: buildAllocation({
+                occurredOn: input.occurredOn,
+                currency: to.currency,
+                fromSubsectionId: pools.remainderId,
+                to: paid.allocation,
+                parentEntryId: transferId,
+                note: `Card debt on ${to.name}, paid with spending money`,
+              }),
+              // Spending money's money is on the card now: that's where it pays the debts.
+              prefer: to.id,
+            },
+          ]
+        : []),
+    ]);
+    return transferId;
+  }
   return writeEntry(
     buildTransfer({
       occurredOn: input.occurredOn,
@@ -161,7 +217,7 @@ export async function transferMoney(input: {
       fromLocationId: from.id,
       toLocationId: to.id,
       amountCents: input.amountCents,
-      parts: await partsFor(input),
+      parts,
       note: input.note ?? null,
     }),
   );

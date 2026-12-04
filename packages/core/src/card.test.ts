@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cardPaymentSplit, cardStatus, cardTopUpCents } from './card';
+import { cardPaymentSplit, cardStatus, cardTopUpCents, payDebtWithSpending } from './card';
 
 describe('cardStatus', () => {
   it('Visa owing $85.40 with a $300 cap, cleared in 3 weeks (mockup: Accounts)', () => {
@@ -101,5 +101,25 @@ describe('cardPaymentSplit', () => {
   it('caps the prepay at the amount and always adds up', () => {
     const parts = cardPaymentSplit({ amountCents: 5000, prepayCents: 10000, debts, remainderId: 'spending' });
     expect(parts).toEqual([{ subsectionId: 'spending', amountCents: 5000 }]);
+  });
+});
+
+describe('payDebtWithSpending (M11)', () => {
+  it('$100 prepay + $159 of Unassigned’s card debt, all paid with spending money', () => {
+    const parts = [
+      { subsectionId: 'spending', amountCents: 10000 },
+      { subsectionId: 'unassigned', amountCents: 15900 },
+    ];
+    expect(payDebtWithSpending(parts, 'spending')).toEqual({
+      parts: [{ subsectionId: 'spending', amountCents: 25900 }],
+      allocation: [{ subsectionId: 'unassigned', amountCents: 15900 }],
+    });
+  });
+
+  it('only a prepay: nothing to hand over', () => {
+    expect(payDebtWithSpending([{ subsectionId: 'spending', amountCents: 5000 }], 'spending')).toEqual({
+      parts: [{ subsectionId: 'spending', amountCents: 5000 }],
+      allocation: [],
+    });
   });
 });
