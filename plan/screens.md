@@ -74,3 +74,19 @@ Routes are hash URLs (`/#/spending`). `:id` params are UUIDv7 strings.
 | [SetupAccounts](./mockups/SetupAccounts.png) | `/setup/accounts` | M2 | Step 2 |
 | [SetupSubsections](./mockups/SetupSubsections.png) | `/setup/subsections` | M2 | Step 3 |
 | [StartingBalances](./mockups/StartingBalances.png) | `/setup/balances` | M2 | Step 4; also reachable later per currency |
+
+## Where the money sits (M8)
+
+See [`money-locations.md`](./money-locations.md). These change existing screens, except AccountDetail and WhereIsMoney.
+
+| Mockup | Route | Milestone | Notes |
+| --- | --- | --- | --- |
+| [M8Home](./mockups/M8Home.png) | `/` | M8 | Suggested moves in "Due now", grouped by destination, Done / Skip per subsection. Before the one-time placement: "Finish setting up where your money is" |
+| [AllocateMoves](./mockups/AllocateMoves.png) | `/allocate/:incomeSourceId` | M8 | After confirming, when money landed outside a main account: "Next: move the money", then Go to Home |
+| [SubsectionPlaces](./mockups/SubsectionPlaces.png) | `/subsections/:id` | M8 | "Where it is": split by account, out-of-place money with Move (opens `/move` pre-filled) |
+| [EditKeptIn](./mockups/EditKeptIn.png) | `/subsections/new`, `/subsections/:id/edit` | M8 | "Kept in" and "Also keep money in"; shown when the currency has more than one account. `#kept-in` jumps to it |
+| [AccountDetail](./mockups/AccountDetail.png) | `/accounts/:id` | M8 | What's in it, by subsection; Move money; Fix the split. From "What's in it" on the account row |
+| [ExpenseShortfall](./mockups/ExpenseShortfall.png) | sheet over `/expense` and `/spending/log` | M8 | Paying from an account where the subsection has too little |
+| [MoveCardPayment](./mockups/MoveCardPayment.png) | `/move` | M8 | Whose money moves / pays it, pre-filled. Also takes `from`, `to`, `amount`, `subsection` in the URL |
+| [WhereIsMoney](./mockups/WhereIsMoney.png) | `/placement`, `/placement?currency=XXX`, `/placement?setup=1` | M8 | One-time placement for data from before M8; last setup step when a currency has more than one account; Fix the split for one currency |
+| Settings (no new mockup) | `/settings` | M8 | "Main accounts": spending money's and Unassigned's, per currency with more than one account |

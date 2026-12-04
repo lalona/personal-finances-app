@@ -34,6 +34,11 @@ erDiagram
     entry ||--|{ entry_line : "two or more"
     entry_line }o--o| subsection : "planned side"
     entry_line }o--o| location : "physical side"
+    entry_line }o--o| location : "held in (subsection lines)"
+    subsection ||--o{ subsection_location : "kept in"
+    subsection_location }o--|| location : account
+    pending_move }o--|| entry : "suggested by"
+    pending_move }o--|| subsection : "whose money"
     entry }o--o| loan : "draws, repayments"
     loan ||--|{ loan_lender : lenders
     loan }o--|| subsection : borrower
@@ -42,7 +47,7 @@ erDiagram
     reconciliation_balance }o--|| location : counts
 ```
 
-Subsections and locations don't reference each other: they meet in `entry_line`, which points at either a subsection or a location and carries its currency. **Planned for M8:** each subsection line will also record the account its money is held in, and subsections get a main account; see [`money-locations.md`](./money-locations.md). Until M8 ships, this page describes the current model. Every table also carries `household_id`.
+Subsections and locations meet in `entry_line`, which points at either a subsection or a location and carries its currency. Since M8 each subsection line also records the account its money is **held in**, so the app knows each subsection's money per account (its *shares*), and each subsection has a main account it is *kept in* (`subsection_location`). See "Where the money sits" below and [`money-locations.md`](./money-locations.md) for the feature. Every table also carries `household_id`.
 
 ## Ownership and settings
 
@@ -57,6 +62,7 @@ v1 creates one household with one owner member. The tables exist now so adding a
 | `home_currency` | TEXT | ISO 4217, e.g. `USD`. Used for totals across currencies |
 | `weeks_per_month` | TEXT | `'4'` (default, builds a buffer) or `'4.3'`. Stored as text to keep it exact |
 | `week_starts_on` | INTEGER | 1 = Monday … 7 = Sunday. Anchors the weeks of subsections funded by hand and the week shown on Home. Spending weeks follow the spending-period income source's own anchor and cadence |
+| `placed_at` | TEXT | Nullable. When the household's money was first placed in accounts (M8). NULL = a household from before M8 that hasn't confirmed "Where is your money?" yet: its subsection lines stay unplaced and the app works as before. New households are placed when they are created |
 | `created_at`, `updated_at` | TEXT | |
 
 **`member`**
@@ -176,7 +182,14 @@ Rates used on actual conversions and payments are also stored on the entry lines
 
 Every movement of money is one `entry` with two or more `entry_line` rows. Each line moves an amount in or out of either a **subsection** (where money is planned) or a **location** (where money physically sits). Keeping both sides in one ledger is what makes reconciliation possible.
 
-**The balancing rule:** within one entry, for each currency, the subsection lines and the location lines change by the same total. Your planned money and your physical money in each currency therefore always agree, and any gap at reconciliation is something that happened outside the app.
+**The location rule:** within one entry, **for each location**, the subsection lines held in that location (`held_location_id`) add up to that location's own lines. Each account's balance therefore always equals the sum of the subsection shares in it, and any gap at reconciliation is something that happened outside the app. It implies the older **balancing rule**: for each currency, the subsection lines and the location lines change by the same total. Core `validateEntry` checks both before anything is written:
+
+- If any subsection line in an entry is held, all of them must be.
+- Only subsection lines are held; location lines leave `held_location_id` NULL.
+- A `placement` has no location lines, and nets to zero per subsection and per account (the migration's placement is the exception, below).
+- A `transfer` with subsection lines nets to zero per subsection: moving money between accounts never changes how much a subsection has.
+
+Lines of a household from before M8 (`household.placed_at` NULL) are unplaced: `held_location_id` NULL, and only the balancing rule applies. Once a household is placed, the repositories refuse a new subsection line without a held account.
 
 **The currency rule:** a line's amount is in the currency of its subsection or location. Money changes currency only through a `conversion` (or a cross-currency loan), which records the actual rate.
 
@@ -214,25 +227,27 @@ Every movement of money is one `entry` with two or more `entry_line` rows. Each 
 | `orig_amount_cents` | INTEGER | Nullable. When paid or converted in another currency: the amount in that currency |
 | `orig_currency` | TEXT | |
 | `rate_e8` | INTEGER | The actual rate used, × 10⁸, as units of the line's `currency` per one `orig_currency` (*from* = `orig_currency`, *to* = the line's currency). The amounts are what count; the rate is worked out from them (`impliedRate`) and kept for history |
+| `held_location_id` | TEXT | Subsection lines only: → `location`, same currency, the account this money is in. NULL on location lines and on lines written before the household was placed. Indexed with `subsection_id` |
 
-**Entry kinds and the lines each one writes**
+**Entry kinds and the lines each one writes.** The last column says where the subsection lines are held once the household is placed.
 
-| Kind | Subsection lines | Location lines |
-| --- | --- | --- |
-| `income` | that currency's remainder + (no income source: that currency's **unassigned** +) | receiving location + |
-| `allocation` | remainder (or unassigned) −, each destination subsection + (sums to zero). Also used to close a week: leftover remainder −, chosen subsection + | none |
-| `expense` | paying subsection(s) − | paying location(s) − (a card's balance goes more negative) |
-| `transfer` | none | from location −, to location + (same currency) |
-| `conversion` | source subsection − in currency A, destination subsection + in currency B | location − in A, location + in B; the B lines carry the actual rate |
-| `loan_draw` | lender subsection(s) −, borrower subsection + | only when currencies differ: same as a conversion |
-| `loan_repayment` | payer subsection −, lender subsection(s) + | only when currencies differ |
-| `adjustment` | that currency's remainder − | the location with the gap − |
-| `opening_balance` | **Account:** that currency's unassigned + (− for a card that starts out owing). **Subsection:** unassigned −, subsection + (sums to zero) | **Account:** the new location + (− when owing). **Subsection:** none |
-| `reversal` | every line of the reversed entry, signs flipped (original amounts too) | same |
+| Kind | Subsection lines | Location lines | Held in |
+| --- | --- | --- | --- |
+| `income` | that currency's remainder + (no income source: that currency's **unassigned** +) | receiving location + | the receiving location |
+| `allocation` | remainder (or unassigned) −, each destination subsection + (sums to zero). Also used to close a week: leftover remainder −, chosen subsection + | none | the source's share in the account the income landed in first, then its other shares, largest first; each destination line takes the same accounts. Can create suggested moves (`pending_move`) |
+| `expense` | paying subsection(s) − | paying location(s) − (a card's balance goes more negative) | the paying location. A shortfall there can be covered by a `placement` swap written with it (see "Where the money sits") |
+| `transfer` | whose money moves: each subsection − held in the from location, + held in the to location (nets to zero per subsection). None before the household is placed | from location −, to location + (same currency) | the from and to locations |
+| `conversion` | source subsection − in currency A, destination subsection + in currency B | location − in A, location + in B; the B lines carry the actual rate | the location lines' accounts |
+| `loan_draw` | lender subsection(s) −, borrower subsection + | only when currencies differ: same as a conversion | the location lines' accounts; with no location lines, the lender's shares (largest first) and the borrower in the same accounts |
+| `loan_repayment` | payer subsection −, lender subsection(s) + | only when currencies differ | as `loan_draw` |
+| `adjustment` | that currency's remainder − | the location with the gap − | the counted location |
+| `opening_balance` | **Account:** that currency's unassigned + (− for a card that starts out owing). **Subsection:** unassigned −, subsection + (sums to zero) | **Account:** the new location + (− when owing). **Subsection:** none | **Account:** the new location. **Subsection:** the subsection's main account, taken from unassigned's share there first |
+| `placement` | each subsection's shares, re-labelled: − in one account, + in another | none | any accounts in the currency; each subsection and each account nets to zero. Nothing moves physically |
+| `reversal` | every line of the reversed entry, signs flipped (original amounts too) | same | the same accounts as the reversed lines |
 
 A reversal keeps the reversed entry's `occurred_on`, so sums by date net to zero. An entry is reversed at most once, and a reversal is never reversed: to undo an undo, enter the entry again. `entry` and `entry_line` have `created_at` but no `updated_at` or `archived_at`, and database triggers refuse any `UPDATE` or `DELETE` on them.
 
-**Edit and undo (History).** Undo writes a reversal of the entry and of every entry that points to it, or to a version it replaced, through `parent_entry_id` and is not reversed yet (a paycheck and its allocation, a bill and its "cover from spending money" allocation), children first, in one transaction. Undoing a bill payment also puts back its side effects: `next_due_date` returns to `previous_due_date` while it still holds the date this payment set, and the estimate returns to `previous_estimate_cents` while it still equals `raised_estimate_cents`; anything changed since is left alone, and the undo says so. Undoing an adjustment reopens that account's gap in its count. Edit is offered for spends, bill payments, transfers and unexpected money: it writes the reversal plus a new entry with `replaces_entry_id` set, keeping the old `estimate_cents` and the side-effect columns (an edit doesn't change the due date, the estimate or the cover). Other kinds (paychecks and their allocations, conversions, loans, counts, starting balances) are undone and entered again.
+**Edit and undo (History).** Undoing an entry also updates its suggested moves: pending moves it created become `skipped`, and a move whose Done transfer is undone becomes `pending` again. The one-time placement (below) can't be undone. Undo writes a reversal of the entry and of every entry that points to it, or to a version it replaced, through `parent_entry_id` and is not reversed yet (a paycheck and its allocation, a bill and its "cover from spending money" allocation), children first, in one transaction. Undoing a bill payment also puts back its side effects: `next_due_date` returns to `previous_due_date` while it still holds the date this payment set, and the estimate returns to `previous_estimate_cents` while it still equals `raised_estimate_cents`; anything changed since is left alone, and the undo says so. Undoing an adjustment reopens that account's gap in its count. Edit is offered for spends, bill payments, transfers and unexpected money: it writes the reversal plus a new entry with `replaces_entry_id` set, keeping the old `estimate_cents` and the side-effect columns (an edit doesn't change the due date, the estimate or the cover). Other kinds (paychecks and their allocations, conversions, loans, counts, starting balances) are undone and entered again.
 
 **Ledger position.** Entries sort by ID (UUIDv7, so by when they were written), except corrections: an entry's *anchor* is itself, except a reversal (the anchor of the entry it reverses) and a replacement (the anchor of the entry it replaces). Where order decides which spending period an entry counts in, entries sort by `(anchor id, id)`, so a correction sits right after the entry it corrects.
 
@@ -248,6 +263,60 @@ A wrong one is corrected like any entry, with a reversal and a new one. Keeping 
 An **unexpected inflow** is an `income` entry with no income source. Its money lands in **unassigned** and nothing moves until the user picks: an allocation to the remainder (add to this period's spending money), an allocation to a subsection (top up, flagged as surplus), or a loan repayment. One inflow can be split across several. Opening balances land in unassigned for the same reason: money you already had should not silently become this week's spending money.
 
 A **spend** is an `expense` entry from the remainder: remainder −, the paying location −, with an optional `spending_category_id`. No subsection is chosen. Split funding needs nothing special: one expense entry has a line in each paying subsection and location.
+
+## Where the money sits
+
+Every subsection's money is split across accounts in its currency. A **share** is `(subsection, account) → cents`: the sum of that subsection's lines held in that account (view `v_share_balance`). A subsection's balance is the sum of its shares; by the location rule, an account's balance is the sum of the shares in it. A share on a credit card can be negative: that is the subsection's (usually spending money's) debt on the card.
+
+**`subsection_location`**: the accounts a subsection keeps its money in. One `is_main` row per subsection is its **main account** (where its money should end up); the other rows are accounts it may also keep money in, which never produce a suggested move. Money in any other account is **out of place**.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `subsection_id` | TEXT | → `subsection`, including the remainder and unassigned pools |
+| `location_id` | TEXT | → `location`, same currency as the subsection |
+| `is_main` | INTEGER | 0/1. Exactly one active main per subsection (unique partial index) |
+| `position` | INTEGER | Display order of the other accounts |
+
+Each subsection and account appear together at most once among active rows. Changing where a subsection is kept archives the rows that go and inserts the new ones.
+
+Defaults, filled in by the app whenever a subsection has no main (on start-up after the M8 migration, when a subsection or the first account in a currency is created):
+
+- A subsection funded by an income source: that source's landing account (`default_location_id`).
+- Spending money and Unassigned: the landing account of the currency's spending-period source.
+- Otherwise, or when that account is a card or archived: the currency's first non-card account, else its first account.
+
+The user changes them on New / Edit subsection ("Kept in", "Also keep money in"), shown only when the currency has more than one account, and in Settings (spending money and Unassigned).
+
+**`pending_move`**: a suggested move of one subsection's money to its main account.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `source_entry_id` | TEXT | → `entry`: the allocation or expense swap that suggested it |
+| `subsection_id` | TEXT | → `subsection`: whose money moves |
+| `from_location_id`, `to_location_id` | TEXT | → `location`, same currency |
+| `amount_cents` | INTEGER | > 0 |
+| `status` | TEXT | `pending` \| `done` \| `skipped` |
+| `resolved_entry_id` | TEXT | → the `transfer` written when marked Done |
+
+It has no `archived_at`: it is a to-do, not configuration. Allocations from a paycheck, a week close's leftover and assigning Unassigned create one row per subsection whose new money landed outside its main account; Home groups them by destination. **Done** writes a `transfer` with that subsection's lines (Checking → Savings) and marks the row done. A smaller amount than suggested marks the row done for that amount and adds a new pending row for the rest. **Skip** marks it skipped; the money shows as out of place on the subsection.
+
+**Paying from an account where the subsection has too little.** Before saving a bill or a spend from a non-card account, the app compares the subsection's share there with the amount. If it is short, it offers to take the rest from the subsection's shares elsewhere (largest first). Accepting writes, after the expense and in the same transaction, a `placement` (`parent_entry_id` = the expense):
+
+- the subsection's share elsewhere −, and its share in the paying account +;
+- another subsection's share in the paying account −, and its share elsewhere + (spending money first, then the largest other share).
+
+This means the physical money that paid the bill is accounted for. A `pending_move` is added for that other subsection, to move its money back. If the paying account doesn't hold enough in total, the expense is refused.
+
+**Moving money between accounts** asks whose money moves (the transfer's subsection lines). It is filled in like this:
+
+- **Paying a card:** the subsections that owe on it, oldest spend first, then spending money.
+- **Otherwise:** the from account's out-of-place shares whose main is the to account, then spending money.
+
+The parts must add up to the amount.
+
+**The one-time placement.** The M8 migration (`0006`) adds the column and tables and leaves every existing line unplaced; `placed_at` stays NULL. Home then offers **Where is your money?** (`/placement`) once per session, and keeps a "Finish setting up where your money is" row until it is confirmed. The screen starts each subsection's whole balance in its main account; the user splits balances until every account's placed total matches its balance. Confirming writes one `placement` per currency. Each placement moves each subsection's current shares, including its unplaced (NULL-held) total, to the confirmed split. These are the only entries with NULL-held lines next to held ones. They are checked against the account balances, not within the entry. Confirming also sets `placed_at`. **Fix the split** (`/placement?currency=XXX`, from an account's screen) uses the same screen later to re-label shares; it only writes placements.
+
+New households are placed from the start. Setup ends on the same screen when any currency has more than one account; starting balances are first placed in each subsection's main account.
 
 ## Self-loans
 
@@ -312,6 +381,7 @@ Configuration rows are archived (`archived_at` set), never deleted. These rules 
 | Archiving an income source requires each subsection it funds to get a new `funded_by_income_source_id` (another source of the same currency) or NULL (funded by hand) | No subsection is left pointing at a loop that no longer runs |
 | A subsection's or location's `currency` cannot change once it has any `entry_line`; neither can a location's `kind` | Every past line's amount is in that currency; changing it would rewrite history |
 | A location can be archived only at a zero balance. Income sources that land in it (`default_location_id`) must first get another active, non-card location of the same currency | Money never sits in a hidden account, and income always has somewhere to land |
+| Archiving a location also moves every non-zero share in it (shares can cancel out at a zero balance) to one other account of the currency that the user picks, with a `placement`. Its `subsection_location` rows are archived, and subsections whose main it was get the picked account as their new main | No share is left in a hidden account. One target account keeps the placement balanced per account |
 | An archived line item stops its reminders and its share of the plan; its past expenses keep their `line_item_id` | Estimate vs. actual history stays intact |
 | Remainder and unassigned subsections are never archived | Each currency always has both pools |
 
@@ -325,6 +395,9 @@ Nothing below is stored. Sums come from SQL views; plan math lives in the TypeSc
 | --- | --- | --- |
 | Subsection balance | Sum of its `entry_line` amounts | View `v_subsection_balance` |
 | Location balance | Sum of its `entry_line` amounts | View `v_location_balance` |
+| Share balance | Sum of a subsection's lines grouped by `held_location_id` (NULL = not placed yet) | View `v_share_balance` |
+| Share status | Per share: main, kept (another account it keeps money in) or out of place | Domain (`shareStatus`) |
+| Suggested moves | For an allocation: each destination line held outside its subsection's main account and outside its other accounts | Domain (`suggestedMoves`) |
 | Currency total | Sum of location balances in that currency (equals the sum of subsection balances in it, by the balancing rule) | View `v_currency_total` |
 | Available to lend | Sum of goal and remainder balances in a currency, minus what's already lent out | Domain |
 | Next target | `dated`: `target_cents` by `target_date`. `recurring` / `line_items`: the next amount due by `next_due_date` | Domain |
@@ -381,6 +454,28 @@ Loan balance: MXN 10,000.00 (lender currency). Later, a $300 repayment converts 
 
 **5. Reconciliation gap.** The ledger expects Checking $2,140 and Cash $200. You count Checking $2,140 and Cash $72: a −$128 gap, all in Cash. Cash is a USD location, so confirming it writes an `adjustment` entry (USD remainder −128.00, Cash −128.00). That $128 is the untracked everyday spending, recorded once as a gap, never as individual expenses.
 
+**6. Where the money sits.** The paycheck from example 1 lands in Checking. Emergency fund is kept in Savings; Rent and Electricity in Checking.
+
+| Entry | Line | Held in | Amount |
+| --- | --- | --- | --- |
+| `income` | USD remainder | Checking | +1,250.00 |
+| | Checking | | +1,250.00 |
+| `allocation` | USD remainder | Checking | −500.00 |
+| | Rent | Checking | +400.00 |
+| | Electricity | Checking | +37.50 |
+| | Emergency fund | Checking | +62.50 |
+
+The allocation creates a `pending_move`: Emergency fund, Checking → Savings, $62.50. Marking it Done writes:
+
+| Entry | Line | Held in | Amount |
+| --- | --- | --- | --- |
+| `transfer` | Emergency fund | Checking | −62.50 |
+| | Emergency fund | Savings | +62.50 |
+| | Checking | | −62.50 |
+| | Savings | | +62.50 |
+
+Checking: subsection lines held there −62.50 = location line −62.50; the same for Savings. Emergency fund's total doesn't change.
+
 ## Design calls
 
 These go beyond the spec. All are confirmed.
@@ -391,3 +486,5 @@ These go beyond the spec. All are confirmed.
 4. **A subsection can go negative.** An overrun bill shows as a negative balance and a flag, rather than being blocked, so you can log reality first and fix the plan after.
 5. **Credit cards are locations with a negative balance,** and can carry spending from any subsection in their currency. A card charged in two currencies is two locations.
 6. **One planning rate per currency pair at a time.** The latest `planning` rate applies to all estimates in that pair; there are no per-bill rates.
+7. **Transfers never change a subsection's total** (M8). A transfer's subsection lines net to zero per subsection. When a card payment's whose-money parts are larger than a subsection's share in the from account, that share goes negative there instead of falling back to spending money's total.
+8. **A placement holds one currency** (M8). The one-time placement writes one entry per currency, because an entry holds at most two currencies and only conversions and loans may hold two.
