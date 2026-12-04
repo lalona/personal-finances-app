@@ -1,6 +1,6 @@
 # Screens
 
-Every v1 screen, the route it lives at, and the milestone that builds it. The images in [`mockups/`](./mockups) are rendered from the design canvas ("Simple Financial App — v1 screens", Claude Design, owned by @lalona), except those listed under M9–M14, which are screenshots of the built app (Playwright, Pixel 7). They use realistic sample data that is consistent across screens; the numbers are illustrations, not test fixtures, unless a test says otherwise.
+Every v1 screen, the route it lives at, and the milestone that builds it. The images in [`mockups/`](./mockups) are rendered from the design canvas ("Simple Financial App — v1 screens", Claude Design, owned by @lalona), except those listed under M9–M15, which are screenshots of the built app (Playwright, Pixel 7). They use realistic sample data that is consistent across screens; the numbers are illustrations, not test fixtures, unless a test says otherwise.
 
 How to use the mockups:
 
@@ -91,7 +91,7 @@ See [`money-locations.md`](./money-locations.md). These change existing screens,
 | [WhereIsMoney](./mockups/WhereIsMoney.png) | `/placement`, `/placement?currency=XXX`, `/placement?setup=1` | M8 | One-time placement for data from before M8; last setup step when a currency has more than one account; Fix the split for one currency |
 | Settings (no new mockup) | `/settings` | M8 | "Main accounts": spending money's and Unassigned's, per currency with more than one account |
 
-## Card payments, placement, account groups and corrections (M9–M14)
+## Card payments, placement, account groups, corrections and subsection moves (M9–M15)
 
 These change existing screens. Their images are screenshots of the built app, taken with the same sample data as the Playwright tests.
 
@@ -103,10 +103,11 @@ These change existing screens. Their images are screenshots of the built app, ta
 | [WhereIsMoneyUnsorted](./mockups/WhereIsMoneyUnsorted.png) | `/placement`, `/placement?currency=XXX` | M10 | Accounts don't have to match: **Confirm, leave the rest unsorted** |
 | [AccountNotSorted](./mockups/AccountNotSorted.png) | `/accounts/:id` | M10 | A negative Unassigned share is **Not sorted yet** with a "To sort" badge; a positive one is Unassigned, "Not tied to a subsection yet" |
 | [AccountGroups](./mockups/AccountGroups.png) | `/accounts/:id` | M12 | Groups as collapsible rows with their total ("Bills (2) $900.00"), then ungrouped subsections, then spending money and Unassigned. Edit group inside an open group |
-| [AddToGroup](./mockups/AddToGroup.png) | sheet over `/accounts/:id` | M12 | Tap a subsection: **Open {subsection}** link to its screen, existing groups or **New group**. In a group already: "Move to another group", **Move to group**, **Remove from group** |
+| [AddToGroup](./mockups/AddToGroup.png) | sheet over `/accounts/:id` | M12 | Tap a subsection: **Open {subsection}** and (M15) **Add or remove money** links, existing groups or **New group**. In a group already: "Move to another group", **Move to group**, **Remove from group** |
 | [WhoseMoneyGroup](./mockups/WhoseMoneyGroup.png) | `/move` | M13 | "Whose money moves" / "Whose money pays it": **Fill in from a group in {account}** chips; the rows fill in proportion to what each has there and stay editable |
 | [CorrectBalance](./mockups/CorrectBalance.png) | `/accounts/:id/correct` | M14 | "Real balance" (a card: "Owed on the card now") and a note; the difference goes to Corrections. Opened from **Correct balance** under the account's balance |
 | [AccountCorrections](./mockups/AccountCorrections.png) | `/accounts/:id` | M14 | **Correct balance** link; Corrections row, "Not explained yet", listed with the built-in pools |
 | [CountCorrection](./mockups/CountCorrection.png) | `/reconcile`, `/accounts/:id/resolve` | M14 | Third gap choice **Record it as a correction**; the default in a currency with no weekly paycheck |
+| [MoveBetween](./mockups/MoveBetween.png) | `/subsections/move?account=&subsection=&from=&to=&amount=` | M15 | **Add or remove money**: In account, From, Swap, To, amount, note; preview of both sides and of weekly spending. Opened from a subsection's screen, the group sheet, and the pool rows on an account (Corrections pre-fills what clears it) |
 | [EditGroup](./mockups/EditGroup.png) | sheet over `/accounts/:id` | M12 | Rename, or **Remove group** (its subsections are listed on their own again) |
 | Settings (no new mockup) | `/settings` | — | **Download a backup**: saves the `.sqlite` file straight to downloads, next to "Save a backup" (share sheet) |

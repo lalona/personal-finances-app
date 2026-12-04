@@ -21,5 +21,6 @@ export * from './reconciliations';
 export * from './review';
 export * from './settings';
 export * from './spending';
+export * from './subsection-moves';
 export * from './subsections';
 export * from './unassigned';

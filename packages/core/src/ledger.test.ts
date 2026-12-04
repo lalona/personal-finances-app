@@ -10,6 +10,7 @@ import {
   buildLoanRepayment,
   buildReversal,
   buildSpend,
+  buildSubsectionMove,
   buildSubsectionOpeningBalance,
   buildTransfer,
   type CurrencyPools,
@@ -577,5 +578,37 @@ describe('validateEntry', () => {
         spendingCategoryId: 'gas',
       }),
     ).toThrow(/spendingCategoryId does not apply/);
+  });
+});
+
+describe('buildSubsectionMove (M15)', () => {
+  it('moves money between two subsections, both lines held in one account', () => {
+    const move = buildSubsectionMove({
+      occurredOn: '2026-12-04',
+      currency: 'MXN',
+      fromSubsectionId: 'predial',
+      toSubsectionId: 'corrections',
+      amountCents: 139500,
+      heldLocationId: 'dad',
+      note: 'It was the predial',
+    });
+    expect(move.kind).toBe('allocation');
+    expect(move.lines.map((l) => [l.subsectionId, l.amountCents, l.heldLocationId])).toEqual([
+      ['predial', -139500, 'dad'],
+      ['corrections', 139500, 'dad'],
+    ]);
+    expect(move.note).toBe('It was the predial');
+    expect(() => validateEntry(move)).not.toThrow();
+  });
+
+  it('leaves the lines unplaced before placement, and refuses zero or the same subsection', () => {
+    const base = { occurredOn: '2026-12-04', currency: 'USD', fromSubsectionId: 'a', toSubsectionId: 'b' };
+    expect(buildSubsectionMove({ ...base, amountCents: 100, heldLocationId: null }).lines[0]?.heldLocationId).toBe(
+      undefined,
+    );
+    expect(() => buildSubsectionMove({ ...base, amountCents: 0, heldLocationId: 'x' })).toThrow('above zero');
+    expect(() => buildSubsectionMove({ ...base, toSubsectionId: 'a', amountCents: 100, heldLocationId: 'x' })).toThrow(
+      'cannot move money into the subsection it comes from',
+    );
   });
 });

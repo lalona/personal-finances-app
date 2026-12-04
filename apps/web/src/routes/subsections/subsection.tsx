@@ -3,7 +3,7 @@
  * planned from bills shows the bills instead of the target (SubsectionBills).
  */
 import { useQuery } from '@tanstack/react-query';
-import { Pencil, Plus } from 'lucide-react';
+import { ChevronRight, Pencil, Plus } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { BackHeader, Badge, BottomBar, Card, List, LoadError, Loading, Page, SectionTitle } from '@/components/screen';
 import { buttonVariants } from '@/components/ui/button';
@@ -158,6 +158,13 @@ export function SubsectionPage({ bills = false }: { bills?: boolean }) {
               The plan is the sum of the bills below, each turned into an amount per {periodNoun(cadence)}.
             </p>
           )}
+          <Link
+            to={`/subsections/move?subsection=${s.id}`}
+            className="flex min-h-11 items-center gap-1 self-start rounded px-1 text-base font-semibold text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            Add or remove money
+            <ChevronRight aria-hidden className="size-5" />
+          </Link>
         </Card>
 
         <WhereItIs subsectionId={s.id} currency={s.currency} home={home} />

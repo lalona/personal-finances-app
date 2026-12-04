@@ -233,6 +233,35 @@ export function buildAllocation(
   );
 }
 
+/**
+ * M15: moves money from one subsection (or pool) to another inside one account: an `allocation`
+ * whose two lines are both held in that account, so the account's balance can't change. Before
+ * the household is placed `heldLocationId` is null and the lines stay unplaced.
+ */
+export function buildSubsectionMove(
+  input: Common & {
+    currency: CurrencyCode;
+    fromSubsectionId: string;
+    toSubsectionId: string;
+    amountCents: number;
+    heldLocationId: string | null;
+  },
+): EntryDraft {
+  if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0) {
+    throw new LedgerError('Move an amount above zero');
+  }
+  const moved = buildAllocation({
+    occurredOn: input.occurredOn,
+    currency: input.currency,
+    fromSubsectionId: input.fromSubsectionId,
+    to: [{ subsectionId: input.toSubsectionId, amountCents: input.amountCents }],
+    note: input.note ?? null,
+  });
+  return input.heldLocationId === null
+    ? moved
+    : { ...moved, lines: moved.lines.map((l) => ({ ...l, heldLocationId: input.heldLocationId })) };
+}
+
 /** What a bill or spend cost in the currency it was charged in, when that differs. */
 export interface OriginalAmount {
   amountCents: number;

@@ -242,8 +242,6 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Migration `0007_m12_account_groups` adds `location_group` and `location_group_member`.
 - Playwright: group Rent and Electricity into Bills, open it (still open after a reload), rename it, take Rent out, remove the group; the account still matches its balance.
 
-## What's next
-
 ## M13. Pick a group in "Whose money" ✅
 
 **Goal:** a group from M12 works as a shortcut where the app asks whose money moves or pays.
@@ -286,8 +284,26 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Reused the `adjustment` kind (with a count) instead of a new `correction` kind, so `entry` didn't need another rebuild; the Corrections pool tells them apart.
 - Corrections is created lazily rather than for every currency at once, because a migration can't generate UUIDv7 IDs.
 
+## M15. Add or remove money from subsections ✅
+
+**Goal:** move money between any two subsections or pools inside one account, as needed, and explain a correction later by moving the money it's missing from the subsection that really spent it.
+
+**Rules**
+- **Add or remove money** (`/subsections/move`): **In account**, **From**, **To** (with **Swap**), amount, optional note. From and To list every active subsection of the account's currency plus spending money, Unassigned and Corrections, each with what it has in that account.
+- Only whose money it is changes: both lines are held in the chosen account, so no account balance changes.
+- **Preview:** each side's amount before and after in that account; "This week's spending money goes up/down by $X" when spending money is one side; a warning when the source goes below zero there (allowed, like Unassigned).
+- **Opened from:** a subsection's screen (its main account, the subsection in From when it has money there, otherwise in To); the group sheet on an account; and the spending money, Unassigned and Corrections rows on an account screen. Corrections' row pre-fills the amount that clears it.
+- **Ledger:** an `allocation` (`buildSubsectionMove`) with both lines held in the account (left unplaced before placement). History shows "Rent → Corrections" with the note; undo puts it back.
+
+**Done when**
+- Core: `buildSubsectionMove` (held in one account, unplaced before placement, refuses zero or the same subsection).
+- Repository: explain a correction (predial → Corrections clears −1,395.00); never changes account balances; a source can go below zero; undo; refuses the same subsection, another currency, zero; buckets listed subsections first, then the pools.
+- Playwright: clear a $10.00 correction from Corrections' row by taking it from Rent; from the subsection screen, move $50 from Rent to spending money (and the swap warning).
+
+**Decided while building:**
+- Titled "Add or remove money" (the name of every link to it) rather than "Move between subsections", which didn't fit next to Cancel on a phone.
+- A source may go below zero in the account; the screen warns instead of refusing, as with Unassigned.
+
 ## What's next
 
-### M15. Move money between subsections (planned)
-
-Add or remove money from any subsection within one account: from and to any subsection, Unassigned, Corrections or spending money (spending money changes this week's spending, and the screen says so). This is how a correction gets explained later.
+Nothing planned yet. New milestones go here, starting with M16.

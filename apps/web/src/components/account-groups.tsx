@@ -111,6 +111,13 @@ export function AddToGroupSheet({
           Open {subsection.name}
           <ChevronRight aria-hidden className="size-5" />
         </Link>
+        <Link
+          to={`/subsections/move?account=${locationId}&subsection=${subsection.id}`}
+          className="-mt-4 flex min-h-11 items-center gap-1 self-start rounded px-1 text-base font-semibold text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          Add or remove money
+          <ChevronRight aria-hidden className="size-5" />
+        </Link>
         <Controller
           control={form.control}
           name="choice"

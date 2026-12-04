@@ -91,7 +91,21 @@ export function AccountDetailPage() {
       </>
     );
     const layout = cn('flex w-full items-center justify-between gap-3 py-4 pr-5', nested ? 'pl-12' : 'pl-5');
-    if (isPool(s.role)) return <div className={layout}>{content}</div>;
+    // M15: a pool's row opens Move between subsections; Corrections pre-fills what clears it.
+    if (isPool(s.role)) {
+      const amount = s.role === 'correction' ? `&amount=${Math.abs(s.cents)}` : '';
+      return (
+        <Link
+          to={`/subsections/move?account=${account.id}&subsection=${s.subsectionId}${amount}`}
+          className={cn(
+            layout,
+            'min-h-14 outline-none hover:bg-secondary/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+          )}
+        >
+          {content}
+        </Link>
+      );
+    }
     return (
       <button
         type="button"

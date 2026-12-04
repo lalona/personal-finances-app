@@ -34,6 +34,7 @@ import { LogSpendPage } from './routes/spending/log-spend';
 import { SpendingPage } from './routes/spending/spending';
 import { EditSubsectionPage, NewSubsectionPage } from './routes/subsections/edit-subsection';
 import { EditLineItemPage, NewLineItemPage } from './routes/subsections/line-item';
+import { MoveBetweenPage } from './routes/subsections/move-between';
 import { SubsectionPage } from './routes/subsections/subsection';
 import { SubsectionsPage } from './routes/subsections/subsections';
 import { UnassignedPage } from './routes/unassigned';
@@ -61,6 +62,7 @@ export const router = createHashRouter([
           { path: 'income/:id', element: <EditIncomePage /> },
           { path: 'subsections', element: <SubsectionsPage /> },
           { path: 'subsections/new', element: <NewSubsectionPage /> },
+          { path: 'subsections/move', element: <MoveBetweenPage /> },
           { path: 'subsections/:id', element: <SubsectionPage /> },
           { path: 'subsections/:id/bills', element: <SubsectionPage bills /> },
           { path: 'subsections/:id/edit', element: <EditSubsectionPage /> },
