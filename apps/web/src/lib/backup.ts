@@ -1,6 +1,7 @@
 /**
  * Backups through the share sheet (decisions.md): the .sqlite file goes wherever the user picks
  * (Google Drive, email, Files). Where sharing files isn't supported, it downloads instead.
+ * "Download a backup" always saves the file to this device, skipping the share sheet.
  */
 import { buildCalendar, type CalendarEvent, today } from '@sfa/core';
 import { exportDatabase, replaceDatabase } from '@/db/client';
@@ -23,20 +24,34 @@ export async function shareOrDownload(file: File, title: string): Promise<'share
       // Other failures (no share target, permission): fall back to a download.
     }
   }
+  downloadFile(file);
+  return 'downloaded';
+}
+
+/** Saves a file to the device's downloads, without the share sheet. */
+export function downloadFile(file: File): void {
   const url = URL.createObjectURL(file);
   const link = Object.assign(document.createElement('a'), { href: url, download: file.name });
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return 'downloaded';
 }
 
-/** Saves a backup of everything on this device. */
-export async function saveBackup() {
+async function backupFile(): Promise<File> {
   const bytes = await exportDatabase();
-  const file = new File([bytes as BlobPart], backupFileName(), { type: 'application/vnd.sqlite3' });
-  return shareOrDownload(file, 'Simple Financial App backup');
+  return new File([bytes as BlobPart], backupFileName(), { type: 'application/vnd.sqlite3' });
+}
+
+/** Saves a backup of everything on this device, through the share sheet where there is one. */
+export async function saveBackup() {
+  return shareOrDownload(await backupFile(), 'Simple Financial App backup');
+}
+
+/** Downloads a backup of everything on this device as a .sqlite file. */
+export async function downloadBackup(): Promise<'downloaded'> {
+  downloadFile(await backupFile());
+  return 'downloaded';
 }
 
 /**
