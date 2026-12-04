@@ -222,9 +222,39 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Repository: $100 prepay + $159 of a starting debt paid with spending money → spending money −$159, Unassigned +$159, $100 prepaid on the card, $256.53 debt from before; undo restores everything; paying more than is owed is refused; without the option, nothing changes from M9.
 - Playwright: choosing "This week's spending money" lowers the week's money by the debt part.
 
+## M12. Groups of subsections inside an account ✅
+
+**Goal:** see the total of a few subsections together on an account's screen (Bills: Rent + Electricity + Internet) without changing how the money is planned or recorded.
+
+**Rules**
+- A group belongs to **one account** (FCB Main's Bills is not FCB Saving's). A subsection is in **at most one group per account**.
+- **Only for seeing a total.** Groups never touch the ledger; the account still adds up to its balance.
+- **Spending money and Unassigned are never grouped**; they stay at the bottom, outside any group.
+- **Account screen:** groups first (in the order they were made), then ungrouped subsections, then the two pools. A group is a collapsible row, "Bills (2) · $900.00"; it starts closed, and whether it's open is remembered on the device (browser storage, not the database, so it doesn't count as a change to sync).
+- A group with no money in the account right now is hidden but kept, so it shows again when money arrives.
+- **Tap a subsection** (not the pools): **Add to a group** sheet, choosing an existing group or **New group** with a name (an existing name is reused, ignoring case). In a group already: **Move to another group** or **Remove from group**.
+- **Inside an open group, Edit group:** rename (unique in the account, ignoring case) or **Remove group** (its subsections are listed on their own again).
+- Archiving a subsection takes it out of its groups; archiving an account archives its groups.
+
+**Done when**
+- Core: `groupAccountRows` (order, hidden empty groups, pools never grouped, totals) and `parseGroupName`.
+- Repository: create and reuse by name, one group per subsection per account, groups belong to their account, pools / other currencies / empty names refused, rename, remove from group, remove group, archiving a subsection or an account; nothing written to the ledger.
+- Migration `0007_m12_account_groups` adds `location_group` and `location_group_member`.
+- Playwright: group Rent and Electricity into Bills, open it (still open after a reload), rename it, take Rent out, remove the group; the account still matches its balance.
+
 ## What's next
 
-Nothing planned yet. New milestones go here, starting with M12.
+### M13. Pick a group in "Whose money" (planned)
+
+**Goal:** a group from M12 works as a shortcut wherever the app asks whose money pays or moves (expense, Log spend's shortfall, Move money's whose-money rows).
+
+**Rules (agreed, not built)**
+- Next to the subsections, the paying account's groups show as choices, e.g. **Bills ($950)**. Only that account's groups.
+- Picking one fills in the rows **in proportion to each subsection's share in that account** (e.g. $95 → Rent $80.00, Electricity $10.00, Internet $5.00, split with `splitByWeights`). Every row stays editable before saving.
+- It's only a way to fill the form: the entry is written one line per subsection, exactly as if typed by hand. History shows the subsections, not the group; undo is unchanged.
+- No ledger or schema change.
+
+New milestones go here after M13.
 
 ## Later (not v1)
 

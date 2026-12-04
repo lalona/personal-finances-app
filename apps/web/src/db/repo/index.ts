@@ -4,6 +4,7 @@ export * from './calendar';
 export { type HouseholdContext, RepoError, requireContext } from './context';
 export * from './entries';
 export * from './expenses';
+export * from './groups';
 export * from './history';
 export * from './household';
 export * from './income-sources';

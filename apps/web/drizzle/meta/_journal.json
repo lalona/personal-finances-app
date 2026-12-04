@@ -50,6 +50,13 @@
       "when": 1796335554669,
       "tag": "0006_m8_money_locations",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796411814769,
+      "tag": "0007_m12_account_groups",
+      "breakpoints": true
     }
   ]
 }

@@ -39,6 +39,9 @@ erDiagram
     subsection_location }o--|| location : account
     pending_move }o--|| entry : "suggested by"
     pending_move }o--|| subsection : "whose money"
+    location ||--o{ location_group : "groups (M12)"
+    location_group ||--o{ location_group_member : members
+    location_group_member }o--|| subsection : subsection
     entry }o--o| loan : "draws, repayments"
     loan ||--|{ loan_lender : lenders
     loan }o--|| subsection : borrower
@@ -318,6 +321,28 @@ The parts must add up to the amount.
 
 New households are placed from the start. Setup ends on the same screen when any currency has more than one account; starting balances are first placed in each subsection's main account.
 
+### Groups inside an account (M12)
+
+A **group** collects some subsections of one account to show their total on the account's screen. It is configuration only: no entry or share refers to it, and balances are computed exactly as without it.
+
+**`location_group`**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `location_id` | TEXT | → `location`. A group belongs to one account |
+| `name` | TEXT | 1–40 characters, trimmed (`parseGroupName`). Unique among the account's active groups, ignoring case (checked in the repository; a unique index covers the exact name) |
+| `position` | INTEGER | Display order; a new group goes last |
+
+**`location_group_member`**
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `group_id` | TEXT | → `location_group` |
+| `location_id` | TEXT | → `location`, copied from the group so a partial unique index on (`location_id`, `subsection_id`) where `archived_at` IS NULL allows **one active group per subsection per account** |
+| `subsection_id` | TEXT | → `subsection`, same currency as the account. Never the remainder or unassigned pool |
+
+Both tables carry the usual `id`, `household_id`, `created_at`, `updated_at`, `archived_at`. Moving a subsection to another group archives its member row and adds a new one; removing a group archives it and its members.
+
 ## Self-loans
 
 A loan's balance is tracked in the **lender's currency**, as decided. It always equals what was lent minus what has actually come back to the lender, so a cross-currency repayment reduces it by the amount *received*, at whatever rate applied that day.
@@ -384,6 +409,7 @@ Configuration rows are archived (`archived_at` set), never deleted. These rules 
 | Archiving a location also moves every non-zero share in it (shares can cancel out at a zero balance) to one other account of the currency that the user picks, with a `placement`. Its `subsection_location` rows are archived, and subsections whose main it was get the picked account as their new main | No share is left in a hidden account. One target account keeps the placement balanced per account |
 | An archived line item stops its reminders and its share of the plan; its past expenses keep their `line_item_id` | Estimate vs. actual history stays intact |
 | Remainder and unassigned subsections are never archived | Each currency always has both pools |
+| Archiving a subsection archives its `location_group_member` rows; archiving a location archives its `location_group` and `location_group_member` rows (M12) | No group keeps pointing at something hidden; groups hold no money, so nothing else moves |
 
 Changes to plans, estimates, priorities and minimum expected income apply from the next planning period; entries already logged are not recalculated.
 
