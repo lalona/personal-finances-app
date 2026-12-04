@@ -1,6 +1,6 @@
 # Current state: what the app does today
 
-Dec 4, 2026 · after M6, updated for M7 (correctness), M8 (where the money sits), M9 (card payments), M10 (placing without matching to the cent), M11 (card debt paid with spending money) and M12 (groups inside an account)
+Dec 4, 2026 · after M6, updated for M7 (correctness), M8 (where the money sits), M9 (card payments), M10 (placing without matching to the cent), M11 (card debt paid with spending money) M12 (groups inside an account) and M13 (filling whose money from a group)
 
 This page describes the app as the code works today, not as the plan describes it. Where they differ, the difference is listed under the area and in [Known gaps and bugs](#known-gaps-and-bugs). File paths are relative to `apps/web/src` unless they start with `packages/`.
 
@@ -255,7 +255,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 
 **What the user can do** (`routes/move-money.tsx`):
 
-- **Between accounts:** move an amount between two accounts in the same currency (`transferMoney`, `db/repo/moves.ts`, `buildTransfer`). Once the household is placed, "Whose money moves" (`routes/whose-money.tsx`, `getTransferPrefill`) says which subsections' money it is; the parts must add up to the amount. Paying a card ("Pay $X to Visa") is filled in from what was spent on it (`getCardDebts`, `cardPaymentParts`); other moves from out-of-place money whose main is the to account, then spending money. Subsection totals don't change. Move money also takes `from`, `to`, `amount` and `subsection` from the URL (the subsection's Move button).
+- **Between accounts:** move an amount between two accounts in the same currency (`transferMoney`, `db/repo/moves.ts`, `buildTransfer`). Once the household is placed, "Whose money moves" (`routes/whose-money.tsx`, `getTransferPrefill`) says which subsections' money it is; the parts must add up to the amount. Paying a card ("Pay $X to Visa") is filled in from what was spent on it (`getCardDebts`, `cardPaymentParts`); other moves from out-of-place money whose main is the to account, then spending money. Subsection totals don't change. **Fill in from a group (M13):** chips for the from account's groups with money there; picking one fills the rows in proportion to what each subsection has there, capped at the group's total (`fillFromGroup`, `packages/core/src/groups.ts`). The rows stay editable and the entry is written per subsection. Move money also takes `from`, `to`, `amount` and `subsection` from the URL (the subsection's Move button).
 - **Change currency:** from an account and a subsection (or Unassigned) in one currency, to an account and a subsection (or Unassigned) in the other. Enter both amounts. The actual rate is saved on the lines, and the screen shows the difference against the planning rate (`convertMoney`, `buildConversion`).
 
 **Rules applied:**
@@ -451,7 +451,7 @@ M7 fixed the earlier items 1–6, 8 and 9: edits and undos counting in the wrong
 10. **The first placement can't be undone.** Fix the split changes it afterwards.
 11. **Some screens have no mockup:** Edit account, Resolve gap, and archiving an account that still has money placed in it ("Keep it in"). M9–M12's screens have screenshots of the built app instead of design mockups (`screens.md`).
 12. **Groups can't be reordered.** New groups go last (`position`); the column is there for a later reorder.
-13. **A group can't be picked in "Whose money" yet.** Planned as M13 (roadmap).
+13. **Groups fill only Move money's "Whose money" rows (M13).** An expense still pays from one subsection.
 
 ## Decisions made during development
 
@@ -463,7 +463,7 @@ These were decided in PRs and the roadmap's "Decided while building" notes, but 
 - A count can turn some gaps into adjustments and leave others open. A gap where there's more money than expected is added to spending money.
 - Cross-currency loan repayments in an allocation are set aside in the borrower subsection, and Repay now converts them. Repayments can be split by share lent (the default), biggest balance first, or by hand.
 - History links: `entry.replaces_entry_id` for edits and `entry.estimate_cents` for a bill's estimate when paid. Edit is offered for spends, bills, transfers and unexpected money; the rest is undo-only.
-- M9–M12 decisions are in the roadmap's milestone sections and summarized in `decisions.md`.
+- M9–M13 decisions are in the roadmap's milestone sections and summarized in `decisions.md`.
 - The monthly review uses the current plan and counts the spending periods that start in the month.
 - Imported files (backups, Drive downloads) are checked with SQLite in the worker, not with Zod.
 - Sync counts local changes instead of keeping a dirty flag. Uploads are multipart, so the device label travels with the file. The first sync on a device that has data is a conflict.

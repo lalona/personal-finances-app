@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { GROUP_NAME_MAX, groupAccountRows, parseGroupName } from './groups';
+import { fillFromGroup, GROUP_NAME_MAX, groupAccountRows, parseGroupName } from './groups';
 
 const row = (subsectionId: string, cents: number, system = false) => ({ subsectionId, cents, system });
 
@@ -57,5 +57,42 @@ describe('parseGroupName (M12)', () => {
   it('refuses empty and too-long names', () => {
     expect(parseGroupName('   ').ok).toBe(false);
     expect(parseGroupName('x'.repeat(GROUP_NAME_MAX + 1)).ok).toBe(false);
+  });
+});
+
+describe('fillFromGroup (M13)', () => {
+  const bills = [
+    { subsectionId: 'rent', availableCents: 80000 },
+    { subsectionId: 'power', availableCents: 10000 },
+    { subsectionId: 'net', availableCents: 5000 },
+  ];
+  it('splits in proportion to what each has in the account', () => {
+    expect(fillFromGroup(9500, bills)).toEqual({
+      parts: [
+        { subsectionId: 'rent', amountCents: 8000 },
+        { subsectionId: 'power', amountCents: 1000 },
+        { subsectionId: 'net', amountCents: 500 },
+      ],
+      leftCents: 0,
+    });
+  });
+  it('adds up exactly when it does not divide evenly', () => {
+    const { parts } = fillFromGroup(1000, bills);
+    expect(parts.reduce((s, p) => s + p.amountCents, 0)).toBe(1000);
+  });
+  it('never takes more than the group has; the rest is left to assign', () => {
+    expect(fillFromGroup(100000, bills)).toEqual({
+      parts: [
+        { subsectionId: 'rent', amountCents: 80000 },
+        { subsectionId: 'power', amountCents: 10000 },
+        { subsectionId: 'net', amountCents: 5000 },
+      ],
+      leftCents: 5000,
+    });
+  });
+  it('leaves out subsections with nothing in the account', () => {
+    const out = fillFromGroup(500, [...bills.slice(0, 1), { subsectionId: 'owes', availableCents: -300 }]);
+    expect(out.parts).toEqual([{ subsectionId: 'rent', amountCents: 500 }]);
+    expect(fillFromGroup(500, [{ subsectionId: 'x', availableCents: 0 }])).toEqual({ parts: [], leftCents: 500 });
   });
 });

@@ -2,6 +2,7 @@
  * M12: groups of subsections inside one account, only to see their total. A subsection is in at
  * most one group per account; spending money and Unassigned are never grouped.
  */
+import { splitByWeights } from './money';
 
 export const GROUP_NAME_MAX = 40;
 
@@ -66,4 +67,29 @@ export function parseGroupName(input: string): { ok: true; name: string } | { ok
   if (!name) return { ok: false, error: 'Give the group a name' };
   if (name.length > GROUP_NAME_MAX) return { ok: false, error: `Use ${GROUP_NAME_MAX} characters or fewer` };
   return { ok: true, name };
+}
+
+/**
+ * M13: fills "Whose money" from a group. The amount is split over the group's subsections in
+ * proportion to what each has in the paying account (`availableCents`; zero or less is left out),
+ * never more than they have together: anything beyond the group's total is `leftCents`, for the
+ * user to assign. The parts add up exactly (`splitByWeights`). Only fills a form: the entry is
+ * still one line per subsection.
+ */
+export function fillFromGroup(
+  amountCents: number,
+  members: readonly { subsectionId: string; availableCents: number }[],
+): { parts: { subsectionId: string; amountCents: number }[]; leftCents: number } {
+  const funded = members.filter((m) => m.availableCents > 0);
+  const totalCents = funded.reduce((s, m) => s + m.availableCents, 0);
+  if (amountCents <= 0 || totalCents === 0) return { parts: [], leftCents: Math.max(amountCents, 0) };
+  const filled = Math.min(amountCents, totalCents);
+  const split = splitByWeights(
+    filled,
+    funded.map((m) => m.availableCents),
+  );
+  return {
+    parts: funded.map((m, i) => ({ subsectionId: m.subsectionId, amountCents: split[i] ?? 0 })),
+    leftCents: amountCents - filled,
+  };
 }
