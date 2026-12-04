@@ -191,9 +191,23 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Move money opened from a subsection's **Move** button (a `subsection` in the URL) keeps the M8 "Whose money" rows; the M9 split is the default only for a plain card payment.
 - The week-close top-up writes spending money's money only (it used to pay the oldest debt on the card first).
 
+## M10. Placing money without matching to the cent ✅
+
+**Goal:** finishing "Where is your money?" (and Fix the split) no longer requires every account to match exactly. With real data, starting balances were given to subsections without saying where the money was, so every subsection had to be split by hand before Confirm would work, card debt included.
+
+**Rules**
+- Confirm needs only each **subsection's split to add up to its balance**.
+- Whatever doesn't line up in an account is kept as **Unassigned's money in that account** ("Not sorted yet"). Above zero: money in the account no subsection claims. Below zero: subsections count more there than the account holds. Unassigned's total is unchanged, so Home, the Unassigned banner and the weekly numbers don't change.
+- No new subsection role or migration: Unassigned already means "money not tied to a subsection", and its per-account shares carry the differences.
+- The account screen labels a negative Unassigned share (outside cards) **Not sorted yet** with a "To sort" badge and "Fix the split"; a positive one **Unassigned · Not tied to a subsection yet**. On a card, Unassigned's negative share stays "Owed on the card" (card debt from before, M9).
+
+**Done when**
+- Repository tests: confirming pre-filled splits that don't match places them as they are, with each account's difference in Unassigned there and Unassigned's total unchanged; a subsection whose split doesn't add up is still refused; Fix the split can leave the rest unsorted too.
+- Playwright: Fix the split with the emergency fund said to be in an empty Savings → "Confirm, leave the rest unsorted" → Savings shows "Not sorted yet".
+
 ## What's next
 
-Nothing planned yet. New milestones go here, starting with M10.
+Nothing planned yet. New milestones go here, starting with M11.
 
 ## Later (not v1)
 

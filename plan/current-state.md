@@ -136,7 +136,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - **New / Edit subsection** (`subsection-form.tsx`): "Kept in" (main account) and "Also keep money in", shown when the currency has more than one account (`getKeptInChoices`, `setKeptIn`).
 - **Home**: suggested moves in "Due now", grouped by destination, with Done and Skip per subsection (`components/pending-moves.tsx`). A household from before M8 sees "Finish setting up where your money is", and Home opens `/placement` once per session.
 - **Allocate**: after confirming, if any money landed outside its main account, "Next: move the money" lists the moves before going Home.
-- **Where is your money? / Fix the split** (`routes/placement.tsx`): each account's placed total against its balance, and a split per subsection. Confirm is enabled when every account matches and every split adds up (`getPlacementState`, `confirmPlacement` in `db/repo/placement.ts`).
+- **Where is your money? / Fix the split** (`routes/placement.tsx`): each account's placed total against its balance, and a split per subsection. Confirm is enabled when every subsection's split adds up to its balance (`getPlacementState`, `confirmPlacement` in `db/repo/placement.ts`). Since M10 the accounts don't have to match: the button reads **Confirm, leave the rest unsorted**, and each account's difference becomes Unassigned's money there (`leaveUnsorted`). The account screen shows a negative Unassigned share as **Not sorted yet** ("To sort", with Fix the split) and a positive one as Unassigned, "Not tied to a subsection yet".
 - **Settings**: the main accounts of spending money and Unassigned per currency (`getPoolMains`).
 
 **Rules applied:**
