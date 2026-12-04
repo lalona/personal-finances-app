@@ -25,7 +25,7 @@ import {
   setKeptIn,
   updateHousehold,
 } from '@/db/repo';
-import { exportCalendar, restoreBackup, saveBackup } from '@/lib/backup';
+import { downloadBackup, exportCalendar, restoreBackup, saveBackup } from '@/lib/backup';
 import { CURRENCIES, fileSize, syncedAgo, WEEKDAYS } from '@/lib/format';
 import { useAccounts, useCategories, useHousehold, usePlanningRates, usePoolMains, useSave } from '@/lib/queries';
 import { cn } from '@/lib/utils';
@@ -517,6 +517,7 @@ function DataSection({ home, hasHousehold }: { home: string; hasHousehold: boole
   const backup = useSave(saveBackup, {
     onSaved: (result) => setMessage(result === 'downloaded' ? 'Backup saved to your downloads.' : null),
   });
+  const download = useSave(downloadBackup, { onSaved: () => setMessage('Backup saved to your downloads.') });
   const calendar = useSave(() => exportCalendar(home), {
     onSaved: ({ result, count }) =>
       setMessage(
@@ -541,6 +542,17 @@ function DataSection({ home, hasHousehold }: { home: string; hasHousehold: boole
             onClick={() => {
               setMessage(null);
               backup.mutate(undefined);
+            }}
+          />
+        </li>
+        <li>
+          <ActionRow
+            title="Download a backup"
+            detail="Save the .sqlite file to this device"
+            disabled={download.isPending}
+            onClick={() => {
+              setMessage(null);
+              download.mutate(undefined);
             }}
           />
         </li>
