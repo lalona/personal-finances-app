@@ -71,25 +71,40 @@ export function AccountDetailPage() {
                 <List label="What's in it">
                   {here.map((s) => {
                     const owes = owedElsewhere(s.subsectionId);
+                    // M10: Unassigned's money in an account is "Not sorted yet" below zero (subsections
+                    // count more here than the account holds) and unclaimed money above zero.
+                    const unassigned = s.role === 'unassigned';
+                    const unsorted = unassigned && s.cents < 0 && account.kind !== 'credit_card';
+                    const name = unsorted ? 'Not sorted yet' : s.subsectionName;
                     const detail =
                       s.cents < 0 && account.kind === 'credit_card'
                         ? 'Owed on the card'
-                        : s.status === 'out_of_place'
-                          ? `Should be in ${s.mainLocationName ?? 'its main account'}`
-                          : [
-                              'Kept here',
-                              ...owes.map(
-                                (o) => `also owes ${formatAmount(-o.cents, o.currency, home)} on ${o.locationName}`,
-                              ),
-                            ].join(' · ');
+                        : unsorted
+                          ? `Subsections count ${show(-s.cents)} more here than it holds · Fix the split`
+                          : unassigned
+                            ? 'Not tied to a subsection yet'
+                            : s.status === 'out_of_place'
+                              ? `Should be in ${s.mainLocationName ?? 'its main account'}`
+                              : [
+                                  'Kept here',
+                                  ...owes.map(
+                                    (o) => `also owes ${formatAmount(-o.cents, o.currency, home)} on ${o.locationName}`,
+                                  ),
+                                ].join(' · ');
                     return (
                       <li key={s.subsectionId}>
                         <div className="flex items-center justify-between gap-3 px-5 py-4">
                           <span className="flex min-w-0 flex-col gap-0.5">
                             <span className="flex flex-wrap items-center gap-2 text-lg font-semibold">
-                              {s.subsectionName}
-                              {s.status === 'out_of_place' && !(s.cents < 0 && account.kind === 'credit_card') && (
-                                <Badge tone="warning">Out of place</Badge>
+                              {name}
+                              {unsorted ? (
+                                <Badge tone="warning">To sort</Badge>
+                              ) : (
+                                !unassigned &&
+                                s.status === 'out_of_place' &&
+                                !(s.cents < 0 && account.kind === 'credit_card') && (
+                                  <Badge tone="warning">Out of place</Badge>
+                                )
                               )}
                             </span>
                             <span className="text-sm text-muted-foreground">{detail}</span>

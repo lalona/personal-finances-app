@@ -408,3 +408,54 @@ describe('a household from before M8', () => {
     await expectSharesAddUp();
   });
 });
+
+describe('M10: confirming with money not sorted yet', () => {
+  beforeEach(async () => {
+    await resetTestDb();
+    await household();
+    rawTestDb().exec('UPDATE household SET placed_at = NULL');
+    await accountsAndSubsections();
+    await payday();
+  });
+
+  it('places the pre-filled splits as they are; each account’s difference is Unassigned’s money there', async () => {
+    const usd = (await getPlacementState()).currencies[0];
+    const splits = Object.fromEntries(usd?.subsections.map((s) => [s.subsectionId, s.split]) ?? []);
+    const unassignedId = (await getCurrencyPools('USD'))?.unassignedId as string;
+    const unassignedBefore =
+      (await getSubsectionBalances()).find((s) => s.subsectionId === unassignedId)?.balanceCents ?? 0;
+    await expect(confirmPlacement({ splits })).rejects.toThrow(/don't match yet/);
+
+    await confirmPlacement({ splits, leaveUnsorted: true });
+    expect(await isPlaced()).toBe(true);
+    await expectSharesAddUp();
+    // Every subsection kept its pre-filled split...
+    expect(await share(emergency, savings)).toBe(106250);
+    // ...Unassigned's total didn't change, and the differences sit in it per account.
+    expect((await getSubsectionBalances()).find((s) => s.subsectionId === unassignedId)?.balanceCents).toBe(
+      unassignedBefore,
+    );
+    const placed = new Map<string, number>();
+    for (const row of await getShareRows())
+      if (row.subsectionId !== unassignedId) placed.set(row.locationId, (placed.get(row.locationId) ?? 0) + row.cents);
+    for (const b of await getLocationBalances()) {
+      expect(await share(unassignedId, b.locationId), b.name).toBe(b.balanceCents - (placed.get(b.locationId) ?? 0));
+    }
+  });
+
+  it('still refuses a subsection whose own split doesn’t add up to its balance', async () => {
+    await expect(
+      confirmPlacement({ splits: { [emergency]: { [savings]: 1 } }, leaveUnsorted: true }),
+    ).rejects.toThrow();
+    expect(await isPlaced()).toBe(false);
+  });
+
+  it('Fix the split later can leave the rest unsorted too', async () => {
+    const usd = (await getPlacementState()).currencies[0];
+    const splits = Object.fromEntries(usd?.subsections.map((s) => [s.subsectionId, s.split]) ?? []);
+    await confirmPlacement({ splits, leaveUnsorted: true });
+    await confirmPlacement({ splits: { [emergency]: { [savings]: 100000, [cash]: 6250 } }, leaveUnsorted: true });
+    expect(await share(emergency, cash)).toBe(6250);
+    await expectSharesAddUp();
+  });
+});

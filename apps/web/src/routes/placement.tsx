@@ -70,9 +70,10 @@ function PlacementForm({
   const [open, setOpen] = useState<Set<string>>(new Set());
   const firstTime = !state.placed;
   const done = setup || firstTime ? '/' : oneCurrency ? `/accounts` : '/';
-  const save = useSave((splits: Record<string, Record<string, number>>) => confirmPlacement({ splits }), {
-    onSaved: () => navigate(done),
-  });
+  const save = useSave(
+    (input: { splits: Record<string, Record<string, number>>; leaveUnsorted: boolean }) => confirmPlacement(input),
+    { onSaved: () => navigate(done) },
+  );
 
   const parsed = (c: PlacementCurrency, subsectionId: string): Record<string, number> | null => {
     const out: Record<string, number> = {};
@@ -101,7 +102,10 @@ function PlacementForm({
       return p === null || Object.values(p).reduce((x, y) => x + y, 0) !== s.balanceCents;
     }),
   );
-  const ready = mismatched.length === 0 && badSplits.length === 0;
+  // M10: accounts don't have to match. Each subsection's own split must still add up to its
+  // balance; whatever doesn't line up in an account is kept as "Not sorted yet".
+  const ready = badSplits.length === 0;
+  const unsorted = mismatched.length > 0;
   const changedSplits = () => {
     const splits: Record<string, Record<string, number>> = {};
     for (const c of state.currencies) {
@@ -124,8 +128,8 @@ function PlacementForm({
             <h1 className="font-display text-3xl font-semibold">Where is your money?</h1>
             <p className="text-base text-muted-foreground">
               {setup
-                ? "The app keeps track of which account each subsection's money is in. Adjust the splits until every account matches what it holds."
-                : "The app now keeps track of which account each subsection's money is in. We started by putting everything in its main account. Adjust the splits until every account matches what it holds."}
+                ? "The app keeps track of which account each subsection's money is in. Adjust what you know; anything that doesn't line up stays as Not sorted yet, and you can fix it later from each account."
+                : "The app now keeps track of which account each subsection's money is in. We started by putting everything in its main account. Adjust what you know; anything that doesn't line up stays as Not sorted yet, and you can fix it later from each account."}
             </p>
           </header>
         ) : (
@@ -272,14 +276,21 @@ function PlacementForm({
       </Page>
       <BottomBar>
         <div className="flex w-full flex-col items-center gap-2">
-          <Button className="w-full" disabled={!ready || save.isPending} onClick={() => save.mutate(changedSplits())}>
-            Confirm
+          <Button
+            className="w-full"
+            disabled={!ready || save.isPending}
+            onClick={() => save.mutate({ splits: changedSplits(), leaveUnsorted: unsorted })}
+          >
+            {unsorted ? 'Confirm, leave the rest unsorted' : 'Confirm'}
           </Button>
+          {unsorted && (
+            <p className="text-center text-sm text-muted-foreground">
+              {mismatched.length} account{mismatched.length === 1 ? " doesn't" : "s don't"} match. The difference stays
+              as Not sorted yet in each one.
+            </p>
+          )}
           {(firstTime || setup) && (
             <p className="text-sm text-muted-foreground">
-              {mismatched.length > 0
-                ? `${mismatched.length} account${mismatched.length === 1 ? " doesn't" : "s don't"} match yet · `
-                : ''}
               <Link to="/" className="font-semibold text-foreground underline-offset-2 hover:underline">
                 Finish later
               </Link>

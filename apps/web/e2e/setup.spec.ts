@@ -127,7 +127,8 @@ test('sets up a household in four steps and lands on Home', async ({ page }) => 
   await page.getByLabel('Summer vacation in Checking').fill('320.00');
   await page.getByLabel('Summer vacation in Cash').fill('100.00');
   await expect(page.getByText('$100.00 too much')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Confirm' })).toBeDisabled();
+  // M10: accounts that don't match no longer block; Confirm would leave the rest unsorted.
+  await expect(page.getByRole('button', { name: 'Confirm, leave the rest unsorted' })).toBeEnabled();
   await page.getByRole('button', { name: 'Split Unassigned' }).click();
   await page.getByLabel('Unassigned in Checking').fill('1,280.00');
   await page.getByLabel('Unassigned in Cash').fill('100.00');

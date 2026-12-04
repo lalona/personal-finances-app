@@ -10,6 +10,7 @@ import { household, location, subsection, vLocationBalance, vShareBalance } from
 import { type Query, RepoError, requireContext, transaction } from './context';
 import { checkLineTargets, entryInserts } from './entries';
 import { ensureMainAccounts, loadKeptIn } from './places';
+import { ensureCurrencyPools } from './pools';
 
 export interface PlacementAccount {
   locationId: string;
@@ -115,12 +116,18 @@ export async function getPlacementState(filter: { currency?: string } = {}): Pro
 
 /**
  * Writes the splits: one `placement` entry per currency (an entry holds at most two currencies),
- * in one transaction. Every account in each currency touched must then match its balance. The
- * first time (a household from before M8), every currency is placed and `household.placed_at` is set.
+ * in one transaction. Every account in each currency touched must then match its balance, unless
+ * `leaveUnsorted` (M10): then each account's difference becomes Unassigned's money there, shown as
+ * "Not sorted yet" (money in the account that no subsection claims, or below zero: subsection money
+ * said to be there that isn't). Unassigned's total doesn't change, because the differences of a
+ * currency always add up to zero. The first time (a household from before M8), every currency is
+ * placed and `household.placed_at` is set.
  */
 export async function confirmPlacement(input: {
   /** subsection → account → cents. Subsections left out keep their split. */
   splits: Record<string, Record<string, number>>;
+  /** Keep whatever doesn't match as "Not sorted yet" instead of refusing (M10). */
+  leaveUnsorted?: boolean;
   occurredOn?: IsoDate;
   note?: string;
 }): Promise<string[]> {
@@ -134,7 +141,30 @@ export async function confirmPlacement(input: {
     const touched = c.subsections.some((s) => input.splits[s.subsectionId]);
     const unplaced = !ctx.placed;
     if (!touched && !unplaced) continue;
-    const totals = placedTotals(c, input.splits);
+    let totals = placedTotals(c, input.splits);
+    if (input.leaveUnsorted) {
+      const differences = c.accounts
+        .map((a) => [a.locationId, a.balanceCents - (totals.get(a.locationId) ?? 0)] as const)
+        .filter(([, cents]) => cents !== 0);
+      if (differences.length > 0) {
+        const unassignedId = (await ensureCurrencyPools(c.currency, ctx.householdId)).unassignedId;
+        const row = c.subsections.find((s) => s.subsectionId === unassignedId);
+        const split = { ...(input.splits[unassignedId] ?? row?.split ?? {}) };
+        for (const [loc, cents] of differences) split[loc] = (split[loc] ?? 0) + cents;
+        input.splits = { ...input.splits, [unassignedId]: split };
+        if (!row) {
+          c.subsections.push({
+            subsectionId: unassignedId,
+            name: 'Unassigned',
+            role: 'unassigned',
+            balanceCents: 0,
+            mainLocationId: null,
+            split: {},
+          });
+        }
+        totals = placedTotals(c, input.splits);
+      }
+    }
     for (const a of c.accounts) {
       if ((totals.get(a.locationId) ?? 0) !== a.balanceCents) mismatched.push(a.name);
     }
