@@ -1,6 +1,6 @@
 # Current state: what the app does today
 
-Dec 4, 2026 · after M6, updated for M7 (correctness), M8 (where the money sits), M9 (card payments), M10 (placing without matching to the cent), M11 (card debt paid with spending money) M12 (groups inside an account), M13 (filling whose money from a group) and M14 (corrections)
+Dec 4, 2026 · after M6, updated for M7 (correctness), M8 (where the money sits), M9 (card payments), M10 (placing without matching to the cent), M11 (card debt paid with spending money) M12 (groups inside an account), M13 (filling whose money from a group), M14 (corrections) and M15 (adding or removing money from subsections)
 
 This page describes the app as the code works today, not as the plan describes it. Where they differ, the difference is listed under the area and in [Known gaps and bugs](#known-gaps-and-bugs). File paths are relative to `apps/web/src` unless they start with `packages/`.
 
@@ -231,6 +231,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - Unexpected income and opening balances land here, never in spending money.
 - Loan repayments from Unassigned are in the same currency only.
 
+- **Add or remove money (M15)** (`routes/subsections/move-between.tsx`, `/subsections/move`): move money between any two subsections or pools (spending money, Unassigned, Corrections) inside one account (`moveBetweenSubsections`, `getBuckets` in `db/repo/subsection-moves.ts`; `buildSubsectionMove`). Both lines are held in the account, so no balance changes. The preview shows both sides and any change to this week's spending money, and warns when the source goes below zero there. Opened from a subsection's screen, the group sheet, and the pool rows on an account screen (Corrections pre-fills the amount that clears it). This is how a correction is explained later.
 - Unassigned can go negative (starting balances above what accounts hold, or undoing an account opening). The banner then says "You've assigned $X more than your accounts hold" and links to the starting balances and to counting (`components/unassigned-banner.tsx`).
 
 ## Counting (reconcile)
@@ -466,7 +467,7 @@ These were decided in PRs and the roadmap's "Decided while building" notes, but 
 - A count can turn some gaps into adjustments and leave others open. A gap where there's more money than expected is added to spending money.
 - Cross-currency loan repayments in an allocation are set aside in the borrower subsection, and Repay now converts them. Repayments can be split by share lent (the default), biggest balance first, or by hand.
 - History links: `entry.replaces_entry_id` for edits and `entry.estimate_cents` for a bill's estimate when paid. Edit is offered for spends, bills, transfers and unexpected money; the rest is undo-only.
-- M9–M14 decisions are in the roadmap's milestone sections and summarized in `decisions.md`.
+- M9–M15 decisions are in the roadmap's milestone sections and summarized in `decisions.md`.
 - The monthly review uses the current plan and counts the spending periods that start in the month.
 - Imported files (backups, Drive downloads) are checked with SQLite in the worker, not with Zod.
 - Sync counts local changes instead of keeping a dirty flag. Uploads are multipart, so the device label travels with the file. The first sync on a device that has data is a conflict.
