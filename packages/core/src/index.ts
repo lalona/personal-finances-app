@@ -1,6 +1,7 @@
 export * from './allocate';
 export * from './card';
 export * from './date';
+export * from './groups';
 export * from './ics';
 export * from './id';
 export * from './income';

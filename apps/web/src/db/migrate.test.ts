@@ -39,6 +39,8 @@ describe('migrations', () => {
       'loan',
       'loan_lender',
       'location',
+      'location_group',
+      'location_group_member',
       'member',
       'pending_move',
       'reconciliation',

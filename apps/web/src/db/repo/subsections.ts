@@ -36,6 +36,7 @@ import {
 } from '@/db/schema';
 import { type Query, RepoError, requireContext, transaction } from './context';
 import { checkLineTargets, entryInserts, getEntry } from './entries';
+import { archiveSubsectionMemberships } from './groups';
 import { loadPlacer, mainForNew, setKeptIn } from './places';
 import { ensureCurrencyPools, getCurrencyPools } from './pools';
 
@@ -400,6 +401,7 @@ export async function archiveSubsection(
   queries.push(
     db.update(subsection).set({ archivedAt: new Date().toISOString(), priority: null }).where(eq(subsection.id, id)),
   );
+  queries.push(archiveSubsectionMemberships(ctx.householdId, id));
   await transaction(queries);
 }
 

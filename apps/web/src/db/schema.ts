@@ -371,6 +371,51 @@ export const subsectionLocation = sqliteTable(
 );
 
 /**
+ * M12: a named group of subsections inside one account, only to see their total on the
+ * account's screen. Configuration: archived, never deleted.
+ */
+export const locationGroup = sqliteTable(
+  'location_group',
+  {
+    ...common(),
+    locationId: text('location_id')
+      .notNull()
+      .references(() => location.id),
+    name: text('name').notNull(),
+    /** Display order on the account screen. */
+    position: integer('position').notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex('location_group_name').on(t.locationId, t.name).where(sql`${t.archivedAt} IS NULL`),
+    index('location_group_location').on(t.locationId),
+  ],
+);
+
+/**
+ * M12: a subsection's group in one account. At most one active group per subsection per account
+ * (`location_id` is copied from the group so the unique index can say so).
+ */
+export const locationGroupMember = sqliteTable(
+  'location_group_member',
+  {
+    ...common(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => locationGroup.id),
+    locationId: text('location_id')
+      .notNull()
+      .references(() => location.id),
+    subsectionId: text('subsection_id')
+      .notNull()
+      .references(() => subsection.id),
+  },
+  (t) => [
+    uniqueIndex('location_group_member_unique').on(t.locationId, t.subsectionId).where(sql`${t.archivedAt} IS NULL`),
+    index('location_group_member_group').on(t.groupId),
+  ],
+);
+
+/**
  * A suggested move of one subsection's money to another account, from an allocation or an
  * expense swap. Shown on Home until marked Done (a transfer) or Skip.
  */

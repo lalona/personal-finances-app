@@ -1,6 +1,6 @@
 # Screens
 
-Every v1 screen, the route it lives at, and the milestone that builds it. The images in [`mockups/`](./mockups) are rendered from the design canvas ("Simple Financial App — v1 screens", Claude Design, owned by @lalona). They use realistic sample data that is consistent across screens; the numbers are illustrations, not test fixtures, unless a test says otherwise.
+Every v1 screen, the route it lives at, and the milestone that builds it. The images in [`mockups/`](./mockups) are rendered from the design canvas ("Simple Financial App — v1 screens", Claude Design, owned by @lalona), except those listed under M9–M12, which are screenshots of the built app (Playwright, Pixel 7). They use realistic sample data that is consistent across screens; the numbers are illustrations, not test fixtures, unless a test says otherwise.
 
 How to use the mockups:
 
@@ -90,3 +90,19 @@ See [`money-locations.md`](./money-locations.md). These change existing screens,
 | [MoveCardPayment](./mockups/MoveCardPayment.png) | `/move` | M8 | Whose money moves / pays it, pre-filled. Also takes `from`, `to`, `amount`, `subsection` in the URL |
 | [WhereIsMoney](./mockups/WhereIsMoney.png) | `/placement`, `/placement?currency=XXX`, `/placement?setup=1` | M8 | One-time placement for data from before M8; last setup step when a currency has more than one account; Fix the split for one currency |
 | Settings (no new mockup) | `/settings` | M8 | "Main accounts": spending money's and Unassigned's, per currency with more than one account |
+
+## Card payments, placement and account groups (M9–M12)
+
+These change existing screens. Their images are screenshots of the built app, taken with the same sample data as the Playwright tests.
+
+| Mockup | Route | Milestone | Notes |
+| --- | --- | --- | --- |
+| [CardPaymentPaidWith](./mockups/CardPaymentPaidWith.png) | `/move` (to a credit card) | M9, M11 | **What is this payment for?** "This week's spending" (prepay, pre-filled with the top-up) and "Pay down card debt" (the rest, over the subsections that owe on the card, oldest first). M11: **Paid with**, "This week's spending money" or "Money set aside for it". "Choose whose money instead" opens the M8 rows |
+| Spending, Home (no new mockup) | `/spending`, `/` | M9 | The card tile reads spending money's share on the card: "$X of $Y prepaid left", "Nothing prepaid on …", "$X borrowed from next week", and "$X card debt from before, already set aside" |
+| WeekClose (no new mockup) | `/allocate/:incomeSourceId/close-week` | M9 | Card payment suggestion = prepay − spending money's share on the card |
+| [WhereIsMoneyUnsorted](./mockups/WhereIsMoneyUnsorted.png) | `/placement`, `/placement?currency=XXX` | M10 | Accounts don't have to match: **Confirm, leave the rest unsorted** |
+| [AccountNotSorted](./mockups/AccountNotSorted.png) | `/accounts/:id` | M10 | A negative Unassigned share is **Not sorted yet** with a "To sort" badge; a positive one is Unassigned, "Not tied to a subsection yet" |
+| [AccountGroups](./mockups/AccountGroups.png) | `/accounts/:id` | M12 | Groups as collapsible rows with their total ("Bills (2) $900.00"), then ungrouped subsections, then spending money and Unassigned. Edit group inside an open group |
+| [AddToGroup](./mockups/AddToGroup.png) | sheet over `/accounts/:id` | M12 | Tap a subsection: existing groups or **New group**. In a group already: "Move to another group", **Move to group**, **Remove from group** |
+| [EditGroup](./mockups/EditGroup.png) | sheet over `/accounts/:id` | M12 | Rename, or **Remove group** (its subsections are listed on their own again) |
+| Settings (no new mockup) | `/settings` | — | **Download a backup**: saves the `.sqlite` file straight to downloads, next to "Save a backup" (share sheet) |

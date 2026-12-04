@@ -23,6 +23,7 @@ import {
 } from '@/db/schema';
 import { type Query, RepoError, requireContext, transaction } from './context';
 import { checkLineTargets, entryInserts } from './entries';
+import { archiveLocationGroups } from './groups';
 import { ensureMainAccounts, loadKeptIn, loadPlacer, loadShares } from './places';
 import { ensureCurrencyPools } from './pools';
 import { type GapStatus, gapStatusSql } from './reconciliations';
@@ -282,6 +283,8 @@ export async function archiveLocation(
       .set({ archivedAt: now })
       .where(and(eq(subsectionLocation.locationId, id), isNull(subsectionLocation.archivedAt))),
   );
+  // M12: its groups go with it.
+  queries.push(...archiveLocationGroups(id, now));
   for (const m of plan.mainsHere) {
     const to = await activeTarget(
       options.newMains?.[m.subsectionId] ?? options.moveSharesTo ?? plan.suggestedLocationId,
