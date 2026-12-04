@@ -175,13 +175,13 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 
 - **Spending** (`routes/spending/spending.tsx`, `/spending/:currency`):
   - shows available, carried, spent, untracked and left, the card status, and the spends of the period grouped by category;
-  - has the states on track, prepaid used up, borrowing, overspent, not started and nothing logged;
+  - has the states on track, no prepay left, borrowing, overspent, not started and nothing logged; the card tile follows M9's card status;
   - lets the user browse earlier periods.
 - **Log a spend** (`log-spend.tsx`): amount, account, optional category and note (`logSpend` in `db/repo/entries.ts`, `buildSpend`).
 - **Close week** (`routes/allocate/close-week.tsx`): step 1 of allocating the spending-period paycheck.
   - **Leftover:** keep it for next week, or move all or part of it to a subsection or goal. Nothing is pre-selected.
   - **Overspend:** take it from this week (the new week), or cover it from a subsection.
-  - **Card payment suggestion:** pay the card `prepay − card balance` (`cardTopUp`; `getCardTopUps`). The amount can be edited, and it's recorded as a transfer.
+  - **Card payment suggestion (M9):** pay the card `prepay − spending money's share on it` (`cardTopUpCents`; `getCardTopUps`); before placement, `prepay − card balance`. The amount can be edited. It's recorded as a transfer of spending money's money only, so it never pays another subsection's debt on the card.
   - The close is written before the new income, so it counts in the period it closes (`closeSpendingPeriod`). Keeping the leftover, or taking an overspend from the new week, writes nothing.
 
 **Rules applied:**
@@ -189,7 +189,8 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
   - The period an entry counts in follows ledger position, not `occurred_on`: entries sort by `(anchor id, id)` (`ledgerAnchor`, `compareLedgerPosition` in `packages/core/src/spending.ts`; anchors loaded by `loadAnchors` in `db/repo/spending.ts`). A reversal or an edit sits right after the entry it corrects, so editing or undoing last week's spend changes last week, and every week's "left" = available + added − moved out − spent − untracked.
   - A period ends at the next income that arrives for the source (`incomeAndAllocation(…, { after: true })`), so a week with no paycheck doesn't end the week before it.
   - Reversed spends and reversals are left out of "spent".
-- Card status: `cardStatus` (`packages/core/src/card.ts`). A positive balance is prepaid left. A negative one is borrowed from next week, limited by `self_cap_cents`.
+- Card status (M9): `cardStatus` (`packages/core/src/card.ts`), worded by `cardText` (`lib/card-text.ts`) on Home and Spending. It reads **spending money's share on the card**: above zero is prepaid left, below zero is borrowed from next week (the cap measures this part). Other subsections' negative shares are **card debt from before** (`debtsBefore` on `getAccounts`), shown as "already set aside". Before placement only the total owed is shown, with a link to Where is your money?
+- **Paying a card (M9):** Move money to a credit card asks **What is this payment for?** (`card-payment.tsx`): "This week's spending" (spending money's money, pre-filled with the top-up) and "Pay down card debt" (the rest, over the subsections that owe on the card, oldest first; `cardPaymentSplit`). Anything beyond what they owe is extra prepay. "Choose whose money instead" opens the M8 rows. Opening Move money from a subsection's "Move" still uses the M8 rows.
 - Archived categories read as Unlabeled (the `leftJoin` with `isNull(archivedAt)` in `spending.ts`).
 
 **Missing, partial or different:**

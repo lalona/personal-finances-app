@@ -8,7 +8,6 @@ import {
   buildIncome,
   buildLoanRepayment,
   buildTransfer,
-  cardTopUp,
   type IsoDate,
   newId,
   type Period,
@@ -139,7 +138,7 @@ export async function getCardTopUps(currency: string): Promise<CardToTopUp[]> {
   const accounts = await getAccounts();
   return accounts
     .filter((a) => a.currency === currency && a.kind === 'credit_card')
-    .map((a) => ({ location: a, suggestedCents: cardTopUp(a.card?.prepayCents ?? null, a.balanceCents) }));
+    .map((a) => ({ location: a, suggestedCents: a.card?.topUpCents ?? 0 }));
 }
 
 export interface CloseSpendingInput {
@@ -159,6 +158,7 @@ export interface CloseSpendingInput {
  * the period it closes. Keeping the leftover, or taking an overspend from the new week, writes nothing.
  */
 export async function closeSpendingPeriod(input: CloseSpendingInput): Promise<string[]> {
+  const ctx = await requireContext();
   const pools = await ensureCurrencyPools(input.currency);
   const occurredOn = input.occurredOn ?? today();
   const drafts: DraftToWrite[] = [];
@@ -186,8 +186,9 @@ export async function closeSpendingPeriod(input: CloseSpendingInput): Promise<st
     });
   }
   if (input.cardPayment && input.cardPayment.amountCents > 0) {
-    // Whose debt it pays: what each subsection owes on the card, oldest first; the rest is spending money's.
-    const parts = await defaultTransferParts(input.cardPayment);
+    // The week-close top-up refills spending money's prepay (M9): it is all spending money's
+    // money, never a payment toward another subsection's debt on the card.
+    const parts = ctx.placed ? [{ subsectionId: pools.remainderId, amountCents: input.cardPayment.amountCents }] : [];
     drafts.push({
       draft: buildTransfer({
         occurredOn,

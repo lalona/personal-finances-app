@@ -98,7 +98,9 @@ function CloseWeekForm({
   };
 
   const period = closing?.period;
-  const cardBalance = card?.location.balanceCents ?? 0;
+  // Spending money's share on the card (M9); before placement, the balance stands in for it.
+  const cardBalance = card?.location.card?.spendingCents ?? card?.location.balanceCents ?? 0;
+  const debtBefore = card?.location.card?.debtBeforeCents ?? 0;
   const prepay = card?.location.card?.prepayCents ?? null;
 
   return (
@@ -214,6 +216,9 @@ function CloseWeekForm({
                 : cardBalance < 0 && prepay
                   ? `It used all of the ${show(prepay)} prepay and ${show(-cardBalance)} more. Paying ${show(card.suggestedCents)} clears that and prepays this ${noun}'s ${show(prepay)}.`
                   : `Paying ${show(card.suggestedCents)} ${cardBalance < 0 ? 'clears what is owed' : `prepays this ${noun}`}.`}
+              {debtBefore > 0
+                ? ` Card debt from before (${show(debtBefore)}) isn't part of this; pay it from Move money.`
+                : ''}
             </p>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Pay" htmlFor="card-pay" error={payError}>
