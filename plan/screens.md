@@ -103,7 +103,7 @@ These change existing screens. Their images are screenshots of the built app, ta
 | [WhereIsMoneyUnsorted](./mockups/WhereIsMoneyUnsorted.png) | `/placement`, `/placement?currency=XXX` | M10 | Accounts don't have to match: **Confirm, leave the rest unsorted** |
 | [AccountNotSorted](./mockups/AccountNotSorted.png) | `/accounts/:id` | M10 | A negative Unassigned share is **Not sorted yet** with a "To sort" badge; a positive one is Unassigned, "Not tied to a subsection yet" |
 | [AccountGroups](./mockups/AccountGroups.png) | `/accounts/:id` | M12 | Groups as collapsible rows with their total ("Bills (2) $900.00"), then ungrouped subsections, then spending money and Unassigned. Edit group inside an open group |
-| [AddToGroup](./mockups/AddToGroup.png) | sheet over `/accounts/:id` | M12 | Tap a subsection: existing groups or **New group**. In a group already: "Move to another group", **Move to group**, **Remove from group** |
+| [AddToGroup](./mockups/AddToGroup.png) | sheet over `/accounts/:id` | M12 | Tap a subsection: **Open {subsection}** link to its screen, existing groups or **New group**. In a group already: "Move to another group", **Move to group**, **Remove from group** |
 | [WhoseMoneyGroup](./mockups/WhoseMoneyGroup.png) | `/move` | M13 | "Whose money moves" / "Whose money pays it": **Fill in from a group in {account}** chips; the rows fill in proportion to what each has there and stay editable |
 | [EditGroup](./mockups/EditGroup.png) | sheet over `/accounts/:id` | M12 | Rename, or **Remove group** (its subsections are listed on their own again) |
 | Settings (no new mockup) | `/settings` | — | **Download a backup**: saves the `.sqlite` file straight to downloads, next to "Save a backup" (share sheet) |

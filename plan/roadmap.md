@@ -232,7 +232,7 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - **Spending money and Unassigned are never grouped**; they stay at the bottom, outside any group.
 - **Account screen:** groups first (in the order they were made), then ungrouped subsections, then the two pools. A group is a collapsible row, "Bills (2) · $900.00"; it starts closed, and whether it's open is remembered on the device (browser storage, not the database, so it doesn't count as a change to sync).
 - A group with no money in the account right now is hidden but kept, so it shows again when money arrives.
-- **Tap a subsection** (not the pools): **Add to a group** sheet, choosing an existing group or **New group** with a name (an existing name is reused, ignoring case). In a group already: **Move to another group** or **Remove from group**.
+- **Tap a subsection** (not the pools): **Add to a group** sheet, choosing an existing group or **New group** with a name (an existing name is reused, ignoring case). In a group already: **Move to another group** or **Remove from group**. The sheet also links to the subsection's own screen (**Open Rent**; added after M12).
 - **Inside an open group, Edit group:** rename (unique in the account, ignoring case) or **Remove group** (its subsections are listed on their own again).
 - Archiving a subsection takes it out of its groups; archiving an account archives its groups.
 

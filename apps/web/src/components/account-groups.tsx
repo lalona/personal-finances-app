@@ -1,12 +1,15 @@
 /**
  * M12: the sheets that group subsections inside one account. "Add to a group" opens from a
- * subsection's row on the account screen; "Edit group" from inside an open group. Groups are
+ * subsection's row on the account screen (with a link to the subsection itself); "Edit group"
+ * from inside an open group. Groups are
  * only for seeing a total: nothing here moves money.
  */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { type AccountGroup, parseGroupName } from '@sfa/core';
+import { ChevronRight } from 'lucide-react';
 import { useEffect } from 'react';
 import { Controller, useForm } from 'react-hook-form';
+import { Link } from 'react-router';
 import { z } from 'zod';
 import { ChoiceCards, Field } from '@/components/form';
 import { FormDialog } from '@/components/form-dialog';
@@ -101,6 +104,13 @@ export function AddToGroupSheet({
             </>
           )}
         </p>
+        <Link
+          to={`/subsections/${subsection.id}`}
+          className="flex min-h-11 items-center gap-1 self-start rounded px-1 text-base font-semibold text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          Open {subsection.name}
+          <ChevronRight aria-hidden className="size-5" />
+        </Link>
         <Controller
           control={form.control}
           name="choice"

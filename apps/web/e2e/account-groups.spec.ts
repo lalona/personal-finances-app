@@ -60,6 +60,12 @@ test('groups subsections in an account to see their total', async ({ page }) => 
   await list.getByRole('button', { name: /^Rent/ }).click();
   let dialog = page.getByRole('dialog', { name: 'Add to a group' });
   await expect(dialog.getByRole('radio', { name: 'New group' })).toBeChecked();
+  // The sheet links to the subsection itself.
+  await dialog.getByRole('link', { name: 'Open Rent' }).click();
+  await expect(page.getByRole('heading', { name: 'Rent' })).toBeVisible();
+  await page.goBack();
+  await list.getByRole('button', { name: /^Rent/ }).click();
+  dialog = page.getByRole('dialog', { name: 'Add to a group' });
   await dialog.getByLabel('Group name').fill('Bills');
   await dialog.getByRole('button', { name: 'Add to group' }).click();
   await expect(dialog).toBeHidden();
