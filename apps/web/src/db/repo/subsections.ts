@@ -64,7 +64,8 @@ export interface SubsectionInput {
   otherLocationIds?: string[];
 }
 
-const isSystem = (row: SubsectionRow) => row.role === 'remainder' || row.role === 'unassigned';
+const isSystem = (row: SubsectionRow) =>
+  row.role === 'remainder' || row.role === 'unassigned' || row.role === 'correction';
 
 /** The plan fields that apply to the chosen plan kind; the others are cleared. */
 function planFields(input: SubsectionInput) {

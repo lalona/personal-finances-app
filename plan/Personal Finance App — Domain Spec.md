@@ -23,6 +23,7 @@ Money is planned in **subsections**, each in one currency, and held in physical 
 | Location | A physical place where money sits (a bank account, cash, a credit card) | Currency; actual balance at last reconciliation |
 | Subsection | Money planned for one purpose, in one currency | Currency; type (obligatory, goal, or the currency's remainder pool); behavior (accumulating or pass-through); funding income source; priority; target amount and date; payment currency; main account and other accounts it keeps money in |
 | Share | The money of one subsection in one location | Subsection; location; amount (negative on a credit card: that subsection's debt on it) |
+| Correction | A fix to an account's or card's balance, kept unexplained in the currency's Corrections pool instead of spending money or Unassigned (M14) | Account; difference; note; the count it came from |
 | Account group | A named set of subsections inside one account, only to see their total there (M12) | Account; name; subsections (each in at most one group per account; never spending money or Unassigned) |
 | Suggested move | Money to move to a subsection's main account after it landed elsewhere | Subsection; from and to location; amount; pending, done or skipped |
 | Line Item | An estimated cost inside a subsection (rent, electricity, Netflix) | Estimate; cadence; payment currency |

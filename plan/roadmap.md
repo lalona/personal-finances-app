@@ -69,7 +69,7 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 
 **Screens:** History, EntryDetail, Review.
 
-- History grouped by day with filters; corrections hidden unless "Show corrections".
+- History grouped by day with filters; undone and edited entries hidden unless "Show corrections" (renamed "Show undone and edited entries" in M14).
 - Entry detail shows its lines and its change history; Edit opens the original form pre-filled and saves a reversal plus a new entry; Undo writes a reversal.
 - Monthly review: subsection targets met or behind, bills estimate vs paid, weekly spending per period, totals per category.
 
@@ -264,6 +264,30 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - The plan named expense and the shortfall sheet too. An expense pays from one subsection, and splitting one expense over several subsections would be a ledger change, which M13 ruled out; the shortfall sheet chooses accounts, not subsections. So M13 covers the "Whose money" rows only.
 - Filling is capped at the group's money in the paying account, so the shortcut never makes a subsection's share there go below zero.
 
+## M14. Corrections ✅
+
+**Goal:** fix an account's or a card's balance without calling the difference spending. A correction is visible and left unexplained, so it can be sorted out later.
+
+**Rules**
+- Each currency gets a third built-in pool, **Corrections** (role `correction`), next to spending money and Unassigned. It's created the first time a correction is saved, can be negative (money missing) or positive (money found), is never grouped and isn't part of the plan.
+- **Correct balance** (account screen → `/accounts/:id/correct`): enter the real balance (a card: what's owed now) and an optional note. The difference goes to Corrections, held in that account. Weekly spending and Unassigned don't change; on a card, more owed shows as card debt from before, not borrowed from the week.
+- **Count your accounts / Resolve gap:** a third choice for a gap, **Record it as a correction**, next to "Untracked spending" (or "Add it to spending money") and "Leave it open". It's the default for a currency with no weekly paycheck (e.g. MXN, Dad Savings).
+- **Ledger:** a correction is an `adjustment` against the Corrections pool instead of spending money (`buildAdjustment({ subsectionId })`), tied to a count: Correct balance records a count of that one account. No new entry kind. Undo reverses it and reopens the count's gap, like any adjustment.
+- **History:** corrections show as **Correction** with their note and account ("Statement differs · BOF Credit"). The old "Show corrections" checkbox (undone and edited entries) is renamed **Show undone and edited entries**, and undos are tagged **Undo**, so "correction" means one thing.
+- Moving money out of Corrections to a real subsection is M15.
+
+**Done when**
+- Core: `buildAdjustment` with `subsectionId`.
+- Repository: Correct balance puts the difference in Corrections and leaves spending money and Unassigned alone; a card owing more doesn't change the week; one count with an untracked gap and a correction; undo restores and reopens the gap; Corrections isn't in the plan, can't be grouped, one per currency.
+- Migration `0008_m14_corrections` rebuilds `subsection` for the new role (and recreates `v_subsection_balance`); checked against a copy of real data.
+- Playwright: correct a card ($415.53 → $465.53 owed) with a note; correct with a count; an MXN account's gap defaults to a correction.
+
+**Decided while building:**
+- Reused the `adjustment` kind (with a count) instead of a new `correction` kind, so `entry` didn't need another rebuild; the Corrections pool tells them apart.
+- Corrections is created lazily rather than for every currency at once, because a migration can't generate UUIDv7 IDs.
+
 ## What's next
 
-Nothing planned yet. New milestones go here, starting with M14.
+### M15. Move money between subsections (planned)
+
+Add or remove money from any subsection within one account: from and to any subsection, Unassigned, Corrections or spending money (spending money changes this week's spending, and the screen says so). This is how a correction gets explained later.

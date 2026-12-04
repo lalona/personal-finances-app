@@ -136,7 +136,7 @@ A credit card is a location whose balance is negative when money is owed and pos
 | --- | --- | --- |
 | `name` | TEXT | |
 | `currency` | TEXT | ISO 4217. Fixed after the first entry |
-| `role` | TEXT | `obligatory` \| `goal` \| `remainder` \| `unassigned`. The app keeps exactly one of each system role per currency. `remainder` is **spending money** in the UI: what each allocation leaves for everyday costs. `unassigned` holds money waiting for the user to decide where it goes (unexpected inflows, opening balances) |
+| `role` | TEXT | `obligatory` \| `goal` \| `remainder` \| `unassigned` \| `correction` (M14). The app keeps at most one of each system role per currency (`correction` is created with the first correction). `remainder` is **spending money** in the UI: what each allocation leaves for everyday costs. `unassigned` holds money waiting for the user to decide where it goes (unexpected inflows, opening balances). `correction` is **Corrections**: balance differences the user recorded as corrections and hasn't explained yet; it can be negative |
 | `behavior` | TEXT | `accumulating` \| `pass_through` |
 | `funded_by_income_source_id` | TEXT | → `income_source`. The one source whose allocation loop proposes this subsection. NULL = funded only by hand (e.g. a goal you top up from unexpected income) |
 | `priority` | INTEGER | Order within its income source's loop; 1 = funded first. Obligatory ones default to the top |
@@ -243,7 +243,7 @@ Lines of a household from before M8 (`household.placed_at` NULL) are unplaced: `
 | `conversion` | source subsection − in currency A, destination subsection + in currency B | location − in A, location + in B; the B lines carry the actual rate | the location lines' accounts |
 | `loan_draw` | lender subsection(s) −, borrower subsection + | only when currencies differ: same as a conversion | the location lines' accounts; with no location lines, the lender's shares (largest first) and the borrower in the same accounts |
 | `loan_repayment` | payer subsection −, lender subsection(s) + | only when currencies differ | as `loan_draw` |
-| `adjustment` | that currency's remainder − | the location with the gap − | the counted location |
+| `adjustment` | that currency's remainder − (M14: or its **Corrections** pool, for a correction) | the location with the gap − | the counted location |
 | `opening_balance` | **Account:** that currency's unassigned + (− for a card that starts out owing). **Subsection:** unassigned −, subsection + (sums to zero) | **Account:** the new location + (− when owing). **Subsection:** none | **Account:** the new location. **Subsection:** the subsection's main account, taken from unassigned's share there first |
 | `placement` | each subsection's shares, re-labelled: − in one account, + in another | none | any accounts in the currency; each subsection and each account nets to zero. Nothing moves physically |
 | `reversal` | every line of the reversed entry, signs flipped (original amounts too) | same | the same accounts as the reversed lines |

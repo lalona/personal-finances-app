@@ -40,7 +40,7 @@ export function AccountDetailPage() {
   const matches = total === account.balanceCents;
   const { groups: accountGroups, memberOf } = groups.data;
   const rows = groupAccountRows(
-    here.map((s) => ({ ...s, system: s.role === 'remainder' || s.role === 'unassigned' })),
+    here.map((s) => ({ ...s, system: isPool(s.role) })),
     accountGroups,
     memberOf,
   );
@@ -57,18 +57,20 @@ export function AccountDetailPage() {
     const unsorted = unassigned && s.cents < 0 && account.kind !== 'credit_card';
     const name = unsorted ? 'Not sorted yet' : s.subsectionName;
     const detail =
-      s.cents < 0 && account.kind === 'credit_card'
-        ? 'Owed on the card'
-        : unsorted
-          ? `Subsections count ${show(-s.cents)} more here than it holds · Fix the split`
-          : unassigned
-            ? 'Not tied to a subsection yet'
-            : s.status === 'out_of_place'
-              ? `Should be in ${s.mainLocationName ?? 'its main account'}`
-              : [
-                  'Kept here',
-                  ...owes.map((o) => `also owes ${formatAmount(-o.cents, o.currency, home)} on ${o.locationName}`),
-                ].join(' · ');
+      s.role === 'correction'
+        ? 'Not explained yet'
+        : s.cents < 0 && account.kind === 'credit_card'
+          ? 'Owed on the card'
+          : unsorted
+            ? `Subsections count ${show(-s.cents)} more here than it holds · Fix the split`
+            : unassigned
+              ? 'Not tied to a subsection yet'
+              : s.status === 'out_of_place'
+                ? `Should be in ${s.mainLocationName ?? 'its main account'}`
+                : [
+                    'Kept here',
+                    ...owes.map((o) => `also owes ${formatAmount(-o.cents, o.currency, home)} on ${o.locationName}`),
+                  ].join(' · ');
     const content = (
       <>
         <span className="flex min-w-0 flex-col gap-0.5">
@@ -78,6 +80,7 @@ export function AccountDetailPage() {
               <Badge tone="warning">To sort</Badge>
             ) : (
               !unassigned &&
+              s.role !== 'correction' &&
               s.status === 'out_of_place' &&
               !(s.cents < 0 && account.kind === 'credit_card') && <Badge tone="warning">Out of place</Badge>
             )}
@@ -88,7 +91,7 @@ export function AccountDetailPage() {
       </>
     );
     const layout = cn('flex w-full items-center justify-between gap-3 py-4 pr-5', nested ? 'pl-12' : 'pl-5');
-    if (s.role === 'remainder' || s.role === 'unassigned') return <div className={layout}>{content}</div>;
+    if (isPool(s.role)) return <div className={layout}>{content}</div>;
     return (
       <button
         type="button"
@@ -122,6 +125,13 @@ export function AccountDetailPage() {
         <div className="flex flex-col gap-1">
           <p className="font-display text-4xl font-semibold tabular-nums">{show(account.balanceCents)}</p>
           {subtitle && <p className="text-base text-muted-foreground">{subtitle}</p>}
+          <Link
+            to={`/accounts/${account.id}/correct`}
+            className="flex min-h-11 items-center gap-1 self-start rounded px-1 -ml-1 text-base font-semibold text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            Correct balance
+            <ChevronRight aria-hidden className="size-5" />
+          </Link>
         </div>
         {!placed ? (
           <Note tone="neutral">
@@ -232,6 +242,9 @@ export function AccountDetailPage() {
     </>
   );
 }
+
+/** Spending money, Unassigned and (M14) Corrections: never grouped, listed last. */
+const isPool = (role: string) => role === 'remainder' || role === 'unassigned' || role === 'correction';
 
 /** Which groups are open on this account, remembered on this device only (starts closed). */
 function useOpenGroups(locationId: string): [Set<string>, (groupId: string) => void] {

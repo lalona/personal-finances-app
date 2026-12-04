@@ -76,14 +76,14 @@ test('edits a spend from History, then undoes it; balances follow', async ({ pag
   await expect(page.getByText('Edited', { exact: true })).toBeVisible();
   await expect(page.getByText('Amount changed from $69.20 to $96.20')).toBeVisible();
 
-  // History shows the latest version once; corrections show the original and its reversal
+  // History shows the latest version once; "Show undone and edited entries" shows the original and its reversal
   await page.getByRole('link', { name: 'History' }).click();
   await expect(page.getByRole('link', { name: /Groceries.*−\$96\.20.*Edited/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /Groceries/ })).toHaveCount(1);
   await page.getByRole('button', { name: 'Search' }).click();
-  await page.getByLabel('Show corrections').check();
+  await page.getByLabel('Show undone and edited entries').check();
   await expect(page.getByRole('link', { name: /Groceries.*−\$69\.20.*Replaced/ })).toBeVisible();
-  await page.getByLabel('Show corrections').uncheck();
+  await page.getByLabel('Show undone and edited entries').uncheck();
 
   await page.goto('/');
   await expect(page.getByTestId('home-spending-left')).toHaveText('$666.30');

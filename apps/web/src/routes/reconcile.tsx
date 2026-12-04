@@ -1,6 +1,8 @@
 /**
  * Count your accounts (Reconcile): enter what each account holds, compare with what the ledger
- * expects, and record a gap as untracked spending (an adjustment) or leave it open.
+ * expects, and record a gap as untracked spending (an adjustment), as a correction (M14: left
+ * unexplained in Corrections, never spending) or leave it open. Corrections are the default
+ * for a currency with no weekly spending money.
  */
 import { parseMoney, today } from '@sfa/core';
 import { Check } from 'lucide-react';
@@ -11,17 +13,47 @@ import { BackHeader, BottomBar, LoadError, Loading, Page, SectionTitle } from '@
 import { Button } from '@/components/ui/button';
 import { type AccountSummary, countAccounts } from '@/db/repo';
 import { centsToInput, formatAmount, formatDate } from '@/lib/format';
-import { useAccounts, useHousehold, useLastCount, useSave } from '@/lib/queries';
+import { useAccounts, useHousehold, useIncomeSources, useLastCount, useSave } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 export function ReconcilePage() {
   const household = useHousehold();
   const accounts = useAccounts();
   const lastCount = useLastCount();
-  const error = household.error ?? accounts.error ?? lastCount.error;
+  const sources = useIncomeSources();
+  const error = household.error ?? accounts.error ?? lastCount.error ?? sources.error;
   if (error) return <LoadError error={error} />;
-  if (!household.data || !accounts.data || lastCount.isPending) return <Loading />;
-  return <CountForm home={household.data.homeCurrency} accounts={accounts.data} lastCount={lastCount.data ?? null} />;
+  if (!household.data || !accounts.data || lastCount.isPending || !sources.data) return <Loading />;
+  const weekly = new Set(sources.data.filter((s) => s.isSpendingPeriodSource).map((s) => s.currency));
+  return (
+    <CountForm
+      home={household.data.homeCurrency}
+      accounts={accounts.data}
+      lastCount={lastCount.data ?? null}
+      weeklyCurrencies={weekly}
+    />
+  );
+}
+
+export type GapChoice = 'untracked' | 'correction' | 'open';
+
+/** The gap choices, worded for money missing (short) or found (over). */
+export function gapOptions(short: boolean) {
+  return [
+    {
+      value: 'untracked',
+      label: short ? 'Untracked spending' : 'Add it to spending money',
+      description: short
+        ? "Shows as Untracked in this week's spending"
+        : "Shows in this week's spending as found money",
+    },
+    {
+      value: 'correction',
+      label: 'Record it as a correction',
+      description: 'Not spending: kept in Corrections, unexplained, until you sort it out',
+    },
+    { value: 'open', label: 'Leave it open', description: 'Keep the gap flagged until you find it' },
+  ];
 }
 
 /** Cards are counted as what is owed, like the statement shows it; a credit on the card as what is left. */
@@ -31,10 +63,13 @@ function CountForm({
   home,
   accounts,
   lastCount,
+  weeklyCurrencies,
 }: {
   home: string;
   accounts: AccountSummary[];
   lastCount: string | null;
+  /** Currencies with weekly spending money; elsewhere a gap defaults to a correction. */
+  weeklyCurrencies: ReadonlySet<string>;
 }) {
   const navigate = useNavigate();
   const id = useId();
@@ -44,7 +79,9 @@ function CountForm({
     ),
   );
   const [skipped, setSkipped] = useState<Record<string, boolean>>({});
-  const [leaveOpen, setLeaveOpen] = useState<Record<string, boolean>>({});
+  const [choices, setChoices] = useState<Record<string, GapChoice>>({});
+  const choiceFor = (a: AccountSummary): GapChoice =>
+    choices[a.id] ?? (weeklyCurrencies.has(a.currency) ? 'untracked' : 'correction');
   const save = useSave(countAccounts, { onSaved: () => navigate('/') });
 
   const rows = accounts.map((a) => {
@@ -63,7 +100,8 @@ function CountForm({
     save.mutate({
       asOf: today(),
       counts: counted.map((r) => ({ locationId: r.a.id, actualCents: r.actual as number })),
-      untrackedLocationIds: gaps.filter((g) => !leaveOpen[g.a.id]).map((g) => g.a.id),
+      untrackedLocationIds: gaps.filter((g) => choiceFor(g.a) === 'untracked').map((g) => g.a.id),
+      correctionLocationIds: gaps.filter((g) => choiceFor(g.a) === 'correction').map((g) => g.a.id),
     });
   };
 
@@ -174,19 +212,9 @@ function CountForm({
               <ChoiceCards
                 label={`How to record ${a.name}'s gap`}
                 columns={1}
-                value={leaveOpen[a.id] ? 'open' : 'untracked'}
-                onChange={(v) => setLeaveOpen({ ...leaveOpen, [a.id]: v === 'open' })}
-                options={[
-                  {
-                    value: 'untracked',
-                    label: d < 0 ? 'Untracked spending' : 'Add it to spending money',
-                    description:
-                      d < 0
-                        ? "Shows as Untracked in this week's spending"
-                        : "Shows in this week's spending as found money",
-                  },
-                  { value: 'open', label: 'Leave it open', description: 'Keep the gap flagged until you find it' },
-                ]}
+                value={choiceFor(a)}
+                onChange={(v) => setChoices({ ...choices, [a.id]: v as GapChoice })}
+                options={gapOptions(d < 0)}
               />
             </section>
           );

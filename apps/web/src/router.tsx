@@ -2,6 +2,7 @@ import { createHashRouter } from 'react-router';
 import { RequireHousehold } from './components/require-household';
 import { AccountDetailPage } from './routes/accounts/account-detail';
 import { AccountsPage } from './routes/accounts/accounts';
+import { CorrectBalancePage } from './routes/accounts/correct-balance';
 import { EditAccountPage } from './routes/accounts/edit-account';
 import { NewAccountPage } from './routes/accounts/new-account';
 import { ResolveGapPage } from './routes/accounts/resolve-gap';
@@ -69,6 +70,7 @@ export const router = createHashRouter([
           { path: 'accounts/new', element: <NewAccountPage /> },
           { path: 'accounts/:id', element: <AccountDetailPage /> },
           { path: 'accounts/:id/edit', element: <EditAccountPage /> },
+          { path: 'accounts/:id/correct', element: <CorrectBalancePage /> },
           { path: 'accounts/:locationId/resolve', element: <ResolveGapPage /> },
           { path: 'allocate/:incomeSourceId', element: <AllocatePage /> },
           { path: 'allocate/:incomeSourceId/close-week', element: <CloseWeekPage /> },

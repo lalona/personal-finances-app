@@ -236,6 +236,18 @@ function summarize(
     case 'adjustment': {
       const at = locLines[0];
       const missing = (at?.amountCents ?? 0) < 0;
+      // M14: a correction is an adjustment against the Corrections pool.
+      if (subLines.some((x) => l.sub.get(x.subsectionId ?? '')?.role === 'correction')) {
+        return {
+          ...base,
+          title: 'Correction',
+          subtitle: [e.note && e.note !== 'Correction' ? e.note : null, locName(at)].filter(Boolean).join(' · '),
+          amountCents: Math.abs(at?.amountCents ?? 0),
+          currency: at?.currency ?? base.currency,
+          direction: missing ? 'out' : 'in',
+          tag: 'Correction',
+        };
+      }
       return {
         ...base,
         title: missing ? 'Untracked' : 'Found when counting',
@@ -289,7 +301,7 @@ function summarize(
         amountCents: inner?.amountCents ?? 0,
         currency: inner?.currency ?? base.currency,
         direction: 'none',
-        tag: 'Correction',
+        tag: 'Undo',
         group: inner?.group ?? 'planning',
       };
     }

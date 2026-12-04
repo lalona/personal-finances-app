@@ -45,6 +45,7 @@ const KIND_LABELS: Record<string, string> = {
   Count: 'Count',
   'Self-loan': 'Self-loan',
   Setup: 'Starting balance',
+  Undo: 'Undo',
   Correction: 'Correction',
 };
 

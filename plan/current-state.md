@@ -1,6 +1,6 @@
 # Current state: what the app does today
 
-Dec 4, 2026 · after M6, updated for M7 (correctness), M8 (where the money sits), M9 (card payments), M10 (placing without matching to the cent), M11 (card debt paid with spending money) M12 (groups inside an account) and M13 (filling whose money from a group)
+Dec 4, 2026 · after M6, updated for M7 (correctness), M8 (where the money sits), M9 (card payments), M10 (placing without matching to the cent), M11 (card debt paid with spending money) M12 (groups inside an account), M13 (filling whose money from a group) and M14 (corrections)
 
 This page describes the app as the code works today, not as the plan describes it. Where they differ, the difference is listed under the area and in [Known gaps and bugs](#known-gaps-and-bugs). File paths are relative to `apps/web/src` unless they start with `packages/`.
 
@@ -240,6 +240,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 1. Enter what each account holds.
 2. For each account with a difference, choose either:
    - "Untracked spending", or "Add it to spending money" when there is more than expected;
+   - **"Record it as a correction"** (M14): kept in Corrections, not spending. The default for a currency with no spending-period income source;
    - "Leave it open".
 3. Save. The count and the chosen adjustments are written together (`countAccounts`, `db/repo/reconciliations.ts`).
 4. Later, an account whose latest count left a gap open shows **Resolve** on its row and in Home's "Due now". Resolve offers the same choices (`resolve-gap.tsx`, `adjustReconciliationGaps` for that account, `getOpenGaps`).
@@ -250,6 +251,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - **Status is per account** (`gapStatusSql`): no difference is `matched`; a difference with a non-reversed adjustment for that account and count is `gap_adjusted`; otherwise `gap_open`. Undoing one adjustment reopens that account only. The count's own `status` is recomputed from its accounts whenever an adjustment is written or undone (`countStatusUpdate`).
 - Only open gaps get an adjustment; resolving one with no open gap is refused.
 - A positive gap adds the difference to spending money ("Add it to spending money").
+- **Corrections (M14):** a gap recorded as a correction is an `adjustment` against the currency's Corrections pool (role `correction`, created by `ensureCorrectionPool` in `db/repo/pools.ts`), with the user's note or "Correction" (`adjustReconciliationGaps(…, { correctionLocationIds, note })`, `countAccounts({ correctionLocationIds, note })`). It never shows in weekly spending or the month's Untracked. **Correct balance** (`routes/accounts/correct-balance.tsx`, `/accounts/:id/correct`, linked under the balance on the account screen) records a count of that one account as a correction; a card is entered as what's owed. The account screen lists Corrections with the pools ("Not explained yet"); it can't be grouped and isn't in the plan.
 
 ## Moving money and conversions
 
@@ -290,7 +292,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 
 **What the user can do** (`routes/history/*`):
 
-- **History** (`/history`): entries grouped by day, with filters. Corrections are hidden unless "Show corrections" is on (`getHistory`).
+- **History** (`/history`): entries grouped by day, with filters. Undone and edited entries are hidden unless "Show undone and edited entries" is on (`getHistory({ showCorrections })`); undos are tagged **Undo**. M14 corrections are tagged **Correction** and always shown, with their note and account.
 - **Entry detail** (`entry-detail.tsx`): the entry's lines, its children (an income's allocation and repayments), its change history (`versions` via `replaces_entry_id`) and the spending period it counts in (`getEntryDetail`).
 - **Edit** opens the original form pre-filled. Saving writes a reversal plus a new entry linked with `replaces_entry_id` (`replaceEntry`, `db/repo/entries.ts`). Edit is offered for spends, bills, transfers and unexpected money.
 - **Undo** writes reversals for the entry and its children (including the children of versions it replaced), children first (`undoEntry`). A bill's side effects go back too (see [Expenses](#expenses)); what couldn't be restored is shown on History. Paychecks, conversions, loan entries, adjustments and opening balances are undo-only.
@@ -432,6 +434,7 @@ Migrations (`apps/web/drizzle/`, applied at start-up, tracked in `PRAGMA user_ve
 | 5 | `0005_m7_correctness.sql` | `income_skip`; `entry.previous_due_date`, `previous_estimate_cents`, `raised_estimate_cents` (M7) |
 | 6 | `0006_m8_money_locations.sql` | `household.placed_at`, `entry_line.held_location_id`, `subsection_location`, `pending_move`, `v_share_balance`; rebuilds `entry` for the `placement` kind (dropping and recreating the views and triggers that depend on it). The runner turns foreign keys off around migrations and runs `foreign_key_check` before committing (M8) |
 | 7 | `0007_m12_account_groups.sql` | `location_group`, `location_group_member` (M12) |
+| 8 | `0008_m14_corrections.sql` | Rebuilds `subsection` to allow the `correction` role; drops and recreates `v_subsection_balance` around it (M14) |
 
 ## Known gaps and bugs
 
@@ -463,7 +466,7 @@ These were decided in PRs and the roadmap's "Decided while building" notes, but 
 - A count can turn some gaps into adjustments and leave others open. A gap where there's more money than expected is added to spending money.
 - Cross-currency loan repayments in an allocation are set aside in the borrower subsection, and Repay now converts them. Repayments can be split by share lent (the default), biggest balance first, or by hand.
 - History links: `entry.replaces_entry_id` for edits and `entry.estimate_cents` for a bill's estimate when paid. Edit is offered for spends, bills, transfers and unexpected money; the rest is undo-only.
-- M9–M13 decisions are in the roadmap's milestone sections and summarized in `decisions.md`.
+- M9–M14 decisions are in the roadmap's milestone sections and summarized in `decisions.md`.
 - The monthly review uses the current plan and counts the spending periods that start in the month.
 - Imported files (backups, Drive downloads) are checked with SQLite in the worker, not with Zod.
 - Sync counts local changes instead of keeping a dirty flag. Uploads are multipart, so the device label travels with the file. The first sync on a device that has data is a conflict.
