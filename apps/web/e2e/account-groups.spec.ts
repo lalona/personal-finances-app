@@ -1,6 +1,7 @@
 /**
  * M12: grouping subsections inside one account to see their total. Tap a subsection to add it to
  * a group, tap the group to open it; rename, take one out, remove the group. No money moves.
+ * M13: on Move money, "Fill in from a group" fills whose money from the paying account's group.
  */
 import { expect, type Page, test } from '@playwright/test';
 
@@ -109,4 +110,59 @@ test('groups subsections in an account to see their total', async ({ page }) => 
   await expect(monthly).toHaveCount(0);
   await expect(list.getByRole('button', { name: /^Electricity/ })).toBeVisible();
   await expect(page.getByLabel('matches')).toBeVisible();
+});
+
+async function selectAccount(page: Page, label: string, name: string) {
+  const select = page.getByLabel(label, { exact: true });
+  const value = await select.locator('option', { hasText: new RegExp(`^${name}`) }).getAttribute('value');
+  await select.selectOption(value ?? '');
+}
+
+test('M13: fills whose money from a group, in proportion, and the rows stay editable', async ({ page }) => {
+  await setUp(page);
+  const list = page.getByRole('list', { name: "What's in it" });
+  await list.getByRole('button', { name: /^Rent/ }).click();
+  let dialog = page.getByRole('dialog', { name: 'Add to a group' });
+  await dialog.getByLabel('Group name').fill('Bills');
+  await dialog.getByRole('button', { name: 'Add to group' }).click();
+  await expect(dialog).toBeHidden();
+  await list.getByRole('button', { name: /^Electricity/ }).click();
+  dialog = page.getByRole('dialog', { name: 'Add to a group' });
+  await dialog.getByRole('radio', { name: 'Bills' }).click();
+  await dialog.getByRole('button', { name: 'Add to group' }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto('/#/move');
+  await selectAccount(page, 'From', 'FCB Main');
+  await selectAccount(page, 'To', 'FCB Saving');
+  const whose = page.getByRole('region', { name: 'Whose money moves' });
+
+  // More than the group has: everything it has is filled in, the rest is left to assign.
+  await page.getByLabel(/^Amount/).fill('1,000');
+  await whose.getByRole('button', { name: 'Bills · $900.00' }).click();
+  await expect(whose.getByLabel('Rent', { exact: true })).toHaveValue('800.00');
+  await expect(whose.getByLabel('Electricity', { exact: true })).toHaveValue('100.00');
+  await expect(whose.getByTestId('group-fill')).toHaveText(/Assign the other \$100\.00 yourself/);
+  await expect(page.getByRole('button', { name: /^Move/ })).toBeDisabled();
+
+  // $90 from Bills: $80 Rent and $10 Electricity, then changed by hand.
+  await page.getByLabel(/^Amount/).fill('90');
+  await whose.getByRole('button', { name: 'Bills · $900.00' }).click();
+  await expect(whose.getByRole('button', { name: 'Bills · $900.00' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(whose.getByLabel('Rent', { exact: true })).toHaveValue('80.00');
+  await expect(whose.getByLabel('Electricity', { exact: true })).toHaveValue('10.00');
+  await expect(whose.getByLabel('Night out', { exact: true })).toHaveCount(0);
+  await expect(whose.getByText('$90.00 of $90.00')).toBeVisible();
+  await whose.getByLabel('Rent', { exact: true }).fill('70');
+  await whose.getByLabel('Electricity', { exact: true }).fill('20');
+  await expect(whose.getByTestId('group-fill')).toHaveCount(0);
+  await page.getByRole('button', { name: /^Move/ }).click();
+  await expect(page.getByRole('heading', { name: 'Move money' })).toBeHidden();
+
+  // Recorded per subsection, as if typed by hand.
+  await page.goto('/#/accounts');
+  await page.getByRole('link', { name: "What's in it FCB Saving" }).click();
+  const saving = page.getByRole('list', { name: "What's in it" });
+  await expect(saving.getByRole('button', { name: /^Rent/ })).toContainText('$70.00');
+  await expect(saving.getByRole('button', { name: /^Electricity/ })).toContainText('$20.00');
 });

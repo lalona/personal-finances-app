@@ -244,22 +244,26 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 
 ## What's next
 
-### M13. Pick a group in "Whose money" (planned)
+## M13. Pick a group in "Whose money" ✅
 
-**Goal:** a group from M12 works as a shortcut wherever the app asks whose money pays or moves (expense, Log spend's shortfall, Move money's whose-money rows).
+**Goal:** a group from M12 works as a shortcut where the app asks whose money moves or pays.
 
-**Rules (agreed, not built)**
-- Next to the subsections, the paying account's groups show as choices, e.g. **Bills ($950)**. Only that account's groups.
-- Picking one fills in the rows **in proportion to each subsection's share in that account** (e.g. $95 → Rent $80.00, Electricity $10.00, Internet $5.00, split with `splitByWeights`). Every row stays editable before saving.
-- It's only a way to fill the form: the entry is written one line per subsection, exactly as if typed by hand. History shows the subsections, not the group; undo is unchanged.
-- No ledger or schema change.
+**Rules**
+- **Where:** "Whose money" on Move money between accounts (`routes/whose-money.tsx`), which is also what a card payment's "Choose whose money instead" opens. Expense and Log spend pay from one subsection and the shortfall sheet takes money from other accounts, not other subsections, so they have no rows to fill (see "Decided while building").
+- **Fill in from a group in {paying account}:** chips for that account's groups with money there, e.g. **Bills · $900.00**. Only the paying account's groups.
+- Picking one replaces the rows with the group's subsections, split **in proportion to what each has in the paying account** (`fillFromGroup`, using `splitByWeights`, so the parts add up exactly). Subsections with nothing there are left out.
+- **Never more than the group has:** if the amount is bigger than the group's total, each subsection gets all it has and the rest is left unassigned ("Assign the other $X yourself"); Save waits until the rows add up, as before.
+- Every row stays editable; changing or adding a row clears the chip.
+- It only fills the form: the entry is written one line per subsection, exactly as if typed by hand. History shows the subsections, not the group; undo is unchanged. No ledger or schema change.
 
-New milestones go here after M13.
+**Done when**
+- Core: `fillFromGroup` (proportional, exact sum, capped at the group's total, subsections with nothing left out).
+- Playwright: $1,000 from Bills ($900) fills $800 + $100 and leaves $100 to assign with Move disabled; $90 fills $80 + $10; edited to $70 + $20 and saved, FCB Saving shows Rent $70 and Electricity $20.
 
-## Later (not v1)
+**Decided while building:**
+- The plan named expense and the shortfall sheet too. An expense pays from one subsection, and splitting one expense over several subsections would be a ledger change, which M13 ruled out; the shortfall sheet chooses accounts, not subsections. So M13 covers the "Whose money" rows only.
+- Filling is capped at the group's money in the paying account, so the shortcut never makes a subsection's share there go below zero.
 
-- Desktop layout (wider screens: two columns, Home + detail).
-- Entry-level sync and household sharing (viewer role).
-- More sync providers (OneDrive, Dropbox) behind the same `SyncProvider` interface.
-- Capacitor build if real notifications become necessary.
-- UI languages other than English.
+## What's next
+
+Nothing planned yet. New milestones go here, starting with M14.
