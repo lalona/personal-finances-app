@@ -46,7 +46,9 @@ plan/                 Specs, roadmap, mockups
 - **Exchange rates are integers × 10⁸** (`rate_e8`), "units of `to` per one `from`". Use `convert`, `impliedRate`, `parseRate` from `@sfa/core`.
 - **IDs are UUIDv7** (`newId()`), generated on the device.
 - **The ledger is append-only.** Never `UPDATE` or `DELETE` rows in `entry` or `entry_line`. Corrections are a `reversal` entry plus a new entry.
-- **Every entry balances per currency**, and each line is on a subsection XOR a location. Validate in core before writing; write an entry and its lines in one transaction.
+- **The location rule.** Each line is on a subsection XOR a location. Within one entry, **for each location**, the subsection lines held there (`held_location_id`) add up to that location's own lines (this implies each currency balances). Validate in core before writing; write an entry and its lines in one transaction. See "The ledger" and "Where the money sits" in `data-model.md`.
+- **Once a household is placed** (`household.placed_at` set), every new subsection line needs `held_location_id`. Lines from before the one-time placement stay NULL; never backfill them.
+- **Transfers never change a subsection's total**: their subsection lines net to zero per subsection. **A placement holds one currency** and only re-labels whose money is where.
 - **Configuration rows are archived, never deleted** (`archived_at`). Follow "Archiving and locked fields" in `data-model.md`.
 - **`household_id` on every table** except `app_meta` (device-local, never synced).
 - **Schema changes go through Drizzle migrations.** Edit `schema.ts`, run `npm run db:generate`, commit the SQL. Never edit a migration that is already on `main`. The app applies migrations at start-up and tracks them in `PRAGMA user_version`.
