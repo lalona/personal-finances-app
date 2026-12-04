@@ -1,6 +1,7 @@
 /**
  * Reconciliation: count locations, compare with what the ledger expects, and close gaps with
- * `adjustment` entries against that currency's spending money ("Untracked").
+ * `adjustment` entries against that currency's spending money ("Untracked") or, since M14, its
+ * Corrections pool (a correction: a difference left unexplained, never spending).
  */
 import { buildAdjustment, type EntryDraft, type IsoDate, newId, today } from '@sfa/core';
 import { and, desc, eq, inArray, isNull, type SQL, sql } from 'drizzle-orm';
@@ -9,7 +10,7 @@ import { entry, entryLine, location, reconciliation, reconciliationBalance, vLoc
 import { type Query, RepoError, requireContext, transaction } from './context';
 import { checkLineTargets, entryInserts } from './entries';
 import { loadPlacer } from './places';
-import { ensureCurrencyPools } from './pools';
+import { ensureCorrectionPool, ensureCurrencyPools } from './pools';
 
 export interface Count {
   locationId: string;
@@ -89,11 +90,14 @@ export function countStatusUpdate(reconciliationId: string): Query {
  * Confirms a count's gaps as untracked spending (or, for more money than expected, as money
  * added to spending money): one `adjustment` entry per account with an open gap (only
  * `locationIds`, when given; the rest stay open). All in one transaction.
+ * M14: accounts in `correctionLocationIds` are recorded as corrections instead, against the
+ * currency's Corrections pool, with `note` (default "Correction").
  */
 export async function adjustReconciliationGaps(
   id: string,
   occurredOn?: IsoDate,
   locationIds?: readonly string[],
+  options: { correctionLocationIds?: readonly string[]; note?: string | null } = {},
 ): Promise<string[]> {
   const ctx = await requireContext();
   const header = await db.select().from(reconciliation).where(eq(reconciliation.id, id)).get();
@@ -113,6 +117,7 @@ export async function adjustReconciliationGaps(
   const drafts: EntryDraft[] = [];
   for (const gap of gaps) {
     const pools = await ensureCurrencyPools(gap.currency, ctx.householdId);
+    const correction = options.correctionLocationIds?.includes(gap.locationId) ?? false;
     drafts.push(
       buildAdjustment({
         occurredOn: occurredOn ?? header.asOf ?? today(),
@@ -120,7 +125,12 @@ export async function adjustReconciliationGaps(
         locationId: gap.locationId,
         differenceCents: gap.differenceCents,
         reconciliationId: id,
-        note: 'Untracked',
+        ...(correction
+          ? {
+              subsectionId: await ensureCorrectionPool(gap.currency, ctx.householdId),
+              note: options.note?.trim() || 'Correction',
+            }
+          : { note: 'Untracked' }),
       }),
     );
   }
@@ -180,16 +190,25 @@ export async function getOpenGaps(): Promise<OpenGap[]> {
 
 /**
  * Count your accounts: records the count and, in the same sitting, turns the gaps the user
- * marked as untracked spending into adjustments.
+ * marked as untracked spending into adjustments, and (M14) those marked as corrections into
+ * corrections. "Correct balance" on an account is a count of that one account as a correction.
  */
 export async function countAccounts(input: {
   asOf: IsoDate;
   counts: Count[];
   untrackedLocationIds: readonly string[];
+  correctionLocationIds?: readonly string[];
+  /** The note on corrections, e.g. "Starting balance was rounded". */
+  note?: string | null;
 }): Promise<{ id: string; status: 'matched' | 'gap_open' | 'gap_adjusted' }> {
+  const corrections = input.correctionLocationIds ?? [];
+  const both = [...new Set([...input.untrackedLocationIds, ...corrections])];
   const result = await recordReconciliation({ asOf: input.asOf, counts: input.counts });
-  if (result.status === 'matched' || input.untrackedLocationIds.length === 0) return result;
-  await adjustReconciliationGaps(result.id, input.asOf, input.untrackedLocationIds);
+  if (result.status === 'matched' || both.length === 0) return result;
+  await adjustReconciliationGaps(result.id, input.asOf, both, {
+    correctionLocationIds: corrections,
+    note: input.note ?? null,
+  });
   const after = await db.select().from(reconciliation).where(eq(reconciliation.id, result.id)).get();
   return { id: result.id, status: after?.status ?? result.status };
 }

@@ -1,6 +1,7 @@
 /**
  * Resolve a count gap later: an account whose latest count left a gap open gets the same choice
- * as on the count (untracked spending, add it to spending money, or leave it open).
+ * as on the count (untracked spending or add it to spending money, a correction (M14), or leave
+ * it open).
  */
 import { today } from '@sfa/core';
 import { useState } from 'react';
@@ -11,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { adjustReconciliationGaps, type OpenGap } from '@/db/repo';
 import { formatAmount, formatDate } from '@/lib/format';
 import { useHousehold, useOpenGaps, useSave } from '@/lib/queries';
+import { type GapChoice, gapOptions } from '@/routes/reconcile';
 
 export function ResolveGapPage() {
   const { locationId = '' } = useParams();
@@ -33,10 +35,14 @@ export function ResolveGapPage() {
 
 function ResolveForm({ gap, home }: { gap: OpenGap; home: string }) {
   const navigate = useNavigate();
-  const [choice, setChoice] = useState<'record' | 'open'>('record');
-  const save = useSave(() => adjustReconciliationGaps(gap.reconciliationId, today(), [gap.locationId]), {
-    onSaved: () => navigate('/accounts'),
-  });
+  const [choice, setChoice] = useState<GapChoice>('untracked');
+  const save = useSave(
+    () =>
+      adjustReconciliationGaps(gap.reconciliationId, today(), [gap.locationId], {
+        correctionLocationIds: choice === 'correction' ? [gap.locationId] : [],
+      }),
+    { onSaved: () => navigate('/accounts') },
+  );
   const show = (cents: number) => formatAmount(cents, gap.currency, home);
   const short = gap.differenceCents < 0;
 
@@ -55,17 +61,8 @@ function ResolveForm({ gap, home }: { gap: OpenGap; home: string }) {
             label={`How to record ${gap.locationName}'s gap`}
             columns={1}
             value={choice}
-            onChange={(v) => setChoice(v as 'record' | 'open')}
-            options={[
-              {
-                value: 'record',
-                label: short ? 'Untracked spending' : 'Add it to spending money',
-                description: short
-                  ? "Shows as Untracked in this week's spending"
-                  : "Shows in this week's spending as found money",
-              },
-              { value: 'open', label: 'Leave it open', description: 'Keep the gap flagged until you find it' },
-            ]}
+            onChange={(v) => setChoice(v as GapChoice)}
+            options={gapOptions(short)}
           />
         </section>
         <SaveError error={save.error} />

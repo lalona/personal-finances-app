@@ -541,6 +541,8 @@ export function buildAdjustment(
     locationId: string;
     differenceCents: number;
     reconciliationId: string;
+    /** M14: the currency's Corrections pool for a correction; spending money ("Untracked") by default. */
+    subsectionId?: string;
   },
 ): EntryDraft {
   const diff = nonZero(input.differenceCents, 'Adjustment');
@@ -548,7 +550,10 @@ export function buildAdjustment(
   return draft(
     'adjustment',
     input.occurredOn,
-    [subsectionLine(pools.remainderId, pools.currency, diff), locationLine(input.locationId, pools.currency, diff)],
+    [
+      subsectionLine(input.subsectionId ?? pools.remainderId, pools.currency, diff),
+      locationLine(input.locationId, pools.currency, diff),
+    ],
     { reconciliationId: input.reconciliationId, note: input.note ?? null },
   );
 }

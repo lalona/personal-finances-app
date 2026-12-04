@@ -34,7 +34,7 @@ async function checkInput(householdId: string, input: LineItemInput) {
   if (input.cadence === 'yearly' && !input.nextDueDate) throw new RepoError('A yearly bill needs its next due date');
   const parent = await db.select().from(subsection).where(eq(subsection.id, input.subsectionId)).get();
   if (!parent || parent.householdId !== householdId || parent.archivedAt) throw new RepoError('Unknown subsection');
-  if (parent.role === 'remainder' || parent.role === 'unassigned') {
+  if (parent.role === 'remainder' || parent.role === 'unassigned' || parent.role === 'correction') {
     throw new RepoError('Bills belong to a subsection, not to spending money or Unassigned');
   }
   return parent;

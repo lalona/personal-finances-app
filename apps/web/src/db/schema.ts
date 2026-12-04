@@ -26,8 +26,9 @@ export const CADENCES = ['weekly', 'biweekly', 'monthly', 'yearly'] as const;
 export const MEMBER_ROLES = ['owner', 'viewer'] as const;
 export const ARRIVALS = ['fixed', 'irregular'] as const;
 export const LOCATION_KINDS = ['bank', 'cash', 'credit_card', 'other'] as const;
-export const SUBSECTION_ROLES = ['obligatory', 'goal', 'remainder', 'unassigned'] as const;
-export const SYSTEM_ROLES = ['remainder', 'unassigned'] as const;
+export const SUBSECTION_ROLES = ['obligatory', 'goal', 'remainder', 'unassigned', 'correction'] as const;
+/** Built-in pools: spending money, Unassigned and (M14) Corrections. Never archived or grouped. */
+export const SYSTEM_ROLES = ['remainder', 'unassigned', 'correction'] as const;
 export const BEHAVIORS = ['accumulating', 'pass_through'] as const;
 export const PLAN_KINDS = ['recurring', 'dated', 'line_items', 'none'] as const;
 export const RATE_KINDS = ['planning', 'observed'] as const;
@@ -183,10 +184,10 @@ export const subsection = sqliteTable(
     check('subsection_behavior', oneOf(t.behavior, BEHAVIORS)),
     check('subsection_plan_kind', oneOf(t.planKind, PLAN_KINDS)),
     check('subsection_cadence', sql`${t.cadence} IS NULL OR ${oneOf(t.cadence, CADENCES)}`),
-    // Exactly one spending-money pool and one Unassigned pool per currency.
+    // Exactly one spending-money, one Unassigned and (M14) one Corrections pool per currency.
     uniqueIndex('subsection_system_pool')
       .on(t.householdId, t.currency, t.role)
-      .where(sql`${t.role} IN ('remainder', 'unassigned')`),
+      .where(sql`${t.role} IN ('remainder', 'unassigned', 'correction')`),
     index('subsection_funded_by').on(t.fundedByIncomeSourceId),
   ],
 );

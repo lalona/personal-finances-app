@@ -194,7 +194,7 @@ export async function getMonthReview(month: string): Promise<MonthReview> {
   for (const e of live.filter((x) => x.kind === 'expense').sort((a, b) => a.id.localeCompare(b.id))) {
     const from = linesOf(e.id).find((l) => l.subsectionId);
     const sub = subOf.get(from?.subsectionId ?? '');
-    if (!sub || sub.role === 'remainder' || sub.role === 'unassigned') continue;
+    if (!sub || sub.role === 'remainder' || sub.role === 'unassigned' || sub.role === 'correction') continue;
     const paid = -(from?.amountCents ?? 0);
     const row = billMap.get(sub.id) ?? {
       subsectionId: sub.id,

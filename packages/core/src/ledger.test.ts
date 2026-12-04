@@ -188,6 +188,23 @@ describe('worked example 5: reconciliation gap', () => {
       ['cash', 'USD', -12800],
     ]);
   });
+
+  it('M14: a correction writes the gap to the Corrections pool instead', () => {
+    const correction = buildAdjustment({
+      occurredOn: '2026-12-05',
+      pools: USD,
+      locationId: 'cash',
+      differenceCents: -139500,
+      reconciliationId: 'count-2',
+      subsectionId: 'usd-corrections',
+      note: 'Starting balance was rounded',
+    });
+    expect(brief(correction)).toEqual([
+      ['usd-corrections', 'USD', -139500],
+      ['cash', 'USD', -139500],
+    ]);
+    expect(correction.note).toBe('Starting balance was rounded');
+  });
 });
 
 describe('entry kinds', () => {

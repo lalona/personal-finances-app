@@ -1,6 +1,6 @@
 /**
  * History: every entry, grouped by day, newest first. Filter chips by kind; search by text.
- * Edited entries show their latest version; "Show corrections" also lists the originals and
+ * Edited entries show their latest version; "Show undone and edited entries" also lists the originals and
  * the reversals that cancelled them.
  */
 import { today } from '@sfa/core';
@@ -12,6 +12,7 @@ import {
   Equal,
   type LucideIcon,
   Minus,
+  PencilLine,
   Plus,
   Search,
   Undo2,
@@ -102,7 +103,7 @@ export function HistoryPage() {
               checked={corrections}
               onCheckedChange={(c) => setCorrections(c === true)}
             />
-            Show corrections
+            Show undone and edited entries
           </label>
         </div>
       )}
@@ -147,8 +148,8 @@ export function HistoryPage() {
         </section>
       ))}
       <p className="px-4 text-center text-sm text-muted-foreground">
-        Edited entries show their latest version. Turn on “Show corrections” in search to see the originals and
-        reversals.
+        Edited entries show their latest version. Turn on “Show undone and edited entries” in search to see the
+        originals and reversals.
       </p>
     </Page>
   );
@@ -164,7 +165,8 @@ const ICONS: Record<string, { icon: LucideIcon; tone: string }> = {
   Planning: { icon: ArrowRight, tone: 'bg-accent text-accent-foreground' },
   'Self-loan': { icon: ArrowRight, tone: 'bg-accent text-accent-foreground' },
   Setup: { icon: ArrowRight, tone: 'bg-secondary text-foreground' },
-  Correction: { icon: Undo2, tone: 'bg-secondary text-muted-foreground' },
+  Undo: { icon: Undo2, tone: 'bg-secondary text-muted-foreground' },
+  Correction: { icon: PencilLine, tone: 'bg-warning-soft text-warning' },
 };
 
 /** "+$120.00", "−$96.20" or "$100.00", with the currency for non-home amounts. */

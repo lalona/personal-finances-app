@@ -73,7 +73,7 @@ Decisions taken in the milestone PRs (each roadmap milestone lists its own under
 - The monthly review uses the current plan (the plan isn't versioned).
 - Card status reads spending money's share on the card, not the card balance; other subsections' negative shares are card debt from before (M9). A card payment says what it's for, and its debt part can be paid with this week's spending money through a child allocation (M11).
 - "Where is your money?" only needs each subsection's split to add up; account differences become Unassigned's share there, shown as "Not sorted yet" (M10).
-- Groups of subsections are per account and only for seeing a total; they never touch the ledger. Whether a group is open is device-local browser storage, so it doesn't trigger a sync (M12). A group can fill "Whose money" on Move money in proportion to each subsection's money in the paying account, capped at the group's total; the entry is still one line per subsection (M13).
+- Groups of subsections are per account and only for seeing a total; they never touch the ledger. Whether a group is open is device-local browser storage, so it doesn't trigger a sync (M12). A group can fill "Whose money" on Move money in proportion to each subsection's money in the paying account, capped at the group's total; the entry is still one line per subsection (M13). A balance can be corrected without calling it spending: the difference goes to a per-currency Corrections pool, as an adjustment tied to a count (M14).
 
 See [`current-state.md`](./current-state.md) for the full list and for where the code differs from the specs.
 
