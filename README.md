@@ -1,6 +1,6 @@
 # Simple Financial App
 
-A manual, multi-currency personal finance planner, built around the method I follow: every paycheck is split into subsections (bills, goals, self-loans), what's left is this week's spending money, and you count your accounts now and then to keep it honest. It may be useful to someone else.
+A manual, multi-currency personal finance planner, built around the method I follow: every paycheck is split into subsections (bills, goals, self-loans), what's left is this week's spending money, and you count your accounts now and then to keep it honest. It also tracks which account each subsection's money is in, and tells you what to move after each paycheck. It may be useful to someone else.
 
 It's an installable web app (PWA). Your data lives in a SQLite database on your device, and you can save backups anywhere through your phone's share sheet or sync automatically to your own Google Drive. There is no server.
 

@@ -443,6 +443,9 @@ M7 fixed the earlier items 1–6, 8 and 9: edits and undos counting in the wrong
 6. **Only an SVG app icon.**
 7. **Archived accounts can't be seen or unarchived.**
 8. **Editing a bill can't change its cover or raise its estimate**; undo and log it again instead.
+9. **A suggested move is always Done for the full amount.** The repository supports a partial amount (the rest stays pending), but the UI doesn't offer it.
+10. **The first placement can't be undone.** Fix the split changes it afterwards.
+11. **Some screens have no mockup:** Edit account, Resolve gap, and archiving an account that still has money placed in it ("Keep it in").
 
 ## Decisions made during development
 

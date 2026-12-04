@@ -160,6 +160,10 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Undoing an entry written before the placement places its reversal like a new entry: in the accounts on its location lines, and any rest in spending money.
 - Migration `0006` rebuilds `entry` for the new kind. The migration runner turns foreign keys off around migrations and checks them before committing.
 
+## What's next
+
+Nothing planned yet. New milestones go here, starting with M9.
+
 ## Later (not v1)
 
 - Desktop layout (wider screens: two columns, Home + detail).
