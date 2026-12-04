@@ -2,7 +2,7 @@
  * Move money (MoveMoney, MoveMoneyConvert). Between accounts: only where the money sits changes.
  * Change currency: the planned money moves too, and the actual rate is saved with the move.
  */
-import { convert, formatRate, type IsoDate, impliedRate, parseMoney, today } from '@sfa/core';
+import { convert, formatRate, type IsoDate, impliedRate, parseMoney, type TransferPart, today } from '@sfa/core';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDown } from 'lucide-react';
 import { useId, useState } from 'react';
@@ -24,6 +24,7 @@ import { centsToInput, formatAmount } from '@/lib/format';
 import { useAccounts, usePlan, usePlanningRates, useSave } from '@/lib/queries';
 import { moneyPlaces, planningRate } from '@/lib/rates';
 import { cn } from '@/lib/utils';
+import { WhoseMoney } from './whose-money';
 
 type Mode = 'between' | 'convert';
 
@@ -42,8 +43,8 @@ export function MoveMoneyPage() {
   if (!plan.data || !accounts.data || !rates.data || existing.isPending) return <Loading />;
   if (editId && existing.data?.kind !== 'transfer') return <LoadError error={new Error('Unknown transfer')} />;
   const e = existing.data;
-  const out = e?.lines.find((l) => l.amountCents < 0);
-  const into = e?.lines.find((l) => l.amountCents > 0);
+  const out = e?.lines.find((l) => l.locationId && l.amountCents < 0);
+  const into = e?.lines.find((l) => l.locationId && l.amountCents > 0);
   const editing =
     e && out?.locationId && into?.locationId
       ? {
@@ -85,14 +86,22 @@ function MoveForm({
   const currencies = [...new Set(accounts.map((a) => a.currency))];
 
   const firstOf = (pred: (a: AccountSummary) => boolean) => accounts.find(pred)?.id ?? '';
-  const [fromId, setFromId] = useState(editing?.fromId ?? firstOf((a) => a.kind !== 'credit_card'));
+  // Opened from a subsection ("Move to Savings") or an account ("Move money"): pre-filled.
+  const asked = (key: string) => params.get(key) ?? '';
+  const [fromId, setFromId] = useState(
+    editing?.fromId ??
+      (accounts.some((a) => a.id === asked('from')) ? asked('from') : firstOf((a) => a.kind !== 'credit_card')),
+  );
   const from = accounts.find((a) => a.id === fromId);
   const targets = accounts.filter((a) =>
     mode === 'between' ? a.currency === from?.currency && a.id !== fromId : a.currency !== from?.currency,
   );
-  const [toChoice, setToChoice] = useState(editing?.toId ?? '');
+  const [toChoice, setToChoice] = useState(editing?.toId ?? asked('to'));
   const to = targets.find((a) => a.id === toChoice) ?? targets[0];
-  const [amount, setAmount] = useState(editing?.amount ?? '');
+  const [amount, setAmount] = useState(
+    editing?.amount ?? (asked('amount') && from ? centsToInput(Number(asked('amount')), from.currency) : ''),
+  );
+  const [parts, setParts] = useState<TransferPart[] | null>(null);
   const [received, setReceived] = useState('');
   const fromPlaces = from ? moneyPlaces(plan, from.currency) : [];
   const toPlaces = to ? moneyPlaces(plan, to.currency) : [];
@@ -130,13 +139,20 @@ function MoveForm({
     touched && mode === 'convert' && (receivedCents === null || receivedCents <= 0)
       ? `Enter what arrived in ${toCurrency}`
       : undefined;
-  const canSave = !!from && !!to && (mode === 'between' || (!!take && !!put));
+  const whose = mode === 'between' && !editing && plan.placed && !!from && !!to && !!amountCents && amountCents > 0;
+  const canSave = !!from && !!to && (mode === 'between' ? !whose || parts !== null : !!take && !!put);
 
   const submit = () => {
     setTouched(true);
     if (!from || !to || amountCents === null || amountCents <= 0) return;
     if (mode === 'between') {
-      transfer.mutate({ fromLocationId: from.id, toLocationId: to.id, amountCents, occurredOn });
+      transfer.mutate({
+        fromLocationId: from.id,
+        toLocationId: to.id,
+        amountCents,
+        occurredOn,
+        parts: whose ? parts : null,
+      });
       return;
     }
     if (!take || !put || receivedCents === null || receivedCents <= 0) return;
@@ -257,7 +273,19 @@ function MoveForm({
           </div>
         </section>
 
-        {mode === 'between' ? (
+        {whose && from && to && amountCents ? (
+          <WhoseMoney
+            fromId={from.id}
+            fromName={from.name}
+            toId={to.id}
+            toName={to.name}
+            amountCents={amountCents}
+            currency={fromCurrency}
+            home={home}
+            initialSubsectionId={asked('subsection') || null}
+            onChange={setParts}
+          />
+        ) : mode === 'between' ? (
           <p className="rounded-2xl bg-secondary p-4 text-base text-muted-foreground">
             Only where the money sits changes. Your subsections and spending money stay exactly the same.
           </p>
@@ -314,8 +342,9 @@ function MoveForm({
       </Page>
       <BottomBar>
         <Button className="w-full" onClick={submit} disabled={save.isPending || !canSave}>
-          {editing ? 'Save' : mode === 'between' ? 'Move' : 'Convert'}
+          {editing ? 'Save' : mode === 'between' ? (to?.kind === 'credit_card' && whose ? 'Pay' : 'Move') : 'Convert'}
           {amountCents !== null && amountCents > 0 ? ` ${showIn(amountCents, fromCurrency)}` : ''}
+          {mode === 'between' && whose && to?.kind === 'credit_card' ? ` to ${to.name}` : ''}
         </Button>
       </BottomBar>
     </>

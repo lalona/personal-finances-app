@@ -22,11 +22,12 @@ import {
   moveSpendingCategory,
   removeSpendingCategory,
   renameSpendingCategory,
+  setKeptIn,
   updateHousehold,
 } from '@/db/repo';
 import { exportCalendar, restoreBackup, saveBackup } from '@/lib/backup';
 import { CURRENCIES, fileSize, syncedAgo, WEEKDAYS } from '@/lib/format';
-import { useAccounts, useCategories, useHousehold, usePlanningRates, useSave } from '@/lib/queries';
+import { useAccounts, useCategories, useHousehold, usePlanningRates, usePoolMains, useSave } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { connect, disconnect, preloadSignIn, type SyncState, syncNow, useSync } from '@/sync/controller';
 import { countLocalChange } from '@/sync/local-store';
@@ -46,6 +47,7 @@ export function SettingsPage() {
       <BackHeader to="/" backLabel="Home" title="Settings" />
       {sync.status !== 'unavailable' && <SyncSection sync={sync} />}
       {h && <PlanningSection household={h} />}
+      {h && <MainAccountsSection />}
       {h && <CategoriesSection />}
       <DataSection home={h?.homeCurrency ?? 'USD'} hasHousehold={!!h} />
       <AboutSection />
@@ -293,6 +295,65 @@ function Row({ label, note, children }: { label: ReactNode; note?: string; child
       </span>
       {children}
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Main accounts of spending money and Unassigned
+
+const POOL_LABELS = { remainder: 'Spending money', unassigned: 'Unassigned' } as const;
+
+function MainAccountsSection() {
+  const id = useId();
+  const pools = usePoolMains();
+  const accounts = useAccounts();
+  const save = useSave((input: { subsectionId: string; mainLocationId: string; otherLocationIds: string[] }) =>
+    setKeptIn(input.subsectionId, input),
+  );
+  const open = accounts.data ?? [];
+  // Only currencies with a choice to make.
+  const rows = (pools.data ?? []).filter((p) => open.filter((a) => a.currency === p.currency).length > 1);
+  if (rows.length === 0) return null;
+  const currencies = new Set(rows.map((r) => r.currency));
+  return (
+    <section aria-labelledby="main-accounts" className="flex flex-col gap-3">
+      <SectionTitle id="main-accounts">Main accounts</SectionTitle>
+      <div className="flex flex-col divide-y rounded-2xl border bg-card px-5">
+        {rows.map((p) => {
+          const label = `${POOL_LABELS[p.role]}${currencies.size > 1 ? ` (${p.currency})` : ''}`;
+          return (
+            <Row
+              key={p.subsectionId}
+              label={<label htmlFor={`${id}-${p.subsectionId}`}>{label}</label>}
+              note="Kept in this account"
+            >
+              <NativeSelect
+                id={`${id}-${p.subsectionId}`}
+                className="w-40"
+                value={p.mainLocationId ?? ''}
+                disabled={save.isPending}
+                onChange={(e) =>
+                  save.mutate({
+                    subsectionId: p.subsectionId,
+                    mainLocationId: e.target.value,
+                    otherLocationIds: p.otherLocationIds.filter((x) => x !== e.target.value),
+                  })
+                }
+              >
+                {open
+                  .filter((a) => a.currency === p.currency)
+                  .map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.name}
+                    </option>
+                  ))}
+              </NativeSelect>
+            </Row>
+          );
+        })}
+      </div>
+      <SaveError error={save.error} />
+    </section>
   );
 }
 

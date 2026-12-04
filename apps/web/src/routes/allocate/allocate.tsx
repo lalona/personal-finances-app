@@ -5,8 +5,9 @@
  */
 import { isIsoDate, parseMoney, proposeAllocation, today } from '@sfa/core';
 import { useState } from 'react';
-import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router';
 import { Field, MoneyInput, NativeSelect, SaveError } from '@/components/form';
+import { PendingMoveCards } from '@/components/pending-moves';
 import {
   BackHeader,
   Badge,
@@ -20,26 +21,41 @@ import {
   SectionTitle,
 } from '@/components/screen';
 import { SkipPeriodButton } from '@/components/skip-period';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { type AllocateIncomeInput, type AllocationSetup, allocateIncome } from '@/db/repo';
+import { type AllocateIncomeInput, type AllocationSetup, allocateIncome, getPendingMoves } from '@/db/repo';
 import { subsectionTag } from '@/lib/describe';
 import { cadenceAdjective, centsToInput, formatAmount, formatDate, perCadence, periodNoun } from '@/lib/format';
 import { splitToLenders } from '@/lib/loans';
-import { useAllocationSetup, useSave } from '@/lib/queries';
+import { useAllocationSetup, usePendingMoves, useSave } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 export function AllocatePage() {
   const { incomeSourceId = '' } = useParams();
   const [params] = useSearchParams();
   const setup = useAllocationSetup(incomeSourceId);
+  // Kept here: once saved, the refreshed setup sees this week as started and would close it.
+  const [done, setDone] = useState<Allocated | null>(null);
   if (setup.error) return <LoadError error={setup.error} />;
   if (!setup.data) return <Loading />;
+  if (done) {
+    const { income, plan } = setup.data;
+    const names = new Map(rows0(setup.data).map((r) => [r.id, r.name]));
+    return (
+      <AllocatedScreen
+        allocated={done}
+        names={names}
+        sourceName={income.source.name}
+        currency={income.source.currency}
+        home={plan.homeCurrency}
+      />
+    );
+  }
   // The spending-period income closes last period first (step 1 of 2).
   if (setup.data.closing && params.get('closed') !== '1') {
     return <Navigate to={`/allocate/${incomeSourceId}/close-week`} replace />;
   }
-  return <AllocateForm setup={setup.data} />;
+  return <AllocateForm setup={setup.data} onDone={setDone} />;
 }
 
 type Row = {
@@ -54,7 +70,7 @@ type Row = {
   subsectionId?: string;
 };
 
-function AllocateForm({ setup }: { setup: AllocationSetup }) {
+function AllocateForm({ setup, onDone }: { setup: AllocationSetup; onDone: (done: Allocated) => void }) {
   const navigate = useNavigate();
   const { income, plan } = setup;
   const source = income.source;
@@ -69,7 +85,28 @@ function AllocateForm({ setup }: { setup: AllocationSetup }) {
   const [locationId, setLocationId] = useState(source.defaultLocationId ?? setup.locations[0]?.id ?? '');
   const [keepFirst, setKeepFirst] = useState('');
   const [overrides, setOverrides] = useState<Record<string, string>>({});
-  const save = useSave((input: AllocateIncomeInput) => allocateIncome(input), { onSaved: () => navigate('/spending') });
+  const save = useSave(
+    async (input: AllocateIncomeInput) => {
+      const result = await allocateIncome(input);
+      const moves = result.allocationEntryId ? await getPendingMoves({ entryIds: [result.allocationEntryId] }) : [];
+      return { result, input, moves };
+    },
+    {
+      // With money to move to other accounts, say so (AllocateMoves); otherwise on to Spending.
+      onSaved: ({ result, input, moves }) => {
+        if (moves.length === 0 || !result.allocationEntryId) {
+          navigate('/spending');
+          return;
+        }
+        onDone({
+          allocationEntryId: result.allocationEntryId,
+          receivedCents: input.amountCents,
+          lines: input.lines.filter((l) => l.amountCents > 0),
+          landing: setup.locations.find((l) => l.id === input.locationId)?.name ?? '',
+        });
+      },
+    },
+  );
 
   const receivedCents = parseMoney(received, currency);
   const keepFirstCents = keepFirst.trim() ? parseMoney(keepFirst, currency) : 0;
@@ -325,3 +362,84 @@ function AllocateForm({ setup }: { setup: AllocationSetup }) {
 }
 
 /** Splits a repayment between lenders by what each is still owed (the last one takes the rounding). */
+
+interface Allocated {
+  allocationEntryId: string;
+  receivedCents: number;
+  lines: { subsectionId: string; amountCents: number }[];
+  landing: string;
+}
+
+/** The subsections an allocation can fund, by ID, for naming them after it is saved. */
+function rows0(setup: AllocationSetup) {
+  return setup.income.subsections.map((s) => ({ id: s.subsection.id, name: s.subsection.name }));
+}
+
+/** After confirming (AllocateMoves): what was allocated, and the money to move to other accounts. */
+function AllocatedScreen({
+  allocated,
+  names,
+  sourceName,
+  currency,
+  home,
+}: {
+  allocated: Allocated;
+  names: Map<string, string>;
+  sourceName: string;
+  currency: string;
+  home: string;
+}) {
+  const pending = usePendingMoves();
+  const show = (cents: number) => formatAmount(cents, currency, home);
+  const total = allocated.lines.reduce((s, l) => s + l.amountCents, 0);
+  const spending = allocated.receivedCents - total;
+  const moves = (pending.data ?? []).filter((m) => m.sourceEntryId === allocated.allocationEntryId);
+  const moving = new Set(moves.map((m) => m.subsectionId));
+  const staying = allocated.lines.filter((l) => !moving.has(l.subsectionId));
+  const subs = new Set(allocated.lines.map((l) => l.subsectionId)).size;
+  return (
+    <>
+      <Page>
+        <BackHeader to="/" backLabel="Home" title="" />
+        <section className="flex flex-col gap-2 rounded-2xl bg-primary-soft p-5" aria-live="polite">
+          <h2 className="text-lg font-semibold text-primary">✓ {sourceName} allocated</h2>
+          <p className="flex flex-wrap items-baseline gap-2">
+            <span className="font-display text-4xl font-semibold tabular-nums">{show(total)}</span>
+            <span className="text-lg text-muted-foreground">
+              to {subs} subsection{subs === 1 ? '' : 's'}
+            </span>
+          </p>
+          <p className="text-base">
+            {show(spending)} is this week's spending money. All of it is in {allocated.landing}, where the paycheck
+            landed.
+          </p>
+        </section>
+        <section aria-labelledby="next-moves" className="flex flex-col gap-3">
+          <SectionTitle id="next-moves">Next: move the money</SectionTitle>
+          <PendingMoveCards moves={moves} home={home} variant="allocate" />
+          {staying.length > 0 && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl border bg-card px-5 py-4">
+              <span className="flex flex-col">
+                <span className="text-lg font-semibold">Staying in {allocated.landing}</span>
+                <span className="text-sm text-muted-foreground">
+                  {staying.map((l) => names.get(l.subsectionId) ?? '').join(', ')}
+                </span>
+              </span>
+              <span className="text-lg text-muted-foreground tabular-nums">
+                {show(staying.reduce((s, l) => s + l.amountCents, 0))}
+              </span>
+            </div>
+          )}
+          <Note tone="neutral">
+            Move it at your bank whenever you like. Until you mark each one Done or Skip, it stays on Home.
+          </Note>
+        </section>
+      </Page>
+      <BottomBar>
+        <Link to="/" className={cn(buttonVariants(), 'flex-1')}>
+          Go to Home
+        </Link>
+      </BottomBar>
+    </>
+  );
+}

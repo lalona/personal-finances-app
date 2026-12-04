@@ -1,5 +1,6 @@
 import { createHashRouter } from 'react-router';
 import { RequireHousehold } from './components/require-household';
+import { AccountDetailPage } from './routes/accounts/account-detail';
 import { AccountsPage } from './routes/accounts/accounts';
 import { EditAccountPage } from './routes/accounts/edit-account';
 import { NewAccountPage } from './routes/accounts/new-account';
@@ -21,6 +22,7 @@ import { NewLoanPage } from './routes/loans/new-loan';
 import { RepayLoanPage } from './routes/loans/repay-loan';
 import { MoveMoneyPage } from './routes/move-money';
 import { NotFoundPage } from './routes/not-found';
+import { PlacementPage } from './routes/placement';
 import { ReconcilePage } from './routes/reconcile';
 import { SettingsPage } from './routes/settings';
 import { SetupAccountsPage } from './routes/setup/accounts';
@@ -65,6 +67,7 @@ export const router = createHashRouter([
           { path: 'subsections/:id/bills/:lineItemId', element: <EditLineItemPage /> },
           { path: 'accounts', element: <AccountsPage /> },
           { path: 'accounts/new', element: <NewAccountPage /> },
+          { path: 'accounts/:id', element: <AccountDetailPage /> },
           { path: 'accounts/:id/edit', element: <EditAccountPage /> },
           { path: 'accounts/:locationId/resolve', element: <ResolveGapPage /> },
           { path: 'allocate/:incomeSourceId', element: <AllocatePage /> },
@@ -76,6 +79,7 @@ export const router = createHashRouter([
           { path: 'unassigned', element: <UnassignedPage /> },
           { path: 'reconcile', element: <ReconcilePage /> },
           { path: 'move', element: <MoveMoneyPage /> },
+          { path: 'placement', element: <PlacementPage /> },
           { path: 'loans', element: <LoansPage /> },
           { path: 'loans/new', element: <NewLoanPage /> },
           { path: 'loans/:id/repay', element: <RepayLoanPage /> },

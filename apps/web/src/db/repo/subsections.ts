@@ -12,6 +12,7 @@ import {
   buildSubsectionOpeningBalance,
   type Cadence,
   type EntryDraft,
+  type EntryKind,
   type IsoDate,
   isIsoDate,
   newId,
@@ -492,15 +493,31 @@ export async function setStartingBalances(
 const parent = alias(entry, 'parent');
 
 /** Money in and out of a subsection, newest first. Reversed entries and reversals are left out. */
-export async function getSubsectionActivity(id: string, limit = 50) {
-  await getSubsection(id);
-  return db
+export interface SubsectionActivity {
+  entryId: string;
+  kind: EntryKind;
+  occurredOn: string;
+  note: string | null;
+  /** The change to the subsection. Zero for a move between accounts (see `movedCents`). */
+  amountCents: number;
+  incomeSourceName: string | null;
+  /** The account the money is in, when it's one account. */
+  heldIn: string | null;
+  /** A move of its money between accounts: how much, from where, to where. */
+  moved: { cents: number; from: string; to: string } | null;
+}
+
+/** Money in and out of a subsection, newest first. Reversed entries and reversals are left out. */
+export async function getSubsectionActivity(id: string, limit = 50): Promise<SubsectionActivity[]> {
+  const sub = await getSubsection(id);
+  const rows = await db
     .select({
       entryId: entry.id,
       kind: entry.kind,
       occurredOn: entry.occurredOn,
       note: entry.note,
       amountCents: entryLine.amountCents,
+      heldLocationId: entryLine.heldLocationId,
       incomeSourceName: incomeSource.name,
     })
     .from(entryLine)
@@ -510,6 +527,40 @@ export async function getSubsectionActivity(id: string, limit = 50) {
     .leftJoin(incomeSource, eq(incomeSource.id, parent.incomeSourceId))
     .where(and(eq(entryLine.subsectionId, id), isNull(reversal.id), sql`${entry.kind} <> 'reversal'`))
     .orderBy(desc(entry.occurredOn), desc(entry.id))
-    .limit(limit)
     .all();
+  const locs = await db
+    .select({ id: location.id, name: location.name })
+    .from(location)
+    .where(eq(location.householdId, sub.householdId))
+    .all();
+  const name = (lid: string | null) => (lid ? (locs.find((l) => l.id === lid)?.name ?? '') : '');
+  const byEntry = new Map<string, typeof rows>();
+  for (const row of rows) byEntry.set(row.entryId, [...(byEntry.get(row.entryId) ?? []), row]);
+  const out: SubsectionActivity[] = [];
+  for (const lines of byEntry.values()) {
+    const first = lines[0] as (typeof rows)[number];
+    const total = lines.reduce((s, l) => s + l.amountCents, 0);
+    const held = [...new Set(lines.map((l) => l.heldLocationId))];
+    const into = lines.filter((l) => l.amountCents > 0);
+    const outOf = lines.filter((l) => l.amountCents < 0);
+    out.push({
+      entryId: first.entryId,
+      kind: first.kind,
+      occurredOn: first.occurredOn,
+      note: first.note,
+      amountCents: total,
+      incomeSourceName: first.incomeSourceName,
+      heldIn: held.length === 1 ? name(held[0] ?? null) || null : null,
+      moved:
+        total === 0 && into.length > 0 && outOf.length > 0
+          ? {
+              cents: into.reduce((s, l) => s + l.amountCents, 0),
+              from: outOf.map((l) => name(l.heldLocationId)).join(', '),
+              to: into.map((l) => name(l.heldLocationId)).join(', '),
+            }
+          : null,
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
 }

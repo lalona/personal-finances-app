@@ -4,13 +4,24 @@
  */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { isIsoDate, PlanError, type PlanSubsection, parseMoney, plannedContribution } from '@sfa/core';
+import { useQuery } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { ChoiceCards, Field, LockedValue, MoneyInput, NativeSelect, Segmented } from '@/components/form';
 import { Note } from '@/components/screen';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import type { IncomeSourceRow, PlanOverview, SubsectionInput, SubsectionRow } from '@/db/repo';
+import {
+  getKeptIn,
+  getKeptInChoices,
+  type IncomeSourceRow,
+  type KeptInChoice,
+  type PlanOverview,
+  type SubsectionInput,
+  type SubsectionRow,
+} from '@/db/repo';
 import { CADENCE_OPTIONS, CURRENCIES, centsToInput, formatAmount, periodNoun } from '@/lib/format';
 import { previewContext } from '@/lib/plan-preview';
 
@@ -129,6 +140,11 @@ export function SubsectionForm({
   const errors = formState.errors;
   const v = watch();
   const funders = incomes.filter((i) => i.currency === v.currency && !i.archivedAt);
+  const kept = useKeptIn(
+    initial?.id ?? null,
+    v.currency,
+    incomes.find((i) => i.id === v.fundedBy)?.defaultLocationId ?? null,
+  );
 
   // The plan preview, with the same math the allocation uses.
   const preview = (() => {
@@ -178,7 +194,12 @@ export function SubsectionForm({
   return (
     <form
       id={id}
-      onSubmit={form.handleSubmit((values) => onSubmit(toInput(values)))}
+      onSubmit={form.handleSubmit((values) =>
+        onSubmit({
+          ...toInput(values),
+          ...(kept.show && kept.main ? { mainLocationId: kept.main, otherLocationIds: kept.others } : {}),
+        }),
+      )}
       noValidate
       className="flex flex-col gap-5"
     >
@@ -398,6 +419,7 @@ export function SubsectionForm({
           <MoneyInput id={`${id}-saved`} placeholder="0.00" {...register('alreadySaved')} />
         </Field>
       )}
+      {kept.show && <KeptInSection id={id} kept={kept} currency={v.currency} home={home} />}
     </form>
   );
 }
@@ -405,4 +427,111 @@ export function SubsectionForm({
 function ordinal(n: number): string {
   const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
   return `${n}${s}`;
+}
+
+type KeptInState = ReturnType<typeof useKeptIn>;
+
+/**
+ * Where the subsection keeps its money (EditKeptIn). Offered when its currency has more than
+ * one account; a new subsection starts with the default (where its income lands).
+ */
+function useKeptIn(subsectionId: string | null, currency: string, landingId: string | null) {
+  const choices = useQuery({
+    queryKey: ['kept-in-choices', currency, subsectionId],
+    queryFn: () => getKeptInChoices(currency, subsectionId),
+  });
+  const current = useQuery({
+    queryKey: ['kept-in', subsectionId],
+    enabled: !!subsectionId,
+    queryFn: () => getKeptIn(subsectionId as string),
+  });
+  const [main, setMain] = useState<string | null>(null);
+  const [others, setOthers] = useState<string[]>([]);
+  const list: KeptInChoice[] = choices.data ?? [];
+  useEffect(() => {
+    if (current.data) {
+      setMain(current.data.mainLocationId);
+      setOthers([...current.data.otherLocationIds]);
+    }
+  }, [current.data]);
+  // A new subsection (or a changed currency) starts with the default main account.
+  const valid = main && list.some((c) => c.locationId === main) ? main : null;
+  const fallback =
+    list.find((c) => c.locationId === landingId) ??
+    list.find((c) => c.kind === 'bank') ??
+    list.find((c) => c.kind !== 'credit_card');
+  return {
+    show: list.length > 1,
+    choices: list,
+    main: valid ?? fallback?.locationId ?? null,
+    others: others.filter((o) => o !== (valid ?? fallback?.locationId) && list.some((c) => c.locationId === o)),
+    setMain,
+    toggleOther: (locationId: string) =>
+      setOthers((prev) => (prev.includes(locationId) ? prev.filter((x) => x !== locationId) : [...prev, locationId])),
+  };
+}
+
+function KeptInSection({
+  id,
+  kept,
+  currency,
+  home,
+}: {
+  id: string;
+  kept: KeptInState;
+  currency: string;
+  home: string;
+}) {
+  const show = (cents: number) => formatAmount(cents, currency, home);
+  const others = kept.choices.filter((c) => c.locationId !== kept.main);
+  return (
+    <section id="kept-in" aria-labelledby={`${id}-kept-in`} className="flex flex-col gap-3">
+      <h2 id={`${id}-kept-in`} className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+        Kept in
+      </h2>
+      <p className="text-sm text-muted-foreground">
+        Where this money should end up. New money is suggested to move here, and bills are paid from here by default.
+      </p>
+      <ChoiceCards
+        label="Kept in"
+        columns={1}
+        value={kept.main}
+        onChange={(v) => kept.setMain(v)}
+        options={kept.choices.map((c) => ({
+          value: c.locationId,
+          label: c.name,
+          description: `${currency} · ${c.isLanding ? 'paycheck lands here' : show(c.balanceCents)}`,
+        }))}
+      />
+      {others.length > 0 && (
+        <>
+          <h3 className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">Also keep money in</h3>
+          <p className="text-sm text-muted-foreground">Money here is fine where it is: no suggested moves.</p>
+          <ul className="divide-y rounded-2xl border bg-card">
+            {others.map((c) => (
+              <li key={c.locationId}>
+                <label
+                  htmlFor={`also-kept-${c.locationId}`}
+                  className="flex min-h-14 cursor-pointer items-center gap-4 px-5 py-3"
+                >
+                  <Checkbox
+                    id={`also-kept-${c.locationId}`}
+                    checked={kept.others.includes(c.locationId)}
+                    onCheckedChange={() => kept.toggleOther(c.locationId)}
+                  />
+                  <span className="flex flex-col">
+                    <span className="text-base font-semibold">{c.name}</span>
+                    <span className="text-sm text-muted-foreground">{show(c.shareCents)} there now</span>
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <Note tone="neutral">
+        Changing the main account doesn't move money. The app will suggest moving what's in other accounts.
+      </Note>
+    </section>
+  );
 }

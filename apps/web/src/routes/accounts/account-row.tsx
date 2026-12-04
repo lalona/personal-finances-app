@@ -65,6 +65,9 @@ export function AccountRow({
       </div>
       {actions && (
         <div className="flex gap-4">
+          <Link to={`/accounts/${a.id}`} className={action}>
+            What's in it<span className="sr-only"> {a.name}</span>
+          </Link>
           <Link to={`/accounts/${a.id}/edit`} className={action}>
             Edit<span className="sr-only"> {a.name}</span>
           </Link>

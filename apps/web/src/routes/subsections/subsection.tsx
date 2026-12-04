@@ -7,9 +7,17 @@ import { Pencil, Plus } from 'lucide-react';
 import { Link, useParams } from 'react-router';
 import { BackHeader, Badge, BottomBar, Card, List, LoadError, Loading, Page, SectionTitle } from '@/components/screen';
 import { buttonVariants } from '@/components/ui/button';
-import { getSubsectionActivity, type PlanOverview, type SubsectionPlan } from '@/db/repo';
+import {
+  getKeptIn,
+  getShareRows,
+  getSubsectionActivity,
+  type PendingMoveRow,
+  type PlanOverview,
+  type ShareRow,
+  type SubsectionPlan,
+} from '@/db/repo';
 import { cadenceAdjective, formatAmount, formatDate, perCadence, periodNoun } from '@/lib/format';
-import { usePlan } from '@/lib/queries';
+import { useAccounts, useHousehold, usePendingMoves, usePlan } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 const ACTIVITY_LABELS: Record<string, string> = {
@@ -22,6 +30,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
   loan_repayment: 'Repaid',
   adjustment: 'Adjustment',
   opening_balance: 'Starting balance',
+  placement: 'Placed',
 };
 
 const STATUS_LABELS = { on_track: 'On track', behind: 'Behind', ahead: 'Ahead' } as const;
@@ -151,6 +160,8 @@ export function SubsectionPage({ bills = false }: { bills?: boolean }) {
           )}
         </Card>
 
+        <WhereItIs subsectionId={s.id} currency={s.currency} home={home} />
+
         {showBills && (
           <section aria-labelledby="bills" className="flex flex-col gap-3">
             <SectionTitle id="bills" right={`Estimate · per ${periodNoun(cadence)}`}>
@@ -212,20 +223,22 @@ export function SubsectionPage({ bills = false }: { bills?: boolean }) {
             ) : (
               <List label="Activity">
                 {activity.data.map((a) => (
-                  <li
-                    key={`${a.entryId}-${a.amountCents}`}
-                    className="flex items-center justify-between gap-3 px-5 py-4"
-                  >
+                  <li key={a.entryId} className="flex items-center justify-between gap-3 px-5 py-4">
                     <span className="flex flex-col">
-                      <span className="text-base font-semibold">{ACTIVITY_LABELS[a.kind] ?? a.kind}</span>
+                      <span className="text-base font-semibold">
+                        {a.moved ? `Moved to ${a.moved.to}` : (ACTIVITY_LABELS[a.kind] ?? a.kind)}
+                      </span>
                       <span className="text-sm text-muted-foreground">
                         {formatDate(a.occurredOn)}
-                        {a.incomeSourceName ? ` · ${a.incomeSourceName.toLowerCase()}` : ''}
-                        {a.note ? ` · ${a.note}` : ''}
+                        {a.moved
+                          ? ` · from ${a.moved.from}`
+                          : `${a.incomeSourceName ? ` · ${a.incomeSourceName.toLowerCase()}` : ''}${a.note ? ` · ${a.note}` : ''}${a.heldIn ? ` · in ${a.heldIn}` : ''}`}
                       </span>
                     </span>
                     <span className={cn('text-lg font-semibold tabular-nums', a.amountCents > 0 && 'text-primary')}>
-                      {formatAmount(a.amountCents, s.currency, home, true)}
+                      {a.moved
+                        ? formatAmount(a.moved.cents, s.currency, home)
+                        : formatAmount(a.amountCents, s.currency, home, true)}
                     </span>
                   </li>
                 ))}
@@ -251,5 +264,91 @@ function Row({ label, value }: { label: string; value: string }) {
       <dt className="text-base text-muted-foreground">{label}</dt>
       <dd className="text-right text-base font-semibold">{value}</dd>
     </div>
+  );
+}
+
+/** "Where it is" (SubsectionPlaces): the subsection's money per account. */
+function WhereItIs({ subsectionId, currency, home }: { subsectionId: string; currency: string; home: string }) {
+  const household = useHousehold();
+  const shares = useQuery({ queryKey: ['shares', subsectionId], queryFn: () => getShareRows({ subsectionId }) });
+  const kept = useQuery({ queryKey: ['kept-in', subsectionId], queryFn: () => getKeptIn(subsectionId) });
+  const accounts = useAccounts();
+  const moves = usePendingMoves();
+  if (!household.data?.placedAt || !shares.data || !kept.data || !accounts.data || !moves.data) return null;
+  const show = (cents: number) => formatAmount(cents, currency, home);
+  const mainId = kept.data.mainLocationId;
+  const mainName = accounts.data.find((a) => a.id === mainId)?.name ?? '';
+  const rows: ShareRow[] = [...shares.data];
+  // The main account is always listed, even when nothing is there yet.
+  if (mainId && !rows.some((r) => r.locationId === mainId)) {
+    rows.push({
+      subsectionId,
+      subsectionName: '',
+      role: '',
+      locationId: mainId,
+      locationName: mainName,
+      locationKind: accounts.data.find((a) => a.id === mainId)?.kind ?? 'bank',
+      currency,
+      cents: 0,
+      status: 'main',
+      mainLocationId: mainId,
+      mainLocationName: mainName,
+    });
+  }
+  const order = { main: 0, kept: 1, out_of_place: 2 } as const;
+  rows.sort((a, b) => order[a.status] - order[b.status] || b.cents - a.cents);
+  const pendingFrom = (locationId: string): PendingMoveRow | undefined =>
+    moves.data.find((m) => m.subsectionId === subsectionId && m.fromLocationId === locationId);
+  return (
+    <section aria-labelledby="where-it-is" className="flex flex-col gap-3">
+      <div className="flex items-baseline justify-between">
+        <SectionTitle id="where-it-is">Where it is</SectionTitle>
+        <Link
+          to={`/subsections/${subsectionId}/edit#kept-in`}
+          className="flex min-h-11 items-center rounded px-1 text-base font-semibold text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          Change
+        </Link>
+      </div>
+      <List label="Where it is">
+        {rows.map((r) => {
+          const owes = r.cents < 0 && r.locationKind === 'credit_card';
+          const pending = r.status === 'out_of_place' && r.cents > 0 ? pendingFrom(r.locationId) : undefined;
+          const detail = owes
+            ? 'Owed on the card'
+            : r.status === 'main'
+              ? 'Main account'
+              : r.status === 'kept'
+                ? 'You also keep money here'
+                : pending
+                  ? `From the ${pending.sourceLabel.replace(/, (.*)$/, ' of $1')}, not moved yet`
+                  : `Should be in ${mainName}`;
+          return (
+            <li key={r.locationId} className="flex items-center justify-between gap-3 px-5 py-4">
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex flex-wrap items-center gap-2 text-lg font-semibold">
+                  {r.locationName}
+                  {r.status === 'main' && <Badge tone="primary">Main</Badge>}
+                  {r.status === 'kept' && <Badge>Also kept</Badge>}
+                  {r.status === 'out_of_place' && !owes && <Badge tone="warning">Out of place</Badge>}
+                </span>
+                <span className="text-sm text-muted-foreground">{detail}</span>
+              </span>
+              <span className="flex flex-col items-end gap-2">
+                <span className="text-lg font-semibold tabular-nums">{show(r.cents)}</span>
+                {r.status === 'out_of_place' && r.cents > 0 && mainId && (
+                  <Link
+                    to={`/move?from=${r.locationId}&to=${mainId}&amount=${r.cents}&subsection=${subsectionId}`}
+                    className={cn(buttonVariants({ variant: 'outline' }))}
+                  >
+                    Move to {mainName}
+                  </Link>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </List>
+    </section>
   );
 }

@@ -223,7 +223,9 @@ export interface AllocateIncomeInput {
  * spending money into the subsections and any loan repayments, all pointing at the income.
  * What isn't allocated stays as this period's spending money.
  */
-export async function allocateIncome(input: AllocateIncomeInput): Promise<{ incomeEntryId: string }> {
+export async function allocateIncome(
+  input: AllocateIncomeInput,
+): Promise<{ incomeEntryId: string; allocationEntryId: string | null }> {
   const ctx = await requireContext();
   const source = (await getPlanOverview(input.occurredOn)).incomes.find((i) => i.source.id === input.incomeSourceId);
   if (!source) throw new RepoError('This income source is archived or does not exist');
@@ -258,9 +260,11 @@ export async function allocateIncome(input: AllocateIncomeInput): Promise<{ inco
     },
   ];
   // With nothing for the subsections (all kept for spending), the income alone starts the period.
-  if (lines.length > 0) {
+  const allocationId = lines.length > 0 ? newId() : null;
+  if (allocationId) {
     // The new money starts where the income landed; moves to main accounts are suggested.
     drafts.push({
+      id: allocationId,
       prefer: input.locationId,
       suggestMoves: true,
       draft: buildAllocation({
@@ -300,5 +304,5 @@ export async function allocateIncome(input: AllocateIncomeInput): Promise<{ inco
     });
   }
   await writeEntries(drafts);
-  return { incomeEntryId: incomeId };
+  return { incomeEntryId: incomeId, allocationEntryId: allocationId };
 }

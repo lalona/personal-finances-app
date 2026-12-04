@@ -6,13 +6,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { NativeSelect, SaveError } from '@/components/form';
+import { Field, NativeSelect, SaveError } from '@/components/form';
 import { FormDialog } from '@/components/form-dialog';
 import { BottomBar, FormHeader, List, LoadError, Loading, Page } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import {
   type AccountSummary,
   archiveLocation,
+  getArchivePlan,
   getLocation,
   type IncomeSourceRow,
   isLocationLocked,
@@ -92,7 +93,7 @@ function ArchiveAccountDialog({
   others,
   onClose,
 }: {
-  account: { id: string; name: string };
+  account: { id: string; name: string; currency: string };
   landing: IncomeSourceRow[];
   others: AccountSummary[];
   onClose: () => void;
@@ -101,7 +102,12 @@ function ArchiveAccountDialog({
   const [moveTo, setMoveTo] = useState<Record<string, string>>(() =>
     Object.fromEntries(landing.map((s) => [s.id, others[0]?.id ?? ''])),
   );
-  const archive = useSave(() => archiveLocation(account.id, moveTo));
+  const plan = useQuery({ queryKey: ['archive-plan', account.id], queryFn: () => getArchivePlan(account.id) });
+  const allOthers = useAccounts().data?.filter((a) => a.id !== account.id && a.currency === account.currency) ?? [];
+  const [sharesTo, setSharesTo] = useState<string | null>(null);
+  const target = sharesTo ?? plan.data?.suggestedLocationId ?? allOthers[0]?.id ?? null;
+  const settle = !!plan.data && (plan.data.shares.length > 0 || plan.data.mainsHere.length > 0);
+  const archive = useSave(() => archiveLocation(account.id, moveTo, { moveSharesTo: target }));
 
   return (
     <FormDialog
@@ -128,6 +134,32 @@ function ArchiveAccountDialog({
               ? `Income lands here. Add another ${landing[0]?.currency} account first, so it has somewhere to land.`
               : 'Choose where each income lands from now on.'}
         </p>
+        {settle && plan.data && (
+          <>
+            <p className="text-base text-muted-foreground">
+              {[
+                plan.data.shares.length > 0
+                  ? `${plan.data.shares.map((x) => x.name).join(', ')} still ${plan.data.shares.length === 1 ? 'has' : 'have'} money here that cancels out.`
+                  : null,
+                plan.data.mainsHere.length > 0
+                  ? `${plan.data.mainsHere.map((x) => x.name).join(', ')} ${plan.data.mainsHere.length === 1 ? 'keeps its' : 'keep their'} money here.`
+                  : null,
+              ]
+                .filter(Boolean)
+                .join(' ')}{' '}
+              Choose where that goes from now on. Nothing moves; only whose money is where.
+            </p>
+            <Field label="Keep it in" htmlFor="archive-shares-to">
+              <NativeSelect id="archive-shares-to" value={target ?? ''} onChange={(e) => setSharesTo(e.target.value)}>
+                {allOthers.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.name}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+          </>
+        )}
         {landing.length > 0 && others.length > 0 && (
           <List>
             {landing.map((s) => (

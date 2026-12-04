@@ -388,5 +388,16 @@ export async function getPoolMains() {
       role: s.role as 'remainder' | 'unassigned',
       currency: s.currency,
       mainLocationId: kept.get(s.id)?.mainLocationId ?? null,
+      otherLocationIds: kept.get(s.id)?.otherLocationIds ?? [],
     }));
+}
+
+/** Every subsection's main account, by subsection ID (for pre-filling "Paid from"). */
+export async function getMainAccounts(): Promise<Record<string, string>> {
+  const ctx = await requireContext();
+  await ensureMainAccounts(ctx.householdId);
+  const kept = await loadKeptIn(ctx.householdId);
+  return Object.fromEntries(
+    [...kept].flatMap(([id, k]) => (k.mainLocationId ? [[id, k.mainLocationId] as const] : [])),
+  );
 }
