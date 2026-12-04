@@ -334,6 +334,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 **What the user can do** (`lib/backup.ts`):
 
 - **Save a backup:** the `.sqlite` file goes to the share sheet (`navigator.share({ files })`), or is downloaded when `navigator.canShare` says no (`shareOrDownload`, `saveBackup`).
+- **Download a backup:** always saves the `.sqlite` file to the device's downloads, skipping the share sheet (`downloadFile`, `downloadBackup`).
 - **Restore:** pick a file. It replaces the database after a confirmation (`restoreBackup` → `replaceDatabase` in `db/client.ts`).
 
 **Rules applied** (`db/replace.ts`, run in the worker before anything is replaced):
