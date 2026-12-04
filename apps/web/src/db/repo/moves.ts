@@ -2,12 +2,22 @@
  * Move money (MoveMoney, MoveMoneyConvert): between two accounts of one currency (only where the
  * money sits changes), or from one currency to another, where the planned money moves too.
  */
-import { buildConversion, buildTransfer, type IsoDate } from '@sfa/core';
-import { eq } from 'drizzle-orm';
+import {
+  buildConversion,
+  buildTransfer,
+  type CardDebt,
+  cardPaymentParts,
+  type IsoDate,
+  type TransferPart,
+  transferParts,
+} from '@sfa/core';
+import { and, eq, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
-import { location, subsection } from '@/db/schema';
+import { entry, entryLine, location, subsection } from '@/db/schema';
 import { RepoError, requireContext } from './context';
 import { writeEntry } from './entries';
+import { ensureMainAccounts, loadKeptIn, loadShares } from './places';
+import { ensureCurrencyPools } from './pools';
 
 async function own<T extends { householdId: string; archivedAt: string | null }>(row: T | undefined, what: string) {
   const ctx = await requireContext();
@@ -15,12 +25,117 @@ async function own<T extends { householdId: string; archivedAt: string | null }>
   return row;
 }
 
-/** A transfer between two locations of the same currency. Subsections are unchanged. */
+/** What each subsection owes on a card (its share there is below zero), and since when. */
+export async function getCardDebts(cardId: string): Promise<CardDebt[]> {
+  const ctx = await requireContext();
+  const rows = await db
+    .select({
+      subsectionId: entryLine.subsectionId,
+      cents: sql<number>`SUM(${entryLine.amountCents})`,
+      since: sql<string>`MIN(CASE WHEN ${entryLine.amountCents} < 0 THEN ${entry.occurredOn} END)`,
+    })
+    .from(entryLine)
+    .innerJoin(entry, eq(entry.id, entryLine.entryId))
+    .where(and(eq(entryLine.householdId, ctx.householdId), eq(entryLine.heldLocationId, cardId)))
+    .groupBy(entryLine.subsectionId)
+    .all();
+  return rows
+    .filter((r) => r.subsectionId && r.cents < 0)
+    .map((r) => ({ subsectionId: r.subsectionId as string, owedCents: -r.cents, since: r.since ?? '' }));
+}
+
+export interface TransferPrefill {
+  /** Whose money moves, pre-filled. May add up to less than the amount: the rest is the user's to assign. */
+  parts: TransferPart[];
+  /** The to account is a credit card: the parts pay what subsections owe on it. */
+  isCardPayment: boolean;
+  /** Every subsection with money in either account, for the rows and "Add a subsection". */
+  subsections: { subsectionId: string; name: string; inFromCents: number; owedOnToCents: number }[];
+}
+
+/** The "Whose money" pre-fill for Move money (plan/money-locations.md, "Moving money"). */
+export async function getTransferPrefill(input: {
+  fromLocationId: string;
+  toLocationId: string;
+  amountCents: number;
+}): Promise<TransferPrefill> {
+  const ctx = await requireContext();
+  await ensureMainAccounts(ctx.householdId);
+  const [from, to] = await Promise.all([
+    db.select().from(location).where(eq(location.id, input.fromLocationId)).get(),
+    db.select().from(location).where(eq(location.id, input.toLocationId)).get(),
+  ]);
+  if (!from || !to || from.currency !== to.currency) return { parts: [], isCardPayment: false, subsections: [] };
+  const [shares, kept, subs, pools] = await Promise.all([
+    loadShares(ctx.householdId),
+    loadKeptIn(ctx.householdId),
+    db.select().from(subsection).where(eq(subsection.householdId, ctx.householdId)).all(),
+    ensureCurrencyPools(from.currency, ctx.householdId),
+  ]);
+  const isCardPayment = to.kind === 'credit_card';
+  const debts = isCardPayment ? await getCardDebts(to.id) : [];
+  const parts =
+    input.amountCents <= 0
+      ? []
+      : isCardPayment
+        ? cardPaymentParts(debts, input.amountCents)
+        : transferParts({
+            amountCents: input.amountCents,
+            fromShares: [...shares]
+              .map(([subsectionId, byLoc]) => ({
+                subsectionId,
+                cents: byLoc.get(from.id) ?? 0,
+                mainLocationId: kept.get(subsectionId)?.mainLocationId ?? null,
+              }))
+              .filter((s) => s.cents > 0)
+              .sort((a, b) => b.cents - a.cents),
+            toLocationId: to.id,
+            remainderId: pools.remainderId,
+          });
+  const rows = subs
+    .filter((s) => s.currency === from.currency && !s.archivedAt)
+    .map((s) => ({
+      subsectionId: s.id,
+      name: s.name,
+      inFromCents: shares.get(s.id)?.get(from.id) ?? 0,
+      owedOnToCents: debts.find((d) => d.subsectionId === s.id)?.owedCents ?? 0,
+    }));
+  return { parts, isCardPayment, subsections: rows };
+}
+
+/**
+ * Whose money moves when nobody said: the pre-fill, and spending money's for whatever it
+ * doesn't cover. Empty before money is placed (transfers then only move account money).
+ */
+export async function defaultTransferParts(input: {
+  fromLocationId: string;
+  toLocationId: string;
+  amountCents: number;
+}): Promise<TransferPart[]> {
+  const ctx = await requireContext();
+  if (!ctx.placed) return [];
+  const { parts } = await getTransferPrefill(input);
+  const from = await db.select().from(location).where(eq(location.id, input.fromLocationId)).get();
+  if (!from) return parts;
+  const pools = await ensureCurrencyPools(from.currency, ctx.householdId);
+  const left = input.amountCents - parts.reduce((s, p) => s + p.amountCents, 0);
+  if (left <= 0) return parts;
+  const spending = parts.find((p) => p.subsectionId === pools.remainderId);
+  if (spending) spending.amountCents += left;
+  else parts.push({ subsectionId: pools.remainderId, amountCents: left });
+  return parts;
+}
+
+/**
+ * A transfer between two locations of the same currency. Subsection balances are unchanged;
+ * once money is placed, `parts` says whose money moves (default: `defaultTransferParts`).
+ */
 export async function transferMoney(input: {
   fromLocationId: string;
   toLocationId: string;
   amountCents: number;
   occurredOn: IsoDate;
+  parts?: TransferPart[] | null;
   note?: string | null;
 }): Promise<string> {
   const from = await own(
@@ -41,9 +156,27 @@ export async function transferMoney(input: {
       fromLocationId: from.id,
       toLocationId: to.id,
       amountCents: input.amountCents,
+      parts: await partsFor(input),
       note: input.note ?? null,
     }),
   );
+}
+
+async function partsFor(input: {
+  fromLocationId: string;
+  toLocationId: string;
+  amountCents: number;
+  parts?: TransferPart[] | null;
+}): Promise<TransferPart[]> {
+  const ctx = await requireContext();
+  if (!ctx.placed) return [];
+  const given = (input.parts ?? []).filter((p) => p.amountCents !== 0);
+  if (given.length === 0) return defaultTransferParts(input);
+  const assigned = given.reduce((s, p) => s + p.amountCents, 0);
+  if (assigned !== input.amountCents) {
+    throw new RepoError(`Say whose money moves: ${assigned} of ${input.amountCents} assigned`);
+  }
+  return given;
 }
 
 export interface ConvertInput {

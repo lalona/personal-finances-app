@@ -33,6 +33,7 @@ export const PLAN_KINDS = ['recurring', 'dated', 'line_items', 'none'] as const;
 export const RATE_KINDS = ['planning', 'observed'] as const;
 export const RECONCILIATION_STATUSES = ['matched', 'gap_open', 'gap_adjusted'] as const;
 export const WEEKS_PER_MONTH = ['4', '4.3'] as const;
+export const PENDING_MOVE_STATUSES = ['pending', 'done', 'skipped'] as const;
 
 const nowIso = () => new Date().toISOString();
 
@@ -76,6 +77,12 @@ export const household = sqliteTable(
     weeksPerMonth: text('weeks_per_month', { enum: WEEKS_PER_MONTH }).notNull().default('4'),
     /** 1 = Monday … 7 = Sunday. */
     weekStartsOn: integer('week_starts_on').notNull().default(1),
+    /**
+     * When each subsection's money was first placed in accounts (plan/money-locations.md).
+     * NULL = a household from before M8 that hasn't confirmed "Where is your money?" yet; until
+     * then subsection lines are not held anywhere.
+     */
+    placedAt: text('placed_at'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -318,6 +325,8 @@ export const entryLine = sqliteTable(
     origCurrency: text('orig_currency'),
     /** Units of `currency` per one `orig_currency`, × 10⁸. */
     rateE8: integer('rate_e8'),
+    /** Subsection lines: the account this money is in (same currency). NULL = not placed. */
+    heldLocationId: text('held_location_id').references(() => location.id),
     createdAt: createdAt(),
   },
   (t) => [
@@ -330,6 +339,70 @@ export const entryLine = sqliteTable(
     index('entry_line_entry').on(t.entryId),
     index('entry_line_subsection').on(t.subsectionId),
     index('entry_line_location').on(t.locationId),
+    index('entry_line_held').on(t.subsectionId, t.heldLocationId),
+  ],
+);
+
+// ---------------------------------------------------------------------------
+// Where the money sits
+
+/**
+ * The accounts a subsection keeps its money in: exactly one main account (`is_main`) and any
+ * others. Archived, never deleted.
+ */
+export const subsectionLocation = sqliteTable(
+  'subsection_location',
+  {
+    ...common(),
+    subsectionId: text('subsection_id')
+      .notNull()
+      .references(() => subsection.id),
+    locationId: text('location_id')
+      .notNull()
+      .references(() => location.id),
+    isMain: integer('is_main', { mode: 'boolean' }).notNull().default(false),
+    /** Display order of the other accounts. */
+    position: integer('position').notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex('subsection_location_main').on(t.subsectionId).where(sql`${t.isMain} = 1 AND ${t.archivedAt} IS NULL`),
+    uniqueIndex('subsection_location_unique').on(t.subsectionId, t.locationId).where(sql`${t.archivedAt} IS NULL`),
+  ],
+);
+
+/**
+ * A suggested move of one subsection's money to another account, from an allocation or an
+ * expense swap. Shown on Home until marked Done (a transfer) or Skip.
+ */
+export const pendingMove = sqliteTable(
+  'pending_move',
+  {
+    id: text('id').primaryKey(),
+    householdId: householdId(),
+    sourceEntryId: text('source_entry_id')
+      .notNull()
+      .references(() => entry.id),
+    subsectionId: text('subsection_id')
+      .notNull()
+      .references(() => subsection.id),
+    fromLocationId: text('from_location_id')
+      .notNull()
+      .references(() => location.id),
+    toLocationId: text('to_location_id')
+      .notNull()
+      .references(() => location.id),
+    amountCents: integer('amount_cents').notNull(),
+    status: text('status', { enum: PENDING_MOVE_STATUSES }).notNull().default('pending'),
+    /** The transfer written when it was marked Done. */
+    resolvedEntryId: text('resolved_entry_id').references(() => entry.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('pending_move_status', oneOf(t.status, PENDING_MOVE_STATUSES)),
+    check('pending_move_amount', sql`${t.amountCents} > 0`),
+    index('pending_move_status_idx').on(t.householdId, t.status),
+    index('pending_move_source').on(t.sourceEntryId),
   ],
 );
 
@@ -427,6 +500,24 @@ export const vLocationBalance = sqliteView('v_location_balance', {
   FROM location loc
   LEFT JOIN entry_line l ON l.location_id = loc.id
   GROUP BY loc.id
+`);
+
+/**
+ * A share: one subsection's money in one account. `location_id` NULL = money from before M8 not
+ * placed yet. Every account balance is the sum of the shares in it, once money is placed.
+ */
+export const vShareBalance = sqliteView('v_share_balance', {
+  householdId: text('household_id').notNull(),
+  subsectionId: text('subsection_id').notNull(),
+  locationId: text('location_id'),
+  currency: text('currency').notNull(),
+  balanceCents: integer('balance_cents').notNull(),
+}).as(sql`
+  SELECT l.household_id, l.subsection_id, l.held_location_id AS location_id, l.currency,
+    SUM(l.amount_cents) AS balance_cents
+  FROM entry_line l
+  WHERE l.subsection_id IS NOT NULL
+  GROUP BY l.household_id, l.subsection_id, l.held_location_id
 `);
 
 /** Sum of location balances per currency (equals the subsection total, by the balancing rule). */

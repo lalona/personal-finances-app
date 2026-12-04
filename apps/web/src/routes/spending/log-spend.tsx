@@ -9,11 +9,20 @@ import { useId, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { Chips, Field, SaveError } from '@/components/form';
 import { BottomBar, FormHeader, LoadError, Loading, Page } from '@/components/screen';
+import { ShortfallSheet, useShortfall } from '@/components/shortfall-sheet';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { type AccountSummary, deleteSpend, editSpend, getEntry, logSpend } from '@/db/repo';
 import { centsToInput, formatAmount, periodNoun } from '@/lib/format';
-import { useAccounts, useCategories, useIncomeSources, usePlan, useSave, useSpending } from '@/lib/queries';
+import {
+  useAccounts,
+  useCategories,
+  useIncomeSources,
+  useMainAccounts,
+  usePlan,
+  useSave,
+  useSpending,
+} from '@/lib/queries';
 
 interface Initial {
   amount: string;
@@ -28,6 +37,7 @@ export function LogSpendPage() {
   const [params] = useSearchParams();
   const plan = usePlan();
   const accounts = useAccounts();
+  const mains = useMainAccounts();
   const categories = useCategories();
   const sources = useIncomeSources();
   const existing = useQuery({
@@ -39,13 +49,31 @@ export function LogSpendPage() {
   const currency = existingLocation?.currency ?? params.get('currency') ?? home;
   const spending = useSpending(currency);
 
-  const error = plan.error ?? accounts.error ?? categories.error ?? existing.error ?? spending.error ?? sources.error;
+  const error =
+    plan.error ??
+    accounts.error ??
+    categories.error ??
+    existing.error ??
+    spending.error ??
+    sources.error ??
+    mains.error;
   if (error) return <LoadError error={error} />;
-  if (!plan.data || !accounts.data || !categories.data || !sources.data || existing.isPending || spending.isPending)
+  if (
+    !plan.data ||
+    !accounts.data ||
+    !categories.data ||
+    !sources.data ||
+    !mains.data ||
+    existing.isPending ||
+    spending.isPending
+  )
     return <Loading />;
   if (entryId && existing.data?.kind !== 'expense') return <LoadError error={new Error('Unknown spend')} />;
 
   const locations = accounts.data.filter((a) => a.currency === currency);
+  const remainderId = plan.data.pools.find((p) => p.currency === currency)?.remainderId ?? null;
+  // Spending money's main account first (where spends are paid from by default).
+  const main = remainderId ? locations.find((l) => l.id === mains.data[remainderId])?.id : undefined;
   const items = spending.data?.items ?? [];
   const initial: Initial = existing.data
     ? {
@@ -58,6 +86,7 @@ export function LogSpendPage() {
     : {
         amount: '',
         locationId:
+          main ??
           items.find((i) => i.kind === 'expense' && locations.some((l) => l.id === i.locationId))?.locationId ??
           locations.find((l) => l.kind === 'credit_card')?.id ??
           locations[0]?.id ??
@@ -76,6 +105,7 @@ export function LogSpendPage() {
       locations={locations}
       categories={categories.data.map((c) => ({ value: c.id, label: c.name }))}
       initial={initial}
+      remainderId={remainderId}
       noun={periodNoun(source?.cadence ?? 'weekly')}
       leftCents={current?.started ? (current.summary?.leftCents ?? null) : null}
     />
@@ -89,9 +119,11 @@ function LogSpendForm({
   locations,
   categories,
   initial,
+  remainderId,
   noun,
   leftCents,
 }: {
+  remainderId: string | null;
   entryId: string | null;
   currency: string;
   home: string;
@@ -122,6 +154,7 @@ function LogSpendForm({
       occurredOn: IsoDate;
       spendingCategoryId: string | null;
       note: string | null;
+      takeFromOtherAccounts?: boolean;
     }) => (entryId ? editSpend(entryId, input) : logSpend(input)),
     { onSaved: (newId) => back(newId) },
   );
@@ -136,10 +169,16 @@ function LogSpendForm({
   const card = location?.kind === 'credit_card' ? location : null;
   const cardLeft = card ? Math.max(0, card.balanceCents) : 0;
 
-  const submit = () => {
+  const shortfallCheck = useShortfall();
+  const submit = async (takeFromOtherAccounts = false) => {
     setTouched(true);
     if (cents === null || cents <= 0 || !locationId) return;
+    if (!entryId && !takeFromOtherAccounts && remainderId) {
+      const ok = await shortfallCheck.check({ subsectionId: remainderId, locationId, amountCents: cents, currency });
+      if (!ok) return;
+    }
     save.mutate({
+      takeFromOtherAccounts,
       locationId,
       amountCents: cents,
       occurredOn,
@@ -225,7 +264,7 @@ function LogSpendForm({
             />
           </Field>
         </div>
-        <SaveError error={save.error ?? remove.error} />
+        <SaveError error={save.error ?? remove.error ?? shortfallCheck.error} />
         {entryId && (
           <Button
             variant="ghost"
@@ -237,8 +276,20 @@ function LogSpendForm({
           </Button>
         )}
       </Page>
+      {shortfallCheck.pending && (
+        <ShortfallSheet
+          state={shortfallCheck.pending}
+          home={home}
+          busy={save.isPending}
+          onClose={shortfallCheck.close}
+          onTake={() => {
+            shortfallCheck.close();
+            void submit(true);
+          }}
+        />
+      )}
       <BottomBar>
-        <Button className="w-full" onClick={submit} disabled={save.isPending || !locationId}>
+        <Button className="w-full" onClick={() => void submit()} disabled={save.isPending || !locationId}>
           Save{cents !== null && cents > 0 ? ` ${show(cents)}` : ''}
         </Button>
       </BottomBar>

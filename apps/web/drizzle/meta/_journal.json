@@ -43,6 +43,13 @@
       "when": 1796327855173,
       "tag": "0005_m7_correctness",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796335554669,
+      "tag": "0006_m8_money_locations",
+      "breakpoints": true
     }
   ]
 }

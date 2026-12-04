@@ -12,6 +12,7 @@ import {
   buildSubsectionOpeningBalance,
   type Cadence,
   type EntryDraft,
+  type EntryKind,
   type IsoDate,
   isIsoDate,
   newId,
@@ -27,12 +28,15 @@ import {
   incomeSource,
   loan,
   loanLender,
+  location,
   type PLAN_KINDS,
   subsection,
+  subsectionLocation,
   vSubsectionBalance,
 } from '@/db/schema';
 import { type Query, RepoError, requireContext, transaction } from './context';
 import { checkLineTargets, entryInserts, getEntry } from './entries';
+import { loadPlacer, mainForNew, setKeptIn } from './places';
 import { ensureCurrencyPools, getCurrencyPools } from './pools';
 
 export type SubsectionRow = typeof subsection.$inferSelect;
@@ -53,6 +57,10 @@ export interface SubsectionInput {
   targetDate?: IsoDate | null;
   startDate?: IsoDate | null;
   paymentCurrency?: string;
+  /** "Kept in": where its money should end up. Defaults to where its income lands. */
+  mainLocationId?: string | null;
+  /** "Also keep money in": accounts where money is fine where it is. */
+  otherLocationIds?: string[];
 }
 
 const isSystem = (row: SubsectionRow) => row.role === 'remainder' || row.role === 'unassigned';
@@ -148,15 +156,46 @@ export async function createSubsection(
   if (input.startingBalanceCents && behavior === 'pass_through') {
     throw new RepoError('A subsection that is paid out every time starts empty');
   }
+  if (input.mainLocationId) {
+    const loc = await db.select().from(location).where(eq(location.id, input.mainLocationId)).get();
+    if (!loc || loc.householdId !== ctx.householdId || loc.archivedAt || loc.currency !== input.currency) {
+      throw new RepoError(`Keep it in a ${input.currency} account`);
+    }
+  }
   const id = newId();
+  // Its main account: chosen on the form, else the default (where its income lands).
+  const main =
+    input.mainLocationId ??
+    (await mainForNew(ctx.householdId, {
+      role: input.role,
+      currency: input.currency,
+      fundedByIncomeSourceId: input.fundedByIncomeSourceId,
+    }));
+  const placer = await loadPlacer(ctx);
   const starting = input.startingBalanceCents
     ? entryInserts(
         ctx,
-        buildSubsectionOpeningBalance({
-          occurredOn: input.startedOn ?? today(),
-          pools,
+        placer.place(
+          buildSubsectionOpeningBalance({
+            occurredOn: input.startedOn ?? today(),
+            pools,
+            subsectionId: id,
+            amountCents: input.startingBalanceCents,
+          }),
+          main,
+        ),
+      )
+    : [];
+  const others = (input.otherLocationIds ?? []).filter((l) => l !== main);
+  const keptIn = main
+    ? [main, ...others].map((locationId, position) =>
+        db.insert(subsectionLocation).values({
+          id: newId(),
+          householdId: ctx.householdId,
           subsectionId: id,
-          amountCents: input.startingBalanceCents,
+          locationId,
+          isMain: position === 0,
+          position,
         }),
       )
     : [];
@@ -173,6 +212,7 @@ export async function createSubsection(
       paymentCurrency: input.paymentCurrency ?? input.currency,
       ...plan,
     }),
+    ...keptIn,
     ...starting,
   ]);
   return id;
@@ -261,6 +301,9 @@ export async function updateSubsection(id: string, input: SubsectionInput): Prom
       .where(eq(subsection.id, id)),
   );
   await transaction(queries);
+  if (input.mainLocationId) {
+    await setKeptIn(id, { mainLocationId: input.mainLocationId, otherLocationIds: input.otherLocationIds ?? [] });
+  }
 }
 
 /** Sets the order an income source funds its subsections in: `orderedIds[0]` gets priority 1. */
@@ -349,8 +392,9 @@ export async function archiveSubsection(
             to: [{ subsectionId: id, amountCents: -balance }],
             note: `Archived ${current.name}`,
           });
-    await checkLineTargets(ctx, draft);
-    queries.push(...entryInserts(ctx, draft));
+    const placed = (await loadPlacer(ctx)).place(draft);
+    await checkLineTargets(ctx, placed);
+    queries.push(...entryInserts(ctx, placed));
   }
   if (current.fundedByIncomeSourceId) queries.push(...(await renumberQueries(current.fundedByIncomeSourceId, id)));
   queries.push(
@@ -410,7 +454,7 @@ export async function setStartingBalances(
   const existing = await getStartingBalances(currency);
   const ids = Object.keys(values);
   const subs = ids.length ? await db.select().from(subsection).where(inArray(subsection.id, ids)).all() : [];
-  const drafts: EntryDraft[] = [];
+  const drafts: { draft: EntryDraft; subsectionId: string }[] = [];
   for (const [id, cents] of Object.entries(values)) {
     if (!Number.isSafeInteger(cents) || cents < 0) throw new RepoError('Starting balances must be zero or more');
     const sub = subs.find((s) => s.id === id);
@@ -423,13 +467,20 @@ export async function setStartingBalances(
     if ((old?.cents ?? 0) === cents) continue;
     if (old) {
       const original = await getEntry(old.entryId);
-      if (original) drafts.push(buildReversal(original));
+      if (original) drafts.push({ draft: buildReversal(original), subsectionId: id });
     }
-    if (cents > 0)
-      drafts.push(buildSubsectionOpeningBalance({ occurredOn, pools, subsectionId: id, amountCents: cents }));
+    if (cents > 0) {
+      drafts.push({
+        draft: buildSubsectionOpeningBalance({ occurredOn, pools, subsectionId: id, amountCents: cents }),
+        subsectionId: id,
+      });
+    }
   }
   const queries: Query[] = [];
-  for (const draft of drafts) {
+  const placer = await loadPlacer(ctx);
+  for (const item of drafts) {
+    // A starting balance comes out of Unassigned's money in the subsection's main account first.
+    const draft = placer.place(item.draft, placer.keptIn(item.subsectionId).mainLocationId);
     await checkLineTargets(ctx, draft);
     queries.push(...entryInserts(ctx, draft));
   }
@@ -442,15 +493,31 @@ export async function setStartingBalances(
 const parent = alias(entry, 'parent');
 
 /** Money in and out of a subsection, newest first. Reversed entries and reversals are left out. */
-export async function getSubsectionActivity(id: string, limit = 50) {
-  await getSubsection(id);
-  return db
+export interface SubsectionActivity {
+  entryId: string;
+  kind: EntryKind;
+  occurredOn: string;
+  note: string | null;
+  /** The change to the subsection. Zero for a move between accounts (see `movedCents`). */
+  amountCents: number;
+  incomeSourceName: string | null;
+  /** The account the money is in, when it's one account. */
+  heldIn: string | null;
+  /** A move of its money between accounts: how much, from where, to where. */
+  moved: { cents: number; from: string; to: string } | null;
+}
+
+/** Money in and out of a subsection, newest first. Reversed entries and reversals are left out. */
+export async function getSubsectionActivity(id: string, limit = 50): Promise<SubsectionActivity[]> {
+  const sub = await getSubsection(id);
+  const rows = await db
     .select({
       entryId: entry.id,
       kind: entry.kind,
       occurredOn: entry.occurredOn,
       note: entry.note,
       amountCents: entryLine.amountCents,
+      heldLocationId: entryLine.heldLocationId,
       incomeSourceName: incomeSource.name,
     })
     .from(entryLine)
@@ -460,6 +527,40 @@ export async function getSubsectionActivity(id: string, limit = 50) {
     .leftJoin(incomeSource, eq(incomeSource.id, parent.incomeSourceId))
     .where(and(eq(entryLine.subsectionId, id), isNull(reversal.id), sql`${entry.kind} <> 'reversal'`))
     .orderBy(desc(entry.occurredOn), desc(entry.id))
-    .limit(limit)
     .all();
+  const locs = await db
+    .select({ id: location.id, name: location.name })
+    .from(location)
+    .where(eq(location.householdId, sub.householdId))
+    .all();
+  const name = (lid: string | null) => (lid ? (locs.find((l) => l.id === lid)?.name ?? '') : '');
+  const byEntry = new Map<string, typeof rows>();
+  for (const row of rows) byEntry.set(row.entryId, [...(byEntry.get(row.entryId) ?? []), row]);
+  const out: SubsectionActivity[] = [];
+  for (const lines of byEntry.values()) {
+    const first = lines[0] as (typeof rows)[number];
+    const total = lines.reduce((s, l) => s + l.amountCents, 0);
+    const held = [...new Set(lines.map((l) => l.heldLocationId))];
+    const into = lines.filter((l) => l.amountCents > 0);
+    const outOf = lines.filter((l) => l.amountCents < 0);
+    out.push({
+      entryId: first.entryId,
+      kind: first.kind,
+      occurredOn: first.occurredOn,
+      note: first.note,
+      amountCents: total,
+      incomeSourceName: first.incomeSourceName,
+      heldIn: held.length === 1 ? name(held[0] ?? null) || null : null,
+      moved:
+        total === 0 && into.length > 0 && outOf.length > 0
+          ? {
+              cents: into.reduce((s, l) => s + l.amountCents, 0),
+              from: outOf.map((l) => name(l.heldLocationId)).join(', '),
+              to: into.map((l) => name(l.heldLocationId)).join(', '),
+            }
+          : null,
+    });
+    if (out.length >= limit) break;
+  }
+  return out;
 }

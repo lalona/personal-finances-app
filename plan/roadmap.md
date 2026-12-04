@@ -139,13 +139,26 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - "No paycheck this week" is offered on Allocate and on Close week. Skipped periods are listed with Undo on the income source's Edit page.
 - Accounts are edited at `/accounts/:id/edit` (NewAccount's form) and gaps are resolved at `/accounts/:locationId/resolve`. Neither screen has a mockup.
 
-## M8. Where the money sits
+## M8. Where the money sits ✅
 
 **Goal:** track each subsection's money per account, with a main account and optional others, suggested moves after a paycheck, and account defaults on bills. Full spec: [`money-locations.md`](./money-locations.md).
 
 **Before starting:** M7 merged (M8 builds on the anchor ordering and on account archiving).
 
 **Done when:** the "Done when" list in `money-locations.md`, and `data-model.md`, the domain spec and `current-state.md` describe the new rule.
+
+**Decided while building:**
+- **Transfers never change a subsection's total.** A transfer's subsection lines net to zero per subsection. The spec's card payment fell back to spending money when a subsection's share in the from account was too small. Instead, that subsection's share in the from account goes negative, so it shows as out of place there.
+- **Archiving an account moves every share to one account** the user picks ("Keep it in"), not each to its own main. Different targets per subsection would leave the placement unbalanced in some account. Subsections kept in the archived account get the picked account as their main.
+- **One placement entry per currency.** An entry holds at most two currencies, and only conversions and loans may hold two.
+- **New households start placed** (`household.placed_at` is set when the household is created). Setup ends on Where is your money? (`/placement?setup=1`) only when a currency has more than one account. Starting balances are placed in each subsection's main account first, so it usually already matches.
+- **A household from before M8** keeps working as before until it confirms the placement. Home opens `/placement` once per session and shows "Finish setting up where your money is" until it's done. The first placement can't be undone; Fix the split changes it.
+- **Main accounts are filled in by the app** (`ensureMainAccounts`) whenever a subsection has none, not by the SQL migration, so the defaults use the same code for old and new data.
+- **"Kept in" shows only when the currency has more than one account.** Settings sets spending money's and Unassigned's main accounts.
+- **Spends default to spending money's main account.** Bills default to their subsection's, shown as "Checking · main".
+- **Done always moves the full amount from Home.** The repository supports a partial amount: the rest stays as a new pending move. The UI doesn't offer it yet.
+- Undoing an entry written before the placement places its reversal like a new entry: in the accounts on its location lines, and any rest in spending money.
+- Migration `0006` rebuilds `entry` for the new kind. The migration runner turns foreign keys off around migrations and checks them before committing.
 
 ## Later (not v1)
 

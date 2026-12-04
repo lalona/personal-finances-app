@@ -15,15 +15,17 @@ This spec defines the domain rules for a manual, multi-currency, subsection-base
 
 ## Core concepts
 
-Money is planned in **subsections**, each in one currency, and held in physical **locations** that are reconciled against reality. Subsections and locations are independent of each other: they meet only in the ledger of entries.
+Money is planned in **subsections**, each in one currency, and held in physical **locations** that are reconciled against reality. They meet in the ledger of entries, where each subsection's money is also tracked **per location**: the app knows that Emergency fund has $1,000 in Savings and $270 in Cash, and that Checking's $2,140 is Rent $800 + Electricity $150 + spending money $424 + ….
 
 | Concept | What it is | Key attributes |
 | --- | --- | --- |
 | Income Source | A stream of money coming in (a salary, rental income in another currency) | Currency; planning cadence (weekly, bi-weekly, monthly, yearly); minimum expected amount; arrival: fixed or irregular; the subsections it funds |
 | Location | A physical place where money sits (a bank account, cash, a credit card) | Currency; actual balance at last reconciliation |
-| Subsection | Money planned for one purpose, in one currency | Currency; type (obligatory, goal, or the currency's remainder pool); behavior (accumulating or pass-through); funding income source; priority; target amount and date; payment currency |
+| Subsection | Money planned for one purpose, in one currency | Currency; type (obligatory, goal, or the currency's remainder pool); behavior (accumulating or pass-through); funding income source; priority; target amount and date; payment currency; main account and other accounts it keeps money in |
+| Share | The money of one subsection in one location | Subsection; location; amount (negative on a credit card: that subsection's debt on it) |
+| Suggested move | Money to move to a subsection's main account after it landed elsewhere | Subsection; from and to location; amount; pending, done or skipped |
 | Line Item | An estimated cost inside a subsection (rent, electricity, Netflix) | Estimate; cadence; payment currency |
-| Entry | Any recorded movement of money | Kind: income, allocation, expense, transfer between locations, currency conversion, self-loan or repayment, reconciliation adjustment, opening balance |
+| Entry | Any recorded movement of money | Kind: income, allocation, expense, transfer between locations, currency conversion, self-loan or repayment, reconciliation adjustment, opening balance, placement (re-labels whose money is in which location; nothing moves) |
 | Self-Loan | Money borrowed from one or more subsections to cover another | Lender; borrower; amount; repayment plan; balance remaining |
 | Reconciliation Snapshot | Actual balances of every location at a point in time | Date; balance per location; mismatch flagged |
 | Household / Member | Who owns the data and who can see or edit it (later) | Members; roles (owner, viewer) |
@@ -88,6 +90,16 @@ Every planned value has an estimate and an actual; the app records the differenc
 
 ## Rules
 
+**Where the money sits**
+
+- **The location rule:** every subsection's money is somewhere. For each location, the shares of all subsections in it add up to its balance. Each entry keeps this true on its own: for each location it touches, the subsection money recorded as held there changes by the same amount as the location itself. This replaces the older per-currency rule (subsections and locations in a currency add up to the same total), which still follows from it.
+- Each subsection has one **main account** (where its money should end up) and may list other accounts it keeps money in. Money anywhere else is **out of place**.
+- After a paycheck, money for a subsection kept elsewhere lands in the paycheck's account first. The app suggests moving it to the main account; each suggestion stays on Home until it is marked **Done** (a transfer is recorded) or **Skip**.
+- Bills and spends are paid from the subsection's main account by default (spends: spending money's). Paying from an account where the subsection has too little offers to take the rest from its money elsewhere. Another subsection's money in that account stands in for it, and the app suggests moving that money back.
+- Moving money between accounts says whose money moves; moving never changes how much a subsection has. Paying a card is filled in from what was spent on it.
+- An account is archived only when nothing is held in it: each share in it is moved to another account first.
+- Data from before this rule existed is placed once: the user says where each subsection's money is until every account matches.
+
 **Priorities**
 
 - Obligatory subsections are funded first by default.
@@ -149,9 +161,10 @@ A pass-through subsection with a weekly amount, funded and marked as given each 
 Reconciliation checks that the money the plan says exists is really there.
 
 - The user enters the actual balance of any set of locations (bank account, cash, card).
-- Expected location balance = opening balance + income received − expenses logged ± transfers, conversions, self-loans and adjustments recorded in that location.
+- Expected location balance = opening balance + income received − expenses logged ± transfers, conversions, self-loans and adjustments recorded in that location. By the location rule this is also the sum of the subsection shares in it.
 - If a location's actual balance differs from the expected one, the app flags it ("something doesn't add up") and shows the difference.
-- Untracked everyday spending from the remainder pool shows up here as the gap, not as individual expenses. Confirming the gap records one adjustment against that currency's remainder pool.
+- Untracked everyday spending from the remainder pool shows up here as the gap, not as individual expenses. Confirming the gap records one adjustment against that currency's remainder pool, taken from its share in the counted location.
+- When a subsection's share in a location looks wrong, **Fix the split** re-labels whose money is where without moving anything.
 
 **History**
 

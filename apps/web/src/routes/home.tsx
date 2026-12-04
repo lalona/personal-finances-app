@@ -13,11 +13,13 @@ import {
   Landmark,
   LayoutPanelTop,
   type LucideIcon,
+  MapPin,
   Plus,
   ReceiptText,
   Settings,
 } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, Navigate } from 'react-router';
+import { PendingMoveCards } from '@/components/pending-moves';
 import { Badge, BottomBar, LoadError, Loading, Page, SectionTitle } from '@/components/screen';
 import { SyncChip } from '@/components/sync-chip';
 import { buttonVariants } from '@/components/ui/button';
@@ -27,15 +29,18 @@ import { describeIncome, describeSubsectionPlan } from '@/lib/describe';
 import { formatAmount, formatDate, periodNoun } from '@/lib/format';
 import {
   useAccounts,
+  useHousehold,
   useIncomeSources,
   useLastCount,
   useLoans,
   usePayables,
+  usePendingMoves,
   usePlan,
   useSpending,
 } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
+const PLACEMENT_OFFERED = 'sfa-placement-offered';
 const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export function HomePage() {
@@ -45,9 +50,25 @@ export function HomePage() {
   const lastCount = useLastCount();
   const loans = useLoans();
   const sources = useIncomeSources();
-  const error = plan.error ?? accounts.error ?? payables.error ?? lastCount.error ?? sources.error;
+  const moves = usePendingMoves();
+  const household = useHousehold();
+  const error =
+    plan.error ??
+    accounts.error ??
+    payables.error ??
+    lastCount.error ??
+    sources.error ??
+    moves.error ??
+    household.error;
   if (error) return <LoadError error={error} />;
-  if (!plan.data || !accounts.data || !payables.data || lastCount.isPending || !sources.data) return <Loading />;
+  if (!plan.data || !accounts.data || !payables.data || lastCount.isPending || !sources.data || !moves.data)
+    return <Loading />;
+  const notPlaced = !!household.data && household.data.placedAt === null;
+  // The first time after the update, "Where is your money?" opens once; after that it waits in Due now.
+  if (notPlaced && !sessionStorage.getItem(PLACEMENT_OFFERED)) {
+    sessionStorage.setItem(PLACEMENT_OFFERED, '1');
+    return <Navigate to="/placement" replace />;
+  }
 
   const overview = plan.data;
   const openLoans = loans.data?.length ?? 0;
@@ -89,9 +110,24 @@ export function HomePage() {
           <UnassignedBanner key={p.currency} currency={p.currency} cents={p.unassignedCents} home={home} />
         ))}
 
-        {(overview.incomes.some((i) => i.due) || bills.length > 0 || openGaps.length > 0 || countDue) && (
+        {(overview.incomes.some((i) => i.due) ||
+          bills.length > 0 ||
+          openGaps.length > 0 ||
+          countDue ||
+          notPlaced ||
+          moves.data.length > 0) && (
           <section aria-labelledby="due-now" className="flex flex-col gap-3">
             <SectionTitle id="due-now">Due now</SectionTitle>
+            {notPlaced && (
+              <DueRow
+                to="/placement"
+                icon={MapPin}
+                tone="bg-accent text-accent-foreground"
+                title="Finish setting up where your money is"
+                detail="Which account each subsection's money is in"
+              />
+            )}
+            {moves.data.length > 0 && <PendingMoveCards moves={moves.data} home={home} variant="home" />}
             {overview.incomes
               .filter((i) => i.due)
               .map((i) => (
@@ -149,6 +185,12 @@ export function HomePage() {
                     : `Last counted ${countDays} day${countDays === 1 ? '' : 's'} ago`
                 }
               />
+            )}
+            {moves.data.length > 0 && (
+              <p className="text-sm text-muted-foreground">
+                Tap Done once you've moved it at your bank. Skip leaves the money where it is; the subsection then shows
+                it as out of place.
+              </p>
             )}
           </section>
         )}

@@ -23,12 +23,17 @@ export const ENTRY_KINDS = [
   'adjustment',
   'opening_balance',
   'reversal',
+  'placement',
 ] as const;
 
 export type EntryKind = (typeof ENTRY_KINDS)[number];
 
 /**
  * One movement. Exactly one of `subsectionId` or `locationId` is set.
+ *
+ * A subsection line also says which account its money is in (`heldLocationId`, see
+ * plan/money-locations.md). Builders leave it unset; the repository fills it in with
+ * `placeEntry` once the household's money has been placed. Location lines never have it.
  *
  * When the money was paid or converted from another currency, `origAmountCents` and
  * `origCurrency` hold the amount in that currency and `rateE8` the rate actually used, as
@@ -42,6 +47,8 @@ export interface LineDraft {
   origAmountCents: number | null;
   origCurrency: CurrencyCode | null;
   rateE8: number | null;
+  /** Subsection lines: the account the money is in. Unset or null = not placed. */
+  heldLocationId?: string | null;
 }
 
 /** An entry ready to be written, without IDs, household or timestamps. */
@@ -321,26 +328,46 @@ export function buildSpend(
   });
 }
 
-/** Moves money between two locations of the same currency (paying a card, withdrawing cash). */
+/** Whose money moves in a transfer: that subsection's share leaves one account and arrives in the other. */
+export interface TransferPart {
+  subsectionId: string;
+  amountCents: number;
+}
+
+/**
+ * Moves money between two locations of the same currency (paying a card, withdrawing cash).
+ * Once money is placed, `parts` says whose money moves: each subsection's share in the from
+ * account goes down and its share in the to account goes up by the same amount, so subsection
+ * balances don't change. The parts must add up to the amount.
+ */
 export function buildTransfer(
   input: Common & {
     currency: CurrencyCode;
     fromLocationId: string;
     toLocationId: string;
     amountCents: number;
+    parts?: readonly TransferPart[] | null;
   },
 ): EntryDraft {
   const amount = positive(input.amountCents, 'Transfer');
   if (input.fromLocationId === input.toLocationId) throw new LedgerError('A transfer needs two different locations');
-  return draft(
-    'transfer',
-    input.occurredOn,
-    [
-      locationLine(input.fromLocationId, input.currency, -amount),
-      locationLine(input.toLocationId, input.currency, amount),
-    ],
-    { note: input.note ?? null },
-  );
+  const lines = [
+    locationLine(input.fromLocationId, input.currency, -amount),
+    locationLine(input.toLocationId, input.currency, amount),
+  ];
+  if (input.parts && input.parts.length > 0) {
+    const parts_ = parts(input.parts, (p) => p.subsectionId, 'Transfer');
+    if (total(parts_) !== amount) {
+      throw new LedgerError(`Whose money moves (${total(parts_)}) must add up to the amount moved (${amount})`);
+    }
+    for (const p of parts_) {
+      lines.push(
+        { ...subsectionLine(p.subsectionId, input.currency, -p.amountCents), heldLocationId: input.fromLocationId },
+        { ...subsectionLine(p.subsectionId, input.currency, p.amountCents), heldLocationId: input.toLocationId },
+      );
+    }
+  }
+  return draft('transfer', input.occurredOn, lines, { note: input.note ?? null });
 }
 
 /** One side of a currency conversion: the planned money and the physical money that move. */
@@ -572,6 +599,30 @@ export function buildSubsectionOpeningBalance(
   );
 }
 
+/** One subsection's money in one account, for a placement. Signed. */
+export interface PlacementLine {
+  subsectionId: string;
+  /** NULL only in the one-time placement of money that was never placed. */
+  heldLocationId: string | null;
+  currency: CurrencyCode;
+  amountCents: number;
+}
+
+/**
+ * Re-labels whose money is where without moving anything: subsection lines only, and each
+ * subsection's and each account's lines net to zero (a swap). Zero amounts are left out.
+ *
+ * The one-time placement after the M8 update takes each subsection's unplaced money (held in
+ * NULL) and puts it in accounts; there the accounts don't net to zero, and the repository
+ * checks them against account balances instead.
+ */
+export function buildPlacement(input: Common & { lines: readonly PlacementLine[] }): EntryDraft {
+  const lines = input.lines
+    .filter((l) => l.amountCents !== 0)
+    .map((l) => ({ ...subsectionLine(l.subsectionId, l.currency, l.amountCents), heldLocationId: l.heldLocationId }));
+  return draft('placement', input.occurredOn, lines, { note: input.note ?? null });
+}
+
 /**
  * Cancels an entry: every line with its sign flipped. It keeps the original's date, so sums
  * by date net to zero. Editing an entry is a reversal plus a new entry.
@@ -602,13 +653,23 @@ export function buildReversal(original: {
 const CURRENCY_RE = /^[A-Z]{3}$/;
 const MULTI_CURRENCY_KINDS: readonly EntryKind[] = ['conversion', 'loan_draw', 'loan_repayment', 'reversal'];
 
+function sumBy(lines: readonly LineDraft[], key: (line: LineDraft) => string | null): Map<string | null, number> {
+  const sums = new Map<string | null, number>();
+  for (const line of lines) sums.set(key(line), (sums.get(key(line)) ?? 0) + line.amountCents);
+  return sums;
+}
+
 /**
  * Checks the ledger rules. Throws a LedgerError when the entry breaks one:
  * - two or more lines, each on a subsection XOR a location, with a non-zero whole amount;
  * - for each currency, subsection lines and location lines change by the same total;
  * - at most two currencies, only for conversions, loans and their reversals, and then the
  *   lines in the receiving currency carry the original amount and the rate;
- * - the shape each kind requires (see "Entry kinds and the lines each one writes").
+ * - the shape each kind requires (see "Entry kinds and the lines each one writes");
+ * - the location rule, once subsection lines say which account they are held in: for each
+ *   location, the subsection lines held there add up to that location's own lines. Either
+ *   every subsection line is held somewhere, or none is (money not placed yet). A placement
+ *   nets to zero per subsection and per account.
  */
 export function validateEntry(entry: EntryDraft): void {
   const fail = (message: string): never => {
@@ -673,6 +734,31 @@ export function validateEntry(entry: EntryDraft): void {
 
   const subLines = entry.lines.filter((l) => l.subsectionId !== null);
   const locLines = entry.lines.filter((l) => l.locationId !== null);
+
+  // Location rule.
+  if (locLines.some((l) => l.heldLocationId != null)) fail('only subsection lines are held in an account');
+  const held = subLines.filter((l) => l.heldLocationId != null);
+  if (entry.kind === 'placement') {
+    if (locLines.length > 0) fail('re-labels planned money only; no location lines');
+    for (const [id, sum] of sumBy(subLines, (l) => l.subsectionId)) {
+      if (sum !== 0) fail(`must net to zero for each subsection; ${id} changes by ${sum}`);
+    }
+    if (held.length === subLines.length) {
+      for (const [id, sum] of sumBy(subLines, (l) => l.heldLocationId ?? null)) {
+        if (sum !== 0) fail(`must net to zero in each account; ${id} changes by ${sum}`);
+      }
+    }
+  } else if (held.length > 0) {
+    if (held.length !== subLines.length) fail('every subsection line must say which account it is held in');
+    const heldSums = sumBy(subLines, (l) => l.heldLocationId ?? null);
+    const locSums = sumBy(locLines, (l) => l.locationId);
+    for (const id of new Set([...heldSums.keys(), ...locSums.keys()])) {
+      const sub = heldSums.get(id) ?? 0;
+      const loc = locSums.get(id) ?? 0;
+      if (sub !== loc) fail(`does not balance in account ${id}: subsections ${sub} vs location ${loc}`);
+    }
+  }
+
   const requireField = (field: keyof EntryDraft, required: boolean) => {
     if (required && entry[field] === null) fail(`${field} is required`);
     if (!required && entry[field] !== null) fail(`${field} does not apply`);
@@ -698,7 +784,10 @@ export function validateEntry(entry: EntryDraft): void {
       if (entry.lines.some((l) => l.amountCents > 0)) fail('amounts must be negative');
       break;
     case 'transfer':
-      if (subLines.length > 0) fail('moves physical money only; no subsection lines');
+      if (subLines.length > 0 && held.length === 0) fail('says whose money moves only once money is placed');
+      for (const [id, sum] of sumBy(subLines, (l) => l.subsectionId)) {
+        if (sum !== 0) fail(`moves money between accounts only; ${id} changes by ${sum}`);
+      }
       break;
     case 'conversion':
       if (currencies.length !== 2) fail('needs two currencies');

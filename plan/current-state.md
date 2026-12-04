@@ -1,6 +1,6 @@
 # Current state: what the app does today
 
-Dec 3, 2026 · after M6, updated for M7 (correctness)
+Dec 3, 2026 · after M6, updated for M7 (correctness) and M8 (where the money sits)
 
 This page describes the app as the code works today, not as the plan describes it. Where they differ, the difference is listed under the area and in [Known gaps and bugs](#known-gaps-and-bugs). File paths are relative to `apps/web/src` unless they start with `packages/`.
 
@@ -10,24 +10,25 @@ This page describes the app as the code works today, not as the plan describes i
 2. [Income](#income)
 3. [Subsections and bills](#subsections-and-bills)
 4. [Accounts](#accounts)
-5. [Weekly allocation](#weekly-allocation)
-6. [Spending and week close](#spending-and-week-close)
-7. [Expenses](#expenses)
-8. [Unassigned](#unassigned)
-9. [Counting (reconcile)](#counting-reconcile)
-10. [Moving money and conversions](#moving-money-and-conversions)
-11. [Self-loans](#self-loans)
-12. [History, edit and undo](#history-edit-and-undo)
-13. [Monthly review](#monthly-review)
-14. [Settings](#settings)
-15. [Backup and restore](#backup-and-restore)
-16. [Google Drive sync](#google-drive-sync)
-17. [PWA and offline](#pwa-and-offline)
-18. [Database tables and migrations](#database-tables-and-migrations)
-19. [Known gaps and bugs](#known-gaps-and-bugs)
-20. [Decisions made during development](#decisions-made-during-development)
+5. [Where the money sits](#where-the-money-sits)
+6. [Weekly allocation](#weekly-allocation)
+7. [Spending and week close](#spending-and-week-close)
+8. [Expenses](#expenses)
+9. [Unassigned](#unassigned)
+10. [Counting (reconcile)](#counting-reconcile)
+11. [Moving money and conversions](#moving-money-and-conversions)
+12. [Self-loans](#self-loans)
+13. [History, edit and undo](#history-edit-and-undo)
+14. [Monthly review](#monthly-review)
+15. [Settings](#settings)
+16. [Backup and restore](#backup-and-restore)
+17. [Google Drive sync](#google-drive-sync)
+18. [PWA and offline](#pwa-and-offline)
+19. [Database tables and migrations](#database-tables-and-migrations)
+20. [Known gaps and bugs](#known-gaps-and-bugs)
+21. [Decisions made during development](#decisions-made-during-development)
 
-Every write goes through a repository in `db/repo`. The repository builds entries with the core builders (`packages/core/src/ledger.ts`), checks them with `validateEntry` and `checkLineTargets` (`db/repo/entries.ts`), and writes them in one `transaction`. Screens read through TanStack Query with `staleTime: Infinity`. After every write, `useSave` invalidates all queries.
+Every write goes through a repository in `db/repo`. The repository builds entries with the core builders (`packages/core/src/ledger.ts`), places them in accounts (`loadPlacer` in `db/repo/places.ts`, see [Where the money sits](#where-the-money-sits)), checks them with `validateEntry` and `checkLineTargets` (`db/repo/entries.ts`), and writes them in one `transaction` (`writeEntries`). Screens read through TanStack Query with `staleTime: Infinity`. After every write, `useSave` invalidates all queries.
 
 ---
 
@@ -38,7 +39,8 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 1. **Basics** (`basics.tsx`): household name, home currency, and the income sources (name, currency, cadence, anchor date, minimum expected, arrival, spending-period source). Until the household exists, the sources are kept on the screen and then written together with it (`createHousehold` in `db/repo/household.ts`). After that, every change saves straight away.
 2. **Accounts** (`setup/accounts.tsx`): add locations (bank, cash, credit card, other) with their current balance. A balance writes an `opening_balance` entry into the currency's Unassigned (`buildAccountOpeningBalance` via `createLocation` in `db/repo/locations.ts`).
 3. **Subsections** (`setup/subsections.tsx`): create subsections from the same form used later (`subsection-form.tsx`).
-4. **Starting balances** (`setup/balances.tsx`, also at `/setup/balances?currency=XXX`): how much of each currency's Unassigned each subsection already holds (`setStartingBalances` in `db/repo/subsections.ts`). Home is next.
+4. **Starting balances** (`setup/balances.tsx`, also at `/setup/balances?currency=XXX`): how much of each currency's Unassigned each subsection already holds (`setStartingBalances` in `db/repo/subsections.ts`), placed in each subsection's main account. Home is next, unless a currency has more than one account.
+5. **Where is your money?** (`routes/placement.tsx`, `/placement?setup=1`): only when a currency has more than one account. Split each subsection's money across the accounts until every account matches; see [Where the money sits](#where-the-money-sits).
 
 **Rules applied:**
 - Per currency, the pools `remainder` ("Spending money") and `unassigned` are created the first time the currency is used (`ensureCurrencyPools`, `db/repo/pools.ts`).
@@ -110,7 +112,8 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - List accounts per currency with their balances (`getAccounts`, `db/repo/locations.ts`), each with its last count: date, difference, and matched or open gap (`account-row.tsx`).
 - Add an account (`new-account.tsx`): kind, currency and opening balance. For a credit card, also the prepay amount (`prepay_cents`), the borrowing cap (`self_cap_cents`) and the payoff weeks.
 - **Edit** an account (`edit-account.tsx`, `/accounts/:id/edit`; `updateLocation`): the name and, for a card, cap, payoff weeks and prepay. Type and currency are locked once it has entries (`isLocationLocked`).
-- **Archive** an account from its Edit page (`archiveLocation`): only at a zero balance. If income lands there, choose another active, non-card account of the same currency for each income source first; both are written in one transaction.
+- **Archive** an account from its Edit page (`archiveLocation`): only at a zero balance. If income lands there, choose another active, non-card account of the same currency for each income source first. If any subsection still has money held there (shares that cancel out), choose one account to keep it in ("Keep it in", `getArchivePlan`): a `placement` moves the shares, and subsections kept there get that account as their main. Everything is written in one transaction.
+- **What's in it** (`account-detail.tsx`, `/accounts/:id`): the account's money by subsection, adding up to its balance, with Move money and Fix the split.
 - **Resolve** a gap the latest count left open (`resolve-gap.tsx`, `/accounts/:locationId/resolve`); see [Counting](#counting-reconcile).
 - Set planning rates (`components/rate-dialog.tsx`, shared with Settings).
 - Pick the account an income lands in (`setIncomeLandingLocation`).
@@ -124,6 +127,27 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 
 **Missing, partial or different:**
 - There's no screen to see or unarchive an archived account.
+
+## Where the money sits
+
+**What the user can do:**
+
+- **Subsection** (`subsections/subsection.tsx`): "Where it is" lists the subsection's money per account, marked Main, Also kept or Out of place. Out-of-place money has "Move to {main}", which opens Move money pre-filled. Activity says where each entry's money was ("· in Cash", "Moved to Savings · from Checking").
+- **New / Edit subsection** (`subsection-form.tsx`): "Kept in" (main account) and "Also keep money in", shown when the currency has more than one account (`getKeptInChoices`, `setKeptIn`).
+- **Home**: suggested moves in "Due now", grouped by destination, with Done and Skip per subsection (`components/pending-moves.tsx`). A household from before M8 sees "Finish setting up where your money is", and Home opens `/placement` once per session.
+- **Allocate**: after confirming, if any money landed outside its main account, "Next: move the money" lists the moves before going Home.
+- **Where is your money? / Fix the split** (`routes/placement.tsx`): each account's placed total against its balance, and a split per subsection. Confirm is enabled when every account matches and every split adds up (`getPlacementState`, `confirmPlacement` in `db/repo/placement.ts`).
+- **Settings**: the main accounts of spending money and Unassigned per currency (`getPoolMains`).
+
+**Rules applied:**
+- Core: `packages/core/src/placement.ts` (`placeEntry`, `suggestedMoves`, `planShortfall`, `cardPaymentParts`, `transferParts`, `placementLines`) and the location rule in `validateEntry`.
+- Every write is placed by `Placer.place(draft, prefer)` (`db/repo/places.ts`). With location lines, subsection lines are split across them in order, and any leftover goes to spending money. Without location lines, money is taken from the preferred account (else the main account) first, then the largest share. Money that isn't there goes below zero in the preferred or main account. Drafts in one batch are placed one after another.
+- A household with `placed_at` NULL isn't placed: lines stay unheld, there are no suggested moves and no shortfall sheet. `entryInserts` refuses an unheld subsection line once the household is placed.
+- Main accounts are filled in by `ensureMainAccounts` when missing (defaults in `data-model.md`).
+- Suggested moves are `pending_move` rows (`db/repo/pending-moves.ts`: `getPendingMoves`, `markMoveDone`, `skipMove`). Done writes a transfer with that subsection's lines.
+
+**Missing, partial or different:**
+- Done always marks the full amount from the UI; a partial amount exists only in the repository (`markMoveDone(id, { amountCents })`).
 
 ## Weekly allocation
 
@@ -140,6 +164,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - Loan repayment lines in an allocation use the borrower's currency. A cross-currency repayment is set aside in the borrower subsection, and Repay now converts it (roadmap, M4).
 - The income gets the allocation as its child (`parent_entry_id`), so undoing the paycheck undoes both.
 - A period with nothing to allocate starts at its income entry.
+- The allocation takes its money from the account the paycheck landed in (`prefer`), and creates suggested moves for subsections kept elsewhere. Repayments take theirs from the same account. The "Next: move the money" screen is kept above the close-week redirect, because once the allocation is saved the refreshed setup sees the week as started.
 
 **Missing, partial or different:**
 - AllocateLight isn't a separate route. When the amount received is below the minimum, the same screen switches to the light layout and puts "Keep for spending first" up front (`light` in `allocate.tsx`), as `screens.md` describes.
@@ -178,11 +203,13 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 2. If the bill was paid in another currency, enter the original amount. The implied rate is saved (`impliedRate`; `original_amount_cents`, `original_currency`).
 3. See the variance against the estimate (actual − estimate × share), and optionally raise the estimate.
 4. If the subsection is short, cover the shortfall from spending money (not offered for pass-through subsections).
+5. "Paid from" defaults to the subsection's main account (chip "Checking · main"); spends default to spending money's main account. If the subsection has too little in the chosen non-card account, the shortfall sheet (`components/shortfall-sheet.tsx`, `getShortfall`) offers "Take $X from Savings" or "Pay from another account".
 
 **Rules applied** (`logExpense` in `db/repo/expenses.ts`):
 - The account must be in the subsection's currency.
 - The line item must belong to the subsection.
 - The cover is an allocation (remainder → subsection) written in the same transaction as the expense, as its child (`parent_entry_id`).
+- Taking a shortfall from another account writes a `placement` swap after the expense, as its child, with a suggested move for the subsection whose money stood in (`swapFor`, `planShortfall`). It is refused when the account doesn't hold enough in total.
 - After payment, the line item's or recurring subsection's `next_due_date` moves forward by its cadence. A raised estimate updates `line_item.estimate_cents` or `subsection.amount_cents`. The entry keeps the values from before: `previous_due_date`, `previous_estimate_cents` and `raised_estimate_cents`.
 - The estimate in force when paid is saved on the entry (`entry.estimate_cents`).
 - **Undo** puts the side effects back (`restoreBillSideEffects` in `db/repo/history.ts`): the due date while it still holds the date this payment set, the estimate while it still equals the raised value, and the cover with the bill. Anything changed since is left, and History says so ("The next due date was changed since; not restored").
@@ -226,7 +253,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 
 **What the user can do** (`routes/move-money.tsx`):
 
-- **Between accounts:** move an amount between two accounts in the same currency; subsections don't change (`transferMoney`, `db/repo/moves.ts`, `buildTransfer`).
+- **Between accounts:** move an amount between two accounts in the same currency (`transferMoney`, `db/repo/moves.ts`, `buildTransfer`). Once the household is placed, "Whose money moves" (`routes/whose-money.tsx`, `getTransferPrefill`) says which subsections' money it is; the parts must add up to the amount. Paying a card ("Pay $X to Visa") is filled in from what was spent on it (`getCardDebts`, `cardPaymentParts`); other moves from out-of-place money whose main is the to account, then spending money. Subsection totals don't change. Move money also takes `from`, `to`, `amount` and `subsection` from the URL (the subsection's Move button).
 - **Change currency:** from an account and a subsection (or Unassigned) in one currency, to an account and a subsection (or Unassigned) in the other. Enter both amounts. The actual rate is saved on the lines, and the screen shows the difference against the planning rate (`convertMoney`, `buildConversion`).
 
 **Rules applied:**
@@ -270,6 +297,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - The database rejects any change to `entry` and `entry_line` (triggers in `0001_data_foundation.sql`).
 - An entry that's already reversed can't be changed again, and a reversal can't be undone.
 - Undoing a loan entry recomputes whether the loan is closed.
+- Undoing an entry skips the pending moves it created, and puts a move whose Done transfer is undone back to pending (`movesAfterUndo`). The one-time placement can't be undone (`refuseUnplacing`); Fix the split changes it instead. Undoing an entry from before the placement places its reversal like a new entry: in the accounts on its location lines, with any rest in spending money.
 
 **Missing, partial or different:** the entry detail's "Spending week" comes from the entry's date, while the numbers place an edit in the week of the spend it corrects. They differ only when an edit moves a spend's date into another week.
 
@@ -291,6 +319,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 **What the user can do** (`routes/settings.tsx`):
 
 - **Settings that change the plan:** weeks per month (4 or 4.3), week start, home currency (locked once entries exist, `hasEntries`), and planning rates.
+- **Main accounts:** where spending money and Unassigned are kept, per currency with more than one account (`getPoolMains`, `setKeptIn`).
 - **Spending categories:** add, rename (names are unique), remove (archived; its spends read as Unlabeled), and reorder with Move up / Move down (`db/repo/settings.ts`).
 - **Backups:** save a backup and restore a backup. See [Backup and restore](#backup-and-restore).
 - **Calendar (.ics) export:** `exportCalendar` in `lib/backup.ts`, `getDueDates` in `db/repo/calendar.ts`, `buildCalendar` in `packages/core/src/ics.ts`.
@@ -369,7 +398,7 @@ Tables (`db/schema.ts`). Every table except `app_meta` has `household_id`. Confi
 | Table | Holds |
 | --- | --- |
 | `app_meta` | Device-local keys: sync account, Drive file ID, synced version, last sync, change counters. Never synced |
-| `household` | Name, home currency, weeks per month, week start |
+| `household` | Name, home currency, weeks per month, week start, `placed_at` |
 | `member` | The owner; `sync_account_id` (the Google email) |
 | `income_source` | Cadence, anchor, minimum expected, arrival, landing account, spending-period source |
 | `income_skip` | "No paycheck this period": source and period start; undo archives it |
@@ -379,11 +408,13 @@ Tables (`db/schema.ts`). Every table except `app_meta` has `household_id`. Confi
 | `exchange_rate` | Planning rates (`rate_e8`, effective date) |
 | `spending_category` | Name and order for spends |
 | `entry` | The ledger header: kind, dates, note, `parent_entry_id`, `reverses_entry_id`, `replaces_entry_id`, `estimate_cents`, a bill's `previous_due_date`, `previous_estimate_cents` and `raised_estimate_cents`, original amount, loan and reconciliation links |
-| `entry_line` | Amount per subsection XOR location, currency, `rate_e8` |
+| `entry_line` | Amount per subsection XOR location, currency, `rate_e8`, `held_location_id` (subsection lines: the account the money is in) |
+| `subsection_location` | Where a subsection's money is kept: its main account and others |
+| `pending_move` | Suggested moves: subsection, from and to account, amount, status, the transfer that resolved it |
 | `loan`, `loan_lender` | Self-loans and principal per lender |
 | `reconciliation`, `reconciliation_balance` | Counts and expected, actual and difference per location |
 
-Views: `v_subsection_balance`, `v_location_balance`, `v_currency_total`, `v_loan_balance`, `v_loan_lender_balance`. Triggers forbid UPDATE and DELETE on `entry` and `entry_line`.
+Views: `v_subsection_balance`, `v_location_balance`, `v_currency_total`, `v_share_balance`, `v_loan_balance`, `v_loan_lender_balance`. Triggers forbid UPDATE and DELETE on `entry` and `entry_line`.
 
 Migrations (`apps/web/drizzle/`, applied at start-up, tracked in `PRAGMA user_version`):
 
@@ -395,6 +426,7 @@ Migrations (`apps/web/drizzle/`, applied at start-up, tracked in `PRAGMA user_ve
 | 3 | `0003_history_links.sql` | `entry.replaces_entry_id`, `entry.estimate_cents` (M5) |
 | 4 | `0004_sync_account.sql` | Rename `member.microsoft_account_id` to `sync_account_id` (M6) |
 | 5 | `0005_m7_correctness.sql` | `income_skip`; `entry.previous_due_date`, `previous_estimate_cents`, `raised_estimate_cents` (M7) |
+| 6 | `0006_m8_money_locations.sql` | `household.placed_at`, `entry_line.held_location_id`, `subsection_location`, `pending_move`, `v_share_balance`; rebuilds `entry` for the `placement` kind (dropping and recreating the views and triggers that depend on it). The runner turns foreign keys off around migrations and runs `foreign_key_check` before committing (M8) |
 
 ## Known gaps and bugs
 
@@ -428,3 +460,4 @@ These were decided in PRs and the roadmap's "Decided while building" notes, but 
 - Removing a spending category archives it. Categories are reordered with buttons, not by dragging.
 - M7: corrections sit right after the entry they correct (`(anchor id, id)` ordering). A bill payment stores what it changed, including the raised estimate, so undo restores only values nobody changed since. An edit keeps a payment's side effects. Gap status is per account. A spending week ends at the next paycheck that arrives, and the week Allocate closes is the latest one that started. "No paycheck" is a row in `income_skip`, undone by archiving.
 - The calendar export covers paydays and dated bills; monthly dates after the 28th fall on the last day of shorter months.
+- M8: the location rule replaces the per-currency balancing rule (`data-model.md`). Transfers never change subsection totals. A placement holds one currency. Archiving an account moves its shares to one account the user picks. New households start placed. Main accounts are created in code, not in the migration. "Kept in" shows only when the currency has more than one account. Spends default to spending money's main account.

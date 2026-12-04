@@ -8,6 +8,7 @@ import { db } from '@/db/client';
 import { entry, entryLine, location, reconciliation, reconciliationBalance, vLocationBalance } from '@/db/schema';
 import { type Query, RepoError, requireContext, transaction } from './context';
 import { checkLineTargets, entryInserts } from './entries';
+import { loadPlacer } from './places';
 import { ensureCurrencyPools } from './pools';
 
 export interface Count {
@@ -125,7 +126,9 @@ export async function adjustReconciliationGaps(
   }
   const entryIds: string[] = [];
   const queries: Query[] = [];
-  for (const draft of drafts) {
+  const placer = await loadPlacer(ctx);
+  for (const unplaced of drafts) {
+    const draft = placer.place(unplaced);
     await checkLineTargets(ctx, draft);
     const entryId = newId();
     entryIds.push(entryId);

@@ -17,7 +17,8 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { entry, entryLine, incomeSource, lineItem, loan, location, spendingCategory, subsection } from '@/db/schema';
 import { type Query, RepoError, requireContext, transaction } from './context';
-import { checkLineTargets, entryInserts, getEntry, loanClosedUpdate } from './entries';
+import { checkLineTargets, entryInserts, getEntry, loanClosedUpdate, movesAfterUndo, refuseUnplacing } from './entries';
+import { loadPlacer } from './places';
 import { countStatusUpdate } from './reconciliations';
 
 export type HistoryGroup = 'spending' | 'income' | 'planning' | 'moves';
@@ -77,6 +78,7 @@ const GROUPS: Record<EntryKind, HistoryGroup> = {
   adjustment: 'spending',
   opening_balance: 'planning',
   reversal: 'planning',
+  placement: 'moves',
 };
 
 async function lookups(householdId: string) {
@@ -202,19 +204,33 @@ function summarize(
       const to = subLines.filter((x) => x.amountCents > 0);
       const parent = e.parentEntryId ? byId.get(e.parentEntryId)?.row : undefined;
       const source = parent?.incomeSourceId ? l.source.get(parent.incomeSourceId) : undefined;
-      const toNames = to.map((x) => subName(l, x.subsectionId));
+      // A subsection's money can be split across accounts: name each subsection once.
+      const toNames = [...new Set(to.map((x) => x.subsectionId))].map((id) => subName(l, id));
+      const toCount = toNames.length;
       return {
         ...base,
         title: source
           ? `Allocated ${source.name.toLowerCase()}`
           : `${subName(l, from[0]?.subsectionId ?? null)} → ${toNames.length === 1 ? toNames[0] : `${toNames.length} subsections`}`,
         subtitle: source
-          ? `${to.length} subsection${to.length === 1 ? '' : 's'}`
+          ? `${toCount} subsection${toCount === 1 ? '' : 's'}`
           : (e.note ?? (toNames.length > 1 ? toNames.join(', ') : 'Moved planned money')),
         amountCents: sum(to),
         currency: to[0]?.currency ?? base.currency,
         direction: 'none',
         tag: 'Planning',
+      };
+    }
+    case 'placement': {
+      const moved = subLines.filter((x) => x.amountCents > 0);
+      return {
+        ...base,
+        title: e.note ?? 'Where money is',
+        subtitle: 'Nothing moved; only whose money is where',
+        amountCents: sum(moved),
+        currency: moved[0]?.currency ?? base.currency,
+        direction: 'none',
+        tag: 'Move',
       };
     }
     case 'adjustment': {
@@ -419,6 +435,7 @@ export async function undoEntry(id: string): Promise<UndoResult> {
   const target = await getEntry(id);
   if (!target || target.householdId !== ctx.householdId) throw new RepoError('Unknown entry');
   if (target.kind === 'reversal') throw new RepoError('An undo cannot be undone; enter it again instead');
+  refuseUnplacing(target);
   const reversed = await db.select().from(entry).where(eq(entry.reversesEntryId, id)).get();
   if (reversed) throw new RepoError('This entry was already changed or undone');
   // An edit keeps the first version's children (a cover stays linked to the bill as first paid).
@@ -448,8 +465,9 @@ export async function undoEntry(id: string): Promise<UndoResult> {
   const queries: Query[] = [];
   const ids: string[] = [];
   const loans = new Set<string>();
+  const placer = await loadPlacer(ctx);
   for (const original of toUndo.reverse()) {
-    const draft = buildReversal(original);
+    const draft = placer.place(buildReversal(original));
     await checkLineTargets(ctx, draft);
     const reversalId = newId();
     ids.push(reversalId);
@@ -457,6 +475,7 @@ export async function undoEntry(id: string): Promise<UndoResult> {
     if (original.loanId) loans.add(original.loanId);
   }
   for (const loanId of loans) queries.push(loanClosedUpdate(loanId));
+  queries.push(...(await movesAfterUndo(toUndo.map((e) => e.id))));
   const notes: string[] = [];
   if (target.kind === 'expense') queries.push(...(await restoreBillSideEffects(target, notes)));
   // Reopens the gap of this adjustment's account only; the count's own status follows.

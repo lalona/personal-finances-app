@@ -36,6 +36,10 @@ export function StartingBalancesPage() {
     ? (params.get('currency') as string)
     : currencies[0];
   const next = currencies[currencies.indexOf(currency as string) + 1];
+  // With more than one account in a currency, the last step says which account each subsection's money is in.
+  const finishTo = currencies.some((c) => accounts.data.filter((a) => a.currency === c).length > 1)
+    ? '/placement?setup=1'
+    : '/';
   const select = (c: string) => setParams({ currency: c }, { replace: true });
 
   return (
@@ -63,6 +67,7 @@ export function StartingBalancesPage() {
             .filter((a) => a.currency === currency)
             .reduce((sum, a) => sum + a.balanceCents, 0)}
           next={next}
+          finishTo={finishTo}
           onSaved={() => {
             setDone(new Set([...done, currency]));
             if (next) select(next);
@@ -78,12 +83,14 @@ function CurrencyBalances({
   plan,
   accountsTotal,
   next,
+  finishTo,
   onSaved,
 }: {
   currency: string;
   plan: PlanOverview;
   accountsTotal: number;
   next: string | undefined;
+  finishTo: string;
   onSaved: () => void;
 }) {
   const navigate = useNavigate();
@@ -115,7 +122,7 @@ function CurrencyBalances({
       error={save.error}
       onSubmit={(values) =>
         save.mutate(values, {
-          onSuccess: () => (next ? onSaved() : navigate('/')),
+          onSuccess: () => (next ? onSaved() : navigate(finishTo)),
         })
       }
     />

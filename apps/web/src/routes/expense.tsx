@@ -10,13 +10,14 @@ import { useId, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { Chips, Field, MoneyInput, NativeSelect, SaveError } from '@/components/form';
 import { BackHeader, BottomBar, Card, LoadError, Loading, Page, SectionTitle } from '@/components/screen';
+import { ShortfallSheet, useShortfall } from '@/components/shortfall-sheet';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import type { AccountSummary, Payable, PlanningRateRow } from '@/db/repo';
 import { editExpense, getEntry, logExpense } from '@/db/repo';
 import { CURRENCIES, centsToInput, formatAmount, formatDate } from '@/lib/format';
-import { useAccounts, usePayables, usePlan, usePlanningRates, useSave } from '@/lib/queries';
+import { useAccounts, useMainAccounts, usePayables, usePlan, usePlanningRates, useSave } from '@/lib/queries';
 import { planningRate } from '@/lib/rates';
 import { cn } from '@/lib/utils';
 
@@ -41,14 +42,16 @@ export function ExpensePage() {
   const payables = usePayables();
   const accounts = useAccounts();
   const rates = usePlanningRates();
+  const mains = useMainAccounts();
   const editId = params.get('edit');
   const existing = useQuery({
     queryKey: ['entry', editId],
     queryFn: async () => (editId ? ((await getEntry(editId)) ?? null) : null),
   });
-  const error = plan.error ?? payables.error ?? accounts.error ?? rates.error ?? existing.error;
+  const error = plan.error ?? payables.error ?? accounts.error ?? rates.error ?? existing.error ?? mains.error;
   if (error) return <LoadError error={error} />;
-  if (!plan.data || !payables.data || !accounts.data || !rates.data || existing.isPending) return <Loading />;
+  if (!plan.data || !payables.data || !accounts.data || !rates.data || existing.isPending || !mains.data)
+    return <Loading />;
   if (editId && existing.data?.kind !== 'expense') return <LoadError error={new Error('Unknown bill payment')} />;
   if (payables.data.length === 0) {
     return (
@@ -89,6 +92,7 @@ export function ExpensePage() {
       payables={payables.data}
       accounts={accounts.data}
       rates={rates.data}
+      mains={mains.data}
       initialKey={editing?.key ?? asked?.key ?? payables.data[0]?.key ?? OTHER}
       editing={editing}
     />
@@ -100,6 +104,7 @@ function ExpenseForm({
   payables,
   accounts,
   rates,
+  mains,
   initialKey,
   editing,
 }: {
@@ -107,6 +112,8 @@ function ExpenseForm({
   payables: Payable[];
   accounts: AccountSummary[];
   rates: PlanningRateRow[];
+  /** Each subsection's main account: the default "Paid from". */
+  mains: Record<string, string>;
   initialKey: string;
   editing: Editing | null;
 }) {
@@ -130,9 +137,15 @@ function ExpenseForm({
   const sameCurrency = accounts.filter((a) => a.currency === currency);
 
   const [amount, setAmount] = useState(editing?.amount ?? '');
+  const defaultAccount = (subsectionId: string, own: AccountSummary[]) =>
+    own.find((a) => a.id === mains[subsectionId])?.id ??
+    own.find((a) => a.kind !== 'credit_card')?.id ??
+    own[0]?.id ??
+    null;
   const [locationId, setLocationId] = useState<string | null>(
-    editing?.locationId ?? sameCurrency.find((a) => a.kind !== 'credit_card')?.id ?? sameCurrency[0]?.id ?? null,
+    editing?.locationId ?? defaultAccount(payable.subsectionId, sameCurrency),
   );
+  const shortfallCheck = useShortfall();
   const [occurredOn, setOccurredOn] = useState<IsoDate>(editing?.occurredOn ?? today());
   const billedElsewhere = payable.paymentCurrency !== currency;
   const [foreignOpen, setForeignOpen] = useState(editing ? editing.billCurrency !== '' : billedElsewhere);
@@ -159,10 +172,13 @@ function ExpenseForm({
     setCharged('');
     setRaise(false);
     setCover(true);
-    if (p && !accounts.some((a) => a.id === locationId && a.currency === p.currency)) {
-      const own = accounts.filter((a) => a.currency === p.currency);
-      setLocationId(own.find((a) => a.kind !== 'credit_card')?.id ?? own[0]?.id ?? null);
-    }
+    if (p)
+      setLocationId(
+        defaultAccount(
+          p.subsectionId,
+          accounts.filter((a) => a.currency === p.currency),
+        ),
+      );
   };
 
   const show = (cents: number) => formatAmount(cents, currency, home);
@@ -198,7 +214,7 @@ function ExpenseForm({
       ? `Enter what was charged in ${currency}`
       : undefined;
 
-  const submit = () => {
+  const submit = async (takeFromOtherAccounts = false) => {
     setTouched(true);
     if (!locationId || billCents === null || billCents <= 0 || paidCents === null || paidCents <= 0) return;
     if (editing) {
@@ -211,7 +227,18 @@ function ExpenseForm({
       });
       return;
     }
+    // Too little of this subsection's money in the account: offer to take the rest from another.
+    if (!takeFromOtherAccounts) {
+      const ok = await shortfallCheck.check({
+        subsectionId: payable.subsectionId,
+        locationId,
+        amountCents: paidCents,
+        currency,
+      });
+      if (!ok) return;
+    }
     save.mutate({
+      takeFromOtherAccounts,
       subsectionId: payable.subsectionId,
       lineItemId: payable.lineItemId,
       locationId,
@@ -308,7 +335,10 @@ function ExpenseForm({
               label="Paid from"
               value={locationId}
               onChange={(v) => v && setLocationId(v)}
-              options={sameCurrency.map((a) => ({ value: a.id, label: a.name }))}
+              options={sameCurrency.map((a) => ({
+                value: a.id,
+                label: a.id === mains[payable.subsectionId] ? `${a.name} · main` : a.name,
+              }))}
             />
           )}
           <Field label="Date" htmlFor={`${id}-date`}>
@@ -433,10 +463,26 @@ function ExpenseForm({
             </CheckRow>
           </section>
         )}
-        <SaveError error={save.error ?? saveEdit.error} />
+        <SaveError error={save.error ?? saveEdit.error ?? shortfallCheck.error} />
       </Page>
+      {shortfallCheck.pending && (
+        <ShortfallSheet
+          state={shortfallCheck.pending}
+          home={home}
+          busy={save.isPending}
+          onClose={shortfallCheck.close}
+          onTake={() => {
+            shortfallCheck.close();
+            void submit(true);
+          }}
+        />
+      )}
       <BottomBar>
-        <Button className="w-full" onClick={submit} disabled={save.isPending || saveEdit.isPending || !locationId}>
+        <Button
+          className="w-full"
+          onClick={() => void submit()}
+          disabled={save.isPending || saveEdit.isPending || !locationId}
+        >
           {editing ? 'Save' : 'Log'}
           {paidCents !== null && paidCents > 0 ? ` ${show(paidCents)}` : ''}
         </Button>

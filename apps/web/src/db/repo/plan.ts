@@ -75,6 +75,8 @@ export interface PlanOverview {
   /** Subsections funded by hand, planned per week. */
   byHand: SubsectionPlan[];
   /** Each currency's spending money and Unassigned balances. */
+  /** Subsection money is tracked per account (see `household.placed_at`). */
+  placed: boolean;
   pools: {
     currency: string;
     remainderId: string;
@@ -235,5 +237,14 @@ export async function getPlanOverview(on: IsoDate = today()): Promise<PlanOvervi
   // Home currency first.
   pools.sort((a, b) => Number(b.currency === ctx.homeCurrency) - Number(a.currency === ctx.homeCurrency));
 
-  return { weeksPerMonth, weekStartsOn, homeCurrency: ctx.homeCurrency, rates, incomes: incomePlans, byHand, pools };
+  return {
+    weeksPerMonth,
+    weekStartsOn,
+    homeCurrency: ctx.homeCurrency,
+    placed: ctx.placed,
+    rates,
+    incomes: incomePlans,
+    byHand,
+    pools,
+  };
 }

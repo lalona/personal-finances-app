@@ -9,44 +9,23 @@ import {
   buildLoanRepayment,
   buildTransfer,
   cardTopUp,
-  type EntryDraft,
   type IsoDate,
   newId,
   type Period,
   periodContaining,
   today,
-  validateEntry,
 } from '@sfa/core';
 import { and, asc, desc, eq, isNull, lt, sql } from 'drizzle-orm';
 import { db } from '@/db/client';
 import { entry, loan, location, subsection } from '@/db/schema';
-import { type Query, RepoError, requireContext, transaction } from './context';
-import { checkLineTargets, type EntryExtra, entryInserts, loanClosedUpdate } from './entries';
+import { RepoError, requireContext } from './context';
+import { type DraftToWrite, writeEntries } from './entries';
 import { checkRepaymentSplit, getLoanBalances } from './loans';
 import { type AccountSummary, getAccounts } from './locations';
+import { defaultTransferParts } from './moves';
 import { getPlanOverview, type IncomePlan, type PlanOverview } from './plan';
 import { ensureCurrencyPools } from './pools';
 import { getSpendingPeriod, type SpendingPeriod } from './spending';
-
-/** Writes several entries (and any extra statements) in one transaction, in order. */
-export async function writeEntries(
-  drafts: { draft: EntryDraft; id?: string; extra?: EntryExtra }[],
-  extra: Query[] = [],
-): Promise<string[]> {
-  const ctx = await requireContext();
-  const ids: string[] = [];
-  const queries: Query[] = [];
-  const loans = new Set<string>();
-  for (const { draft, id = newId(), extra: header } of drafts) {
-    validateEntry(draft);
-    await checkLineTargets(ctx, draft);
-    queries.push(...entryInserts(ctx, draft, id, header));
-    if (draft.loanId) loans.add(draft.loanId);
-    ids.push(id);
-  }
-  await transaction([...queries, ...extra, ...[...loans].map(loanClosedUpdate)]);
-  return ids;
-}
 
 export interface LoanRepaymentPlan {
   loanId: string;
@@ -182,41 +161,45 @@ export interface CloseSpendingInput {
 export async function closeSpendingPeriod(input: CloseSpendingInput): Promise<string[]> {
   const pools = await ensureCurrencyPools(input.currency);
   const occurredOn = input.occurredOn ?? today();
-  const drafts: EntryDraft[] = [];
+  const drafts: DraftToWrite[] = [];
   if (input.moveTo && input.moveTo.amountCents > 0) {
-    drafts.push(
-      buildAllocation({
+    drafts.push({
+      suggestMoves: true,
+      draft: buildAllocation({
         occurredOn,
         currency: input.currency,
         fromSubsectionId: pools.remainderId,
         to: [input.moveTo],
         note: 'Week close: leftover',
       }),
-    );
+    });
   }
   if (input.coverFrom && input.coverFrom.amountCents > 0) {
-    drafts.push(
-      buildAllocation({
+    drafts.push({
+      draft: buildAllocation({
         occurredOn,
         currency: input.currency,
         fromSubsectionId: input.coverFrom.subsectionId,
         to: [{ subsectionId: pools.remainderId, amountCents: input.coverFrom.amountCents }],
         note: 'Week close: overspend covered',
       }),
-    );
+    });
   }
   if (input.cardPayment && input.cardPayment.amountCents > 0) {
-    drafts.push(
-      buildTransfer({
+    // Whose debt it pays: what each subsection owes on the card, oldest first; the rest is spending money's.
+    const parts = await defaultTransferParts(input.cardPayment);
+    drafts.push({
+      draft: buildTransfer({
         occurredOn,
         currency: input.currency,
         ...input.cardPayment,
+        parts,
         note: 'Card payment',
       }),
-    );
+    });
   }
   if (drafts.length === 0) return [];
-  return writeEntries(drafts.map((draft) => ({ draft })));
+  return writeEntries(drafts);
 }
 
 // ---------------------------------------------------------------------------
@@ -240,7 +223,9 @@ export interface AllocateIncomeInput {
  * spending money into the subsections and any loan repayments, all pointing at the income.
  * What isn't allocated stays as this period's spending money.
  */
-export async function allocateIncome(input: AllocateIncomeInput): Promise<{ incomeEntryId: string }> {
+export async function allocateIncome(
+  input: AllocateIncomeInput,
+): Promise<{ incomeEntryId: string; allocationEntryId: string | null }> {
   const ctx = await requireContext();
   const source = (await getPlanOverview(input.occurredOn)).incomes.find((i) => i.source.id === input.incomeSourceId);
   if (!source) throw new RepoError('This income source is archived or does not exist');
@@ -260,7 +245,7 @@ export async function allocateIncome(input: AllocateIncomeInput): Promise<{ inco
   }
 
   const incomeId = newId();
-  const drafts: { draft: EntryDraft; id?: string }[] = [
+  const drafts: DraftToWrite[] = [
     {
       id: incomeId,
       draft: buildIncome({
@@ -275,8 +260,13 @@ export async function allocateIncome(input: AllocateIncomeInput): Promise<{ inco
     },
   ];
   // With nothing for the subsections (all kept for spending), the income alone starts the period.
-  if (lines.length > 0) {
+  const allocationId = lines.length > 0 ? newId() : null;
+  if (allocationId) {
+    // The new money starts where the income landed; moves to main accounts are suggested.
     drafts.push({
+      id: allocationId,
+      prefer: input.locationId,
+      suggestMoves: true,
       draft: buildAllocation({
         occurredOn: input.occurredOn,
         currency,
@@ -297,6 +287,7 @@ export async function allocateIncome(input: AllocateIncomeInput): Promise<{ inco
     const lenders = r.lenders.filter((l) => l.amountCents > 0);
     await checkRepaymentSplit(row.id, lenders);
     drafts.push({
+      prefer: input.locationId,
       draft: buildLoanRepayment({
         occurredOn: input.occurredOn,
         loanId: row.id,
@@ -313,5 +304,5 @@ export async function allocateIncome(input: AllocateIncomeInput): Promise<{ inco
     });
   }
   await writeEntries(drafts);
-  return { incomeEntryId: incomeId };
+  return { incomeEntryId: incomeId, allocationEntryId: allocationId };
 }

@@ -4,7 +4,7 @@ Dec 3, 2026 · @lalona
 
 Today the app knows how much each subsection holds and how much each account holds, but not which subsection's money is in which account. The two only agree per currency. This feature tracks each subsection's money **per account**, with defaults so that most entries never ask for an account.
 
-When this ships, `data-model.md` and the domain spec are updated to match; until then, this page is the spec for M8.
+M8 shipped this. `data-model.md` ("The ledger", "Where the money sits") and the domain spec now describe the location rule and are the source of truth; where they differ from this page, they win. The differences are listed in the roadmap's M8 "Decided while building".
 
 ## What the user gets
 
