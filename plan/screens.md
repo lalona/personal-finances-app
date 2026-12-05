@@ -22,6 +22,7 @@ Routes are hash URLs (`/#/spending`). `:id` params are UUIDv7 strings.
 | [SpendingNotStarted](./mockups/SpendingNotStarted.png) | `/spending` | M3 | This period's paycheck not allocated yet |
 | [SpendingEmpty](./mockups/SpendingEmpty.png) | `/spending` | M3 | No spends logged |
 | [LogSpend](./mockups/LogSpend.png) | `/spending/log` | M3 | Amount-only spend saves in two taps |
+| EditSpend (no mockup; LogSpend's form) | `/spending/log/:entryId` | M5 | Edit from History (`?from=history` returns there). Saving writes a reversal plus the new spend |
 | [Unassigned](./mockups/Unassigned.png) | `/unassigned` | M3 | Split unassigned money: spending, top up a subsection, repay a loan |
 
 ## Core flows
@@ -66,7 +67,7 @@ Routes are hash URLs (`/#/spending`). `:id` params are UUIDv7 strings.
 | Mockup | Route | Milestone | Notes |
 | --- | --- | --- | --- |
 | [History](./mockups/History.png) | `/history` | M5 | Filter chips, grouped by day |
-| [EntryDetail](./mockups/EntryDetail.png) | `/history/:entryId` | M5 | Edit = reversal + new entry; Undo = reversal |
+| [EntryDetail](./mockups/EntryDetail.png) | `/history/:entryId` | M5 | Edit = reversal + new entry; Undo = reversal. Edit opens the original form: a spend at `/spending/log/:entryId?from=history`, a bill at `/expense?edit=:entryId`, a transfer at `/move?edit=:entryId`, unexpected money at `/income/unexpected?edit=:entryId` |
 | [Review](./mockups/Review.png) | `/review/:yyyy-mm` | M5 | Targets met, bills vs estimates, weekly spending |
 | [Settings](./mockups/Settings.png) | `/settings` | M6 | Plan settings, planning rates, spending categories, backup and restore, calendar export, Google Drive sync (hidden without a client ID), storage status, about |
 | [SyncConflict](./mockups/SyncConflict.png) | dialog over any screen | M6 | Whole-file sync conflict (Google Drive) |

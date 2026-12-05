@@ -5,7 +5,7 @@ A manual, multi-currency personal finance planner. Installable PWA, local SQLite
 ## Start here
 
 1. `plan/roadmap.md`: what to build next. Work one milestone per branch and pull request, in order.
-2. `plan/Personal Finance App — Domain Spec.md`, `plan/data-model.md`, `plan/weekly-spending.md`: the rules and the tables. These are the source of truth.
+2. `plan/Personal Finance App — Domain Spec.md`, `plan/data-model.md`, `plan/weekly-spending.md`: the rules and the tables. These are the source of truth. `plan/current-state.md` describes what is built today, screen by screen, with the code behind it.
 3. `plan/screens.md` and `plan/mockups/*.png`: every screen with its route. Look at the mockup before building a screen.
 4. `plan/decisions.md`: platform and stack decisions. Don't change them without asking.
 
@@ -27,7 +27,8 @@ Playwright needs a browser: `npx playwright install chromium` once (in `apps/web
 ## Layout
 
 ```
-packages/core/        Domain rules: money, rates, IDs, ledger, cadence, allocation, loans.
+packages/core/        Domain rules: money, rates, IDs, dates, ledger, income cadence, plan, allocation,
+                      spending, loans, cards, placement (where money sits), groups, calendar export.
                       Plain TypeScript. No React, no database, no browser APIs. Fully unit-tested.
 apps/web/
   src/db/             SQLite worker, Drizzle client, schema, migrations runner, repositories
@@ -53,6 +54,7 @@ plan/                 Specs, roadmap, mockups
 - **`household_id` on every table** except `app_meta` (device-local, never synced).
 - **Schema changes go through Drizzle migrations.** Edit `schema.ts`, run `npm run db:generate`, commit the SQL. Never edit a migration that is already on `main`. The app applies migrations at start-up and tracks them in `PRAGMA user_version`.
 - **Balances are computed from entry lines**, not stored.
+- **Each currency has built-in pools**: `remainder` (spending money) and `unassigned`, plus `correction` (Corrections, created with the first correction). They are never archived, grouped or part of the plan. A balance fix that isn't spending goes to Corrections (an `adjustment` against it), never to spending money.
 
 ## How to write code here
 
@@ -60,7 +62,7 @@ plan/                 Specs, roadmap, mockups
 - Screens never talk to the worker directly; use `db` from `@/db/client` inside repository functions.
 - Forms: React Hook Form + Zod. Money inputs take text and parse with `parseMoney`; show the error inline.
 - UI: shadcn/ui components (`npx shadcn@latest add <name>` in `apps/web`) and the tokens in `src/index.css` (`bg-primary`, `text-muted-foreground`, `bg-warning-soft`...). No raw hex colors in components.
-- Copy: use the wording in the mockups. Plain language; the UI says "spending money" for the `remainder` subsection and "Unassigned" for `unassigned`.
+- Copy: use the wording in the mockups. Plain language; the UI says "spending money" for the `remainder` subsection, "Unassigned" for `unassigned` and "Corrections" for `correction`.
 - Accessibility: real buttons and links, labels on every input, 44 px touch targets, visible focus.
 - Phone first (max width `max-w-md`). Desktop layout is a later milestone.
 - Tests: Vitest for core and repositories (in-memory SQLite works in Node, see `src/db/migrate.test.ts`); Playwright for the flows each milestone lists.

@@ -15,7 +15,7 @@ npm run check    # lint, typecheck, unit tests
 npm run e2e      # browser tests (first time: cd apps/web && npx playwright install chromium)
 ```
 
-- Plan and specs: [`plan/`](./plan): start with [`roadmap.md`](./plan/roadmap.md) and [`screens.md`](./plan/screens.md).
+- Plan and specs: [`plan/`](./plan): start with [`roadmap.md`](./plan/roadmap.md) and [`screens.md`](./plan/screens.md). What the app does today, screen by screen: [`current-state.md`](./plan/current-state.md).
 - Working with Claude Code: [`CLAUDE.md`](./CLAUDE.md).
 - Every push to `main` deploys to GitHub Pages.
 
