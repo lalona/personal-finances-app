@@ -33,7 +33,7 @@ Routes are hash URLs (`/#/spending`). `:id` params are UUIDv7 strings.
 | [WeekCloseOver](./mockups/WeekCloseOver.png) | same | M3 | Overspent week |
 | [Allocate](./mockups/Allocate.png) | `/allocate/:incomeSourceId` | M3 | Proposal by priority, editable amounts, loan repayment line. M7: "Counts for" starts at the oldest period still due; "No paycheck this week" (also on WeekClose) marks a period as having no income |
 | [AllocateLight](./mockups/AllocateLight.png) | same | M3 | Paycheck below the minimum; "Keep for spending first" |
-| [Expense](./mockups/Expense.png) | `/expense` | M3 | Bill payment with variance vs the estimate |
+| [Expense](./mockups/Expense.png) | `/expense` | M3 | Bill payment with variance vs the estimate. M16: `?pay=sub:<id>` or `pay=item:<id>` picks what's paid; `from=/subsections/<id>` makes Back and Save return to that subsection |
 | [ExpenseForeign](./mockups/ExpenseForeign.png) | same | M3 | Paid in another currency: both amounts, implied rate |
 | [Reconcile](./mockups/Reconcile.png) | `/reconcile` | M3 | Count every account; differences become adjustments |
 | ResolveGap (no mockup) | `/accounts/:locationId/resolve` | M7 | An account whose latest count left a gap open: the count's choices (untracked spending, add to spending money, leave open). From the account row and Home's "Due now" |
@@ -47,8 +47,8 @@ Routes are hash URLs (`/#/spending`). `:id` params are UUIDv7 strings.
 | [NewIncome](./mockups/NewIncome.png) | `/income/new` | M2 | |
 | [EditIncome](./mockups/EditIncome.png) | `/income/:id` | M2 | Includes "Sets the USD spending week" and archiving |
 | [Subsections](./mockups/Subsections.png) | `/subsections` | M2 | Grouped by funding income source; drag to reorder priority |
-| [Subsection](./mockups/Subsection.png) | `/subsections/:id` | M2 | Detail and its history |
-| [SubsectionBills](./mockups/SubsectionBills.png) | `/subsections/:id/bills` | M2 | Line items |
+| [Subsection](./mockups/Subsection.png) | `/subsections/:id` | M2 | Detail and its history. M16: **Log expense** next to Add or remove money ([screenshot](./mockups/SubsectionLogExpense.png)), for subsections Expense can pay |
+| [SubsectionBills](./mockups/SubsectionBills.png) | `/subsections/:id/bills` | M2 | Line items. M16: **Pay** on each bill; Log expense opens the bill due soonest ([screenshot](./mockups/SubsectionBillsPay.png)) |
 | [NewSubsection](./mockups/NewSubsection.png) | `/subsections/new` | M2 | |
 | [EditSubsection](./mockups/EditSubsection.png) | `/subsections/:id/edit` | M2 | Locked fields, archive rules |
 | [NewLineItem](./mockups/NewLineItem.png) | `/subsections/:id/bills/new` | M2 | |

@@ -304,7 +304,7 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Titled "Add or remove money" (the name of every link to it) rather than "Move between subsections", which didn't fit next to Cancel on a phone.
 - A source may go below zero in the account; the screen warns instead of refusing, as with Unassigned.
 
-## M16. Two small fixes
+## M16. Two small fixes ✅
 
 **Goal:** a reliable e2e suite before the feedback milestones add more tests, and a way to log a bill from the subsection it belongs to.
 
@@ -324,6 +324,15 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - `npx playwright test e2e/card-payments.spec.ts --repeat-each=30` passes, and so does the full suite; the cause is written under "Decided while building".
 - Playwright: from Rent's screen, Log expense → Expense with Rent picked → save → back on Rent's screen with the payment in its activity. From a bills subsection, Pay on a bill picks that bill.
 - Screenshot of the subsection screen with the new button in `plan/mockups`; `screens.md` and `current-state.md` updated.
+
+**Decided while building:**
+- **The flaky test was an app bug, not a test bug.** After Confirm allocation, `useSave` refetches every query and then navigates to Spending. React Router runs that navigation as a transition. The refetched Allocate setup then notifies its observers on a timer, which re-renders Allocate synchronously while it is still the current route. The setup now sees this week as started (`closing` is set), so Allocate rendered its redirect to Close week, which replaced the navigation to Spending. On a slow device a real user could hit it: with 8× CPU throttling it happened on every run. Fix: Allocate remembers that it has saved ("leaving", next to M8's "Next: move the money" state) and no longer evaluates the close-week redirect.
+- The other leads were ruled out:
+  - **Frozen clock:** UUIDv7 keeps a counter within one millisecond, so ledger order still follows creation order. A core test now pins this down.
+  - **Double submit:** Confirm is disabled while saving.
+  - **Other specs with a fixed clock:** they allocate through the same screen, so the same fix covers them.
+- Log expense opens the payable `payKeyForSubsection` picks from the payables list: the bill due soonest, else the first bill (by creation), else the subsection itself. It isn't shown for spending money, Unassigned or Corrections (they aren't payables).
+- `from` is the subsection screen's own path (`/subsections/:id` or `/subsections/:id/bills`). Expense accepts only paths under `/subsections/` and falls back to Home. Editing a payment from History still returns to History.
 
 ## M17. Report a problem or suggest an idea
 
