@@ -1,6 +1,6 @@
 # Current state: what the app does today
 
-Dec 4, 2026 · after M6, updated for M7 (correctness), M8 (where the money sits), M9 (card payments), M10 (placing without matching to the cent), M11 (card debt paid with spending money) M12 (groups inside an account), M13 (filling whose money from a group), M14 (corrections) and M15 (adding or removing money from subsections)
+Dec 4, 2026 · after M6, updated for M7 (correctness), M8 (where the money sits), M9 (card payments), M10 (placing without matching to the cent), M11 (card debt paid with spending money) M12 (groups inside an account), M13 (filling whose money from a group), M14 (corrections) M15 (adding or removing money from subsections) and M16 (two small fixes)
 
 This page describes the app as the code works today, not as the plan describes it. Where they differ, the difference is listed under the area and in [Known gaps and bugs](#known-gaps-and-bugs). File paths are relative to `apps/web/src` unless they start with `packages/`.
 
@@ -82,6 +82,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
   - `by_hand`.
   Its behaviours are `accumulate` and `pass_through`.
 - Open a subsection (`subsection.tsx`): its balance against the plan, its next target, the behind / ahead / on-track flag, its setup and its activity (`getSubsectionActivity`). A subsection planned from bills lists the bills instead of a target (the SubsectionBills mockup).
+- **Log expense** from a subsection's screen (M16), next to Add or remove money. It opens Expense with the subsection picked, or for a subsection planned from bills, the bill due soonest (`payKeyForSubsection` in `db/repo/expenses.ts`). Each bill row also has **Pay**. Shown only for subsections Expense can pay, so not for spending money, Unassigned or Corrections.
 - Add, edit and archive line items (`line-item.tsx`, `db/repo/line-items.ts`): name, estimate, payment currency, share (`share_bp`), cadence and next due date. A line item shows its recent payments (`getLineItemPayments`).
 - Archive a subsection.
 
@@ -165,7 +166,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - Loan repayment lines in an allocation use the borrower's currency. A cross-currency repayment is set aside in the borrower subsection, and Repay now converts it (roadmap, M4).
 - The income gets the allocation as its child (`parent_entry_id`), so undoing the paycheck undoes both.
 - A period with nothing to allocate starts at its income entry.
-- The allocation takes its money from the account the paycheck landed in (`prefer`), and creates suggested moves for subsections kept elsewhere. Repayments take theirs from the same account. The "Next: move the money" screen is kept above the close-week redirect, because once the allocation is saved the refreshed setup sees the week as started.
+- The allocation takes its money from the account the paycheck landed in (`prefer`), and creates suggested moves for subsections kept elsewhere. Repayments take theirs from the same account. The "Next: move the money" screen, and since M16 the "leaving" state after a save, are kept above the close-week redirect. Once the allocation is saved, the refreshed setup sees the week as started, and its update can re-render Allocate before the navigation away commits (navigations are transitions). Without this, the user landed on Close last week (the M16 flaky test).
 
 **Missing, partial or different:**
 - AllocateLight isn't a separate route. When the amount received is below the minimum, the same screen switches to the light layout and puts "Keep for spending first" up front (`light` in `allocate.tsx`), as `screens.md` describes.
@@ -199,7 +200,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 
 ## Expenses
 
-**What the user can do** (`routes/expense.tsx`, `/expense/:subsectionId`):
+**What the user can do** (`routes/expense.tsx`, `/expense`; `?pay=sub:<id>|item:<id>` picks what's paid, `?from=/subsections/...` returns there after Back or Save):
 
 1. Pick the bill (a line item) or the subsection, and enter the amount, the date, the account and a note.
 2. If the bill was paid in another currency, enter the original amount. The implied rate is saved (`impliedRate`; `original_amount_cents`, `original_currency`).

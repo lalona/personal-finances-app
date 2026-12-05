@@ -34,10 +34,13 @@ export function AllocatePage() {
   const { incomeSourceId = '' } = useParams();
   const [params] = useSearchParams();
   const setup = useAllocationSetup(incomeSourceId);
-  // Kept here: once saved, the refreshed setup sees this week as started and would close it.
-  const [done, setDone] = useState<Allocated | null>(null);
+  // Kept here, above the close-week redirect: once saved, the refreshed setup sees this week as
+  // started. Its update can render this page again before the navigation away commits (navigations
+  // are transitions), and would then send the user to Close week. 'leaving' = saved, navigating on.
+  const [done, setDone] = useState<Allocated | 'leaving' | null>(null);
   if (setup.error) return <LoadError error={setup.error} />;
   if (!setup.data) return <Loading />;
+  if (done === 'leaving') return <Loading />;
   if (done) {
     const { income, plan } = setup.data;
     const names = new Map(rows0(setup.data).map((r) => [r.id, r.name]));
@@ -70,7 +73,7 @@ type Row = {
   subsectionId?: string;
 };
 
-function AllocateForm({ setup, onDone }: { setup: AllocationSetup; onDone: (done: Allocated) => void }) {
+function AllocateForm({ setup, onDone }: { setup: AllocationSetup; onDone: (done: Allocated | 'leaving') => void }) {
   const navigate = useNavigate();
   const { income, plan } = setup;
   const source = income.source;
@@ -95,6 +98,7 @@ function AllocateForm({ setup, onDone }: { setup: AllocationSetup; onDone: (done
       // With money to move to other accounts, say so (AllocateMoves); otherwise on to Spending.
       onSaved: ({ result, input, moves }) => {
         if (moves.length === 0 || !result.allocationEntryId) {
+          onDone('leaving');
           navigate('/spending');
           return;
         }

@@ -4,7 +4,7 @@
  */
 import { useQuery } from '@tanstack/react-query';
 import { ChevronRight, Pencil, Plus } from 'lucide-react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { BackHeader, Badge, BottomBar, Card, List, LoadError, Loading, Page, SectionTitle } from '@/components/screen';
 import { buttonVariants } from '@/components/ui/button';
 import {
@@ -13,11 +13,12 @@ import {
   getSubsectionActivity,
   type PendingMoveRow,
   type PlanOverview,
+  payKeyForSubsection,
   type ShareRow,
   type SubsectionPlan,
 } from '@/db/repo';
 import { cadenceAdjective, formatAmount, formatDate, perCadence, periodNoun } from '@/lib/format';
-import { useAccounts, useHousehold, usePendingMoves, usePlan } from '@/lib/queries';
+import { useAccounts, useHousehold, usePayables, usePendingMoves, usePlan } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 
 const ACTIVITY_LABELS: Record<string, string> = {
@@ -33,6 +34,9 @@ const ACTIVITY_LABELS: Record<string, string> = {
   placement: 'Placed',
 };
 
+const cardAction =
+  'flex min-h-11 items-center gap-1 self-start rounded px-1 text-base font-semibold text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none';
+
 const STATUS_LABELS = { on_track: 'On track', behind: 'Behind', ahead: 'Ahead' } as const;
 
 /** Where a subsection sits in the plan: its plan row, the income funding it and its priority. */
@@ -47,17 +51,22 @@ export function findPlan(plan: PlanOverview, id: string) {
 
 export function SubsectionPage({ bills = false }: { bills?: boolean }) {
   const { id = '' } = useParams();
+  const { pathname } = useLocation();
   const plan = usePlan();
+  const payables = usePayables();
   const activity = useQuery({ queryKey: ['subsection-activity', id], queryFn: () => getSubsectionActivity(id) });
-  const error = plan.error ?? activity.error;
+  const error = plan.error ?? activity.error ?? payables.error;
   if (error) return <LoadError error={error} />;
-  if (!plan.data || !activity.data) return <Loading />;
+  if (!plan.data || !activity.data || !payables.data) return <Loading />;
   const found = findPlan(plan.data, id);
   if (!found) return <LoadError error={new Error('This subsection is archived or does not exist.')} />;
 
   const { sub, income, position } = found;
   const s = sub.subsection;
   const home = plan.data.homeCurrency;
+  // Log expense and each bill's Pay open Expense and come back here.
+  const payKey = payKeyForSubsection(payables.data, s.id);
+  const expenseLink = (key: string) => `/expense?${new URLSearchParams({ pay: key, from: pathname }).toString()}`;
   const show = (cents: number, currency = s.currency) => formatAmount(cents, currency, home);
   const cadence = income?.source.cadence ?? 'weekly';
   const per = perCadence(cadence);
@@ -158,13 +167,18 @@ export function SubsectionPage({ bills = false }: { bills?: boolean }) {
               The plan is the sum of the bills below, each turned into an amount per {periodNoun(cadence)}.
             </p>
           )}
-          <Link
-            to={`/subsections/move?subsection=${s.id}`}
-            className="flex min-h-11 items-center gap-1 self-start rounded px-1 text-base font-semibold text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            Add or remove money
-            <ChevronRight aria-hidden className="size-5" />
-          </Link>
+          <div className="flex flex-wrap gap-x-4">
+            <Link to={`/subsections/move?subsection=${s.id}`} className={cardAction}>
+              Add or remove money
+              <ChevronRight aria-hidden className="size-5" />
+            </Link>
+            {payKey && (
+              <Link to={expenseLink(payKey)} className={cardAction}>
+                Log expense
+                <ChevronRight aria-hidden className="size-5" />
+              </Link>
+            )}
+          </div>
         </Card>
 
         <WhereItIs subsectionId={s.id} currency={s.currency} home={home} />
@@ -176,10 +190,10 @@ export function SubsectionPage({ bills = false }: { bills?: boolean }) {
             </SectionTitle>
             <List label="Bills">
               {sub.lineItems.map((item) => (
-                <li key={item.id}>
+                <li key={item.id} className="flex items-center">
                   <Link
                     to={`/subsections/${s.id}/bills/${item.id}`}
-                    className="flex items-center gap-4 px-5 py-4 hover:bg-secondary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    className="flex min-w-0 flex-1 items-center gap-4 py-4 pr-3 pl-5 hover:bg-secondary/40 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                   >
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="text-lg font-semibold">{item.name}</span>
@@ -197,6 +211,12 @@ export function SubsectionPage({ bills = false }: { bills?: boolean }) {
                       {show(item.contributionCents)}
                       <span className="block text-sm font-normal text-muted-foreground">{per}</span>
                     </span>
+                  </Link>
+                  <Link
+                    to={expenseLink(`item:${item.id}`)}
+                    className={cn(buttonVariants({ variant: 'outline' }), 'mr-5 shrink-0')}
+                  >
+                    Pay<span className="sr-only"> {item.name}</span>
                   </Link>
                 </li>
               ))}
