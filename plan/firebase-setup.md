@@ -1,0 +1,68 @@
+# Firebase setup
+
+Dec 5, 2026 · @lalona
+
+A one-time setup so the app can send problem reports and ideas to Firestore (M17), and so the developer can triage them (M18). It stays on Firebase's free Spark plan: no billing account. Do steps 1–4 and 6–7 before M17, and step 5 before M18.
+
+The values you end up with (the Firebase web config and the reCAPTCHA site key) are public: they ship inside the app. What protects the data is the security rules and App Check, not keeping these values secret.
+
+## 1. Add Firebase to the existing project
+
+1. Go to [console.firebase.google.com](https://console.firebase.google.com) → **Create a project** → choose to add Firebase to an existing Google Cloud project, and pick **Simple Financial App** (the one from [`google-drive-setup.md`](./google-drive-setup.md)), so everything lives in one place.
+2. Turn **Google Analytics** off. The app doesn't use it.
+3. Leave the plan on **Spark** (no cost).
+
+## 2. Register the web app
+
+**Project overview → Add app → Web (`</>`)**. Nickname `Simple Financial App (web)`. Don't set up Firebase Hosting (the app stays on GitHub Pages). Copy these values from the config it shows: `apiKey`, `authDomain`, `projectId`, `appId`.
+
+## 3. Create the Firestore database
+
+**Build → Firestore Database → Create database**, in **production mode** (everything denied until the app's rules are deployed). Pick a location close to you (for example `nam5`). The location can't be changed later.
+
+## 4. Turn on App Check (reCAPTCHA Enterprise)
+
+App Check lets Firestore accept requests only from the real app.
+
+1. In the Google Cloud console, open **Security → reCAPTCHA** and create a key: type **Website**, score-based (no checkbox challenge). Domains: `lalona.github.io` and `localhost`. Copy the **site key**.
+2. In the Firebase console, **Security → App Check → Apps**: register the web app with **reCAPTCHA Enterprise** and paste the site key.
+3. **Don't enforce yet.** Once M17 is deployed and the App Check metrics show your requests as verified, open **App Check → APIs → Cloud Firestore → Enforce**.
+4. For local development, M17 uses App Check's debug provider: the first run prints a debug token in the browser console. Add it under **App Check → Apps → ⋮ → Manage debug tokens**.
+
+## 5. Google sign-in for the triage page (before M18)
+
+1. **Build → Authentication → Get started → Sign-in method → Google → Enable**.
+2. **Authentication → Settings → Authorized domains:** add `lalona.github.io` (`localhost` is there already).
+3. After M18 is deployed, sign in once at `/#/admin`, then copy your **User UID** from **Authentication → Users**. M18 puts it in `firebase/firestore.rules`; redeploy the rules (step 6).
+
+## 6. Deploy the security rules
+
+After M17 adds `firebase.json` and `firebase/firestore.rules`:
+
+```bash
+npm install -g firebase-tools
+firebase login
+firebase use --add            # pick the Simple Financial App project
+firebase deploy --only firestore:rules
+```
+
+Redeploy whenever `firestore.rules` changes.
+
+## 7. Give the values to the app
+
+- **On your machine,** in `apps/web/.env.local`:
+
+  ```
+  VITE_FIREBASE_API_KEY=...
+  VITE_FIREBASE_AUTH_DOMAIN=...
+  VITE_FIREBASE_PROJECT_ID=...
+  VITE_FIREBASE_APP_ID=...
+  VITE_RECAPTCHA_SITE_KEY=...
+  ```
+
+- **For the live site:** GitHub → **Settings → Secrets and variables → Actions → Variables**: `FIREBASE_API_KEY`, `FIREBASE_AUTH_DOMAIN`, `FIREBASE_PROJECT_ID`, `FIREBASE_APP_ID`, `RECAPTCHA_SITE_KEY`. M17 passes them to the build in `deploy.yml`.
+- **Restrict the API key:** Google Cloud console → **APIs & Services → Credentials** → the browser key Firebase created → **Website restrictions**: `https://lalona.github.io/*`, `http://localhost:5173/*`, `http://localhost:4173/*`.
+
+## Triage without the admin page
+
+Until M18, reports can be read in **Firestore Database → Data → `reports`**. To answer one, add a document with the same ID in `reportStatus` with `status` (`received`, `in_progress`, `resolved`, `wont_do`), `reply` and `updatedAt`.

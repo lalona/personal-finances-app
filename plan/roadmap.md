@@ -2,7 +2,7 @@
 
 Dec 1, 2026 · @lalona
 
-**Status: v1 complete (M0–M6 merged, Dec 3, 2026).** What the app does today, and where it differs from these plans, is in [`current-state.md`](./current-state.md).
+**Status: v1 complete (M0–M6 merged, Dec 3, 2026); M7–M15 merged; M16–M19 planned (Dec 5, 2026).** What the app does today, and where it differs from these plans, is in [`current-state.md`](./current-state.md).
 
 v1 is built in milestones, one branch and one pull request each, in order. Each one leaves the app working and deployable. A milestone is done when everything under "Done when" is true and `npm run check` and `npm run e2e` pass.
 
@@ -304,6 +304,103 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Titled "Add or remove money" (the name of every link to it) rather than "Move between subsections", which didn't fit next to Cancel on a phone.
 - A source may go below zero in the account; the screen warns instead of refusing, as with Unassigned.
 
+## M16. Two small fixes
+
+**Goal:** a reliable e2e suite before the feedback milestones add more tests, and a way to log a bill from the subsection it belongs to.
+
+**1. Flaky card-payment test.** `e2e/card-payments.spec.ts` sometimes fails in `setUp`: after **Confirm allocation** it lands on "Close last week" instead of Home ("This week").
+
+- Find the root cause before changing anything. If a real user could hit it, fix the app; only a test-only cause is fixed in the test. No retries, no longer timeouts, no `waitForTimeout`.
+- Leads, not conclusions: the test freezes the clock (`page.clock.setFixedTime`), so every entry shares one millisecond and ledger order rests on UUIDv7's counter alone; spending periods order by `(anchor id, id)` and Allocate closes "the latest week that started" (M7); a second submit of Confirm allocation; Home or Allocate reading queries before `useSave`'s invalidation lands.
+- Check whether the other specs with a fixed clock share the cause.
+
+**2. Log expense on a subsection's screen.**
+
+- `/subsections/:id` gets a **Log expense** button next to **Add or remove money**. It opens `/expense?pay=sub:<id>`. For a subsection planned from bills, it opens the bill with the earliest next due date (`pay=item:<id>`), or the first bill when none has a date. Each bill row on SubsectionBills also gets **Pay** (`pay=item:<id>`).
+- Opened from a subsection, Expense's back arrow and Save return to that subsection's screen (a `from` parameter), not Home.
+- Shown for every subsection the Expense screen can pay (its payables list in `db/repo/expenses.ts` is the guide). If that leaves a case unclear, ask.
+
+**Done when**
+- `npx playwright test e2e/card-payments.spec.ts --repeat-each=30` passes, and so does the full suite; the cause is written under "Decided while building".
+- Playwright: from Rent's screen, Log expense → Expense with Rent picked → save → back on Rent's screen with the payment in its activity. From a bills subsection, Pay on a bill picks that bill.
+- Screenshot of the subsection screen with the new button in `plan/mockups`; `screens.md` and `current-state.md` updated.
+
+## M17. Report a problem or suggest an idea
+
+**Goal:** people can report a problem or suggest an idea from inside the app, with the diagnostic info attached when they agree, and later see its status and the developer's reply. Reports go to Firebase (Firestore); there is still no server of our own.
+
+**Before starting (manual):** steps 1–4 and 6–7 of [`firebase-setup.md`](./firebase-setup.md). The Firebase web config and the reCAPTCHA site key go in `apps/web/.env.local` and in repository variables.
+
+**Rules**
+
+- **Where:** Settings gets **Help and feedback**: **Report a problem**, **Suggest an idea**, **My reports**. A new error boundary around the routes (and the database gate's error) shows a crash screen with **Report this problem** (pre-filled with the error) and **Copy diagnostic info**.
+- **Form** (`/feedback/new?type=problem|idea`), React Hook Form + Zod:
+  - **Title** (required, up to 120 characters) and **What happened?** / **What would you like?** (required, up to 5,000).
+  - **Email (optional)**, validated when filled. Hint under it: "Without an email we can't follow up with you directly. You can check its status in Settings → My reports."
+  - **Include diagnostic info**: on by default for problems, off for ideas. **See what's included** shows the exact text that will be sent.
+  - Always sent: app version, database version (`user_version`), browser and OS, installed or in a browser tab, screen width, whether sync is connected.
+  - One line above Send: "Sent to the app's developer. Your accounts and amounts aren't sent."
+- **Diagnostic log** (`src/lib/diagnostics.ts`):
+  - Kept in browser storage (`localStorage`), never in SQLite, so it isn't synced, backed up or counted as a change.
+  - A ring buffer of the last 100 events: app start (version), route changes (route pattern only, no query values), saves by name with success or failure (from `useSave`), sync results, migrations run, and errors (`window.onerror`, `unhandledrejection`, worker errors: message and the first stack lines).
+  - **Never** amounts, names, notes, emails, account or subsection names, or file contents. Formatting and redaction are pure functions in `packages/core` (`buildDiagnostics`), with the sent text capped at 16 KB, oldest events dropped first.
+- **Sending:** behind a `FeedbackSender` interface (`submit(report)`, `getStatuses(ids)`), like `SyncProvider`. The Firebase implementation lives in `src/feedback/firebase.ts`, and the Firebase SDK is imported dynamically only when sending or checking status, never at launch. Prefer `firebase/firestore/lite` if it works with App Check; note the added bundle size in the PR.
+- **Data:**
+  - `reports/{id}`, with the ID from `newId()`: `type` (`problem` | `idea`; M19 adds `sync_access`), `title`, `body`, `contactEmail` (or null), `appVersion`, `dbVersion`, `platform`, `diagnostics` (or null), `createdAt` (server time).
+  - `reportStatus/{id}`: `status` (`received` | `in_progress` | `resolved` | `wont_do`; M19 adds `added`), `reply` (a message to the user, up to 2,000 characters), `updatedAt`. No status document means **Received**.
+- **Security rules** (committed in `firebase/firestore.rules` with `firebase.json`):
+  - `reports`: create only, with exactly these fields, the right types and sizes, and `createdAt == request.time`. Clients can't read, list, update or delete.
+  - `reportStatus`: anyone may `get` one by ID (UUIDv7 IDs aren't guessable); `list` and writes are denied (M18 lets the admin write).
+  - App Check is enforced for Firestore in the console once the app sends tokens.
+- **Offline:** a report that can't be sent is queued in browser storage and sent when the app is next online; My reports shows it as "Waiting to send".
+- **My reports** (`/feedback`): the reports sent from this device (kept in browser storage: ID, type, title, sent at), with their status and reply fetched when the screen opens. It says "Reports sent from this device".
+- **Not configured** (no `VITE_FIREBASE_*` variables): the report buttons are hidden; the crash screen keeps Copy diagnostic info. The deploy workflow passes the new variables.
+- **Tests never call real Firebase:** Playwright uses a fake sender (e.g. chosen by a build flag in the e2e build). The real one is tested by hand, as with Google sign-in.
+
+**Done when**
+- Core: `buildDiagnostics` (event formatting, redaction, 16 KB cap, oldest dropped first) and the shared report schema.
+- Unit: the queue (send, fail, retry on next start) and the status merge, against the fake sender.
+- Rules tests with `@firebase/rules-unit-testing` against the Firestore emulator (`npm run test:rules`, run in CI): a valid report is created; extra fields, oversized fields, a wrong `createdAt`, reads, lists, updates and deletes are refused; `reportStatus` get works, list and writes are refused.
+- Playwright: report a problem with diagnostic info → My reports shows it as Received; suggest an idea with no email; offline → "Waiting to send" → sent after going online; a thrown error shows the crash screen with Report this problem.
+- `decisions.md` (Feedback row), `screens.md`, `current-state.md` updated; screenshots of the form, My reports and the crash screen in `plan/mockups`.
+
+## M18. Triage page for reports
+
+**Goal:** the developer reads reports, sets their status and writes a reply the user sees in My reports, from a page in the app.
+
+**Before starting (manual):** step 5 of [`firebase-setup.md`](./firebase-setup.md) (Google sign-in in Firebase Auth, and the admin's UID).
+
+**Rules**
+- `/admin`: a lazy-loaded route, not linked anywhere in the app. Sign-in with Firebase Auth (Google). The security rules admit only the admin UIDs listed in `firestore.rules`; anyone else sees "Not allowed".
+- **List:** newest first, filters by type and status, search by title. Each row: type, title, status, created, whether it has an email.
+- **Detail:** everything sent, the diagnostic info in a scrollable monospace block with **Copy**.
+  - Set the **status** and write the **reply** (both saved to `reportStatus/{id}`).
+  - **Notes** for the admin only (`reportNotes/{id}`, admin read and write).
+  - **Email** opens `mailto:` with "Re: {title}" when the report has a contact email.
+- Rules: the admin may read and list `reports`, and write `reportStatus` and `reportNotes`. `reports` stay immutable, even for the admin.
+- The user's My reports shows the new status and reply the next time it opens.
+
+**Done when**
+- Rules tests: the admin can read, list and write status and notes; a signed-in non-admin can't; nobody can update a report.
+- Playwright with the fake sender: set a report to Resolved with a reply → My reports shows Resolved and the reply.
+- Screenshots in `plan/mockups`; `screens.md`, `current-state.md` and `firebase-setup.md` updated.
+
+## M19. Request sync access
+
+**Goal:** Google Drive sync stays invite-only (the Google app stays in Testing). People who aren't test users can ask for access from the app, and see when they've been added. Google offers no way to read the test-user list, so the developer adds each person in Google Cloud by hand.
+
+**Rules**
+- **Settings → Google Drive sync**, when not connected: "Sync is invite-only for now." with **Request access**. It opens the report form as type `sync_access`: **Google email** (required: the Gmail they'll connect with, also used as the contact email) and an optional note. No diagnostic info.
+- **When Connect fails** (the sign-in's error callback, or the pop-up closed without a token): "Couldn't connect to Google Drive. If you haven't been invited yet, request access." with the same link.
+- **Status:** the request is listed in My reports. The admin page (M18) has **Mark as added** for `sync_access` reports: status `added`, with a default reply "You've been added. Open Settings → Connect Google Drive."
+- While this device has a request that isn't `added` yet, opening Settings checks its status; once it is, the sync section says "You've been added" above Connect.
+- The admin's manual step (Google Auth Platform → Audience → Test users) goes in `google-drive-setup.md`, including Google's limit on test users while in Testing.
+
+**Done when**
+- Rules: `sync_access` reports require an email; `added` is a valid status.
+- Playwright with the fake sender: request access → My reports shows it as Received; with status `added`, Settings shows "You've been added".
+- `google-drive-setup.md`, `screens.md`, `current-state.md` updated.
+
 ## What's next
 
-Nothing planned yet. New milestones go here, starting with M16.
+New milestones go here, starting with M20.
