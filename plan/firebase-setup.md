@@ -25,8 +25,8 @@ The values you end up with (the Firebase web config and the reCAPTCHA site key) 
 
 App Check lets Firestore accept requests only from the real app.
 
-1. Open [console.cloud.google.com/security/recaptcha](https://console.cloud.google.com/security/recaptcha) with the Simple Financial App project selected (Google may call this page **Fraud Defense**). Not **Security Command Center**: that one needs an organization and isn't used here. Enable the reCAPTCHA Enterprise API if asked, then **Create key**: type **Website**, score-based (no checkbox challenge). Domains: `lalona.github.io` and `localhost`. Copy the **site key** (the key's ID).
-2. In the Firebase console, **Security → App Check → Apps**: register the web app with **reCAPTCHA Enterprise** and paste the site key.
+1. Open [console.cloud.google.com/security/recaptcha](https://console.cloud.google.com/security/recaptcha) with the Simple Financial App project selected (Google may call this page **Fraud Defense**). Not **Security Command Center**: that one needs an organization and isn't used here. Enable the reCAPTCHA Enterprise API if asked, then **Create key**: type **Website**, score-based (no checkbox challenge). Domain: `lalona.github.io` only (Google advises against `localhost` on a production key; local development uses the debug token in 4.4). Copy the **site key** (the key's ID).
+2. In the Firebase console, sidebar **Security → App Check** (or **All products → App Check**; click **Get started** the first time) → **Apps** tab: click the web app, choose **reCAPTCHA Enterprise**, paste the site key, keep the defaults (1 hour token, 0.5 threshold) and **Save**. If the Apps tab is empty, do step 2 first.
 3. **Don't enforce yet.** Once M17 is deployed and the App Check metrics show your requests as verified, open **App Check → APIs → Cloud Firestore → Enforce**.
 4. For local development, M17 uses App Check's debug provider: the first run prints a debug token in the browser console. Add it under **App Check → Apps → ⋮ → Manage debug tokens**.
 
