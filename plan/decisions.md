@@ -20,6 +20,8 @@ What has been decided for v1, and why. Domain rules live in the [domain spec](./
 | Sync (later) | Entry-level merge: devices upload new entries, others merge by ID | Possible because entries are append-only with UUIDv7 IDs; enables household sharing |
 | Reminders (v1) | In-app "due now" list when the app opens, plus optional calendar (.ics) export | A PWA can't schedule local notifications without a server. If real notifications become necessary, wrap the same app in **Capacitor** |
 | Native fallback | **Capacitor** (same web code inside an APK) | Built with the Android command-line tools; no Android Studio |
+| Feedback (M17–M19) | Problem reports, ideas and sync-access requests go from the app to **Firestore** (Firebase, Spark plan), protected by security rules and **App Check**. Users see the status and the developer's reply in the app. Diagnostic info is a device-local log with no amounts or names, sent only when the user agrees and shown before sending. Setup: [`firebase-setup.md`](./firebase-setup.md) | Replying to users and showing them a status needs somewhere to store both. Microsoft Forms on a personal account can't attach the log, caps each form at 200 responses and can't feed a List without Power Automate. Firebase needs no server of our own and is free at this size |
+| Sync access | Google Drive sync stays **invite-only** (the Google app stays in Testing). People request access from the app; the developer adds them as test users by hand | Google has no API for reading or changing the test-user list |
 
 Changed Dec 2, 2026: sync moved from OneDrive to Google Drive. Registering a Microsoft Entra app with a personal account was a blocker, and Google accounts are more common among the people likely to use the app.
 
