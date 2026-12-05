@@ -8,7 +8,8 @@ The values you end up with (the Firebase web config and the reCAPTCHA site key) 
 
 ## 1. Add Firebase to the existing project
 
-1. Go to [console.firebase.google.com](https://console.firebase.google.com) → **Create a project** → choose to add Firebase to an existing Google Cloud project, and pick **Simple Financial App** (the one from [`google-drive-setup.md`](./google-drive-setup.md)), so everything lives in one place.
+1. Go to [console.firebase.google.com](https://console.firebase.google.com), signed in with the account that owns the **Simple Financial App** Google Cloud project (the one from [`google-drive-setup.md`](./google-drive-setup.md)). The project isn't listed there yet: a Google Cloud project shows in the Firebase console only once Firebase has been added to it.
+   Click the button to create a project, but don't type a name. At the bottom of the page, click **Add Firebase to Google Cloud project** (sometimes "Already have a Google Cloud project?") and pick **Simple Financial App**. This can't be undone, and it doesn't affect the Drive sign-in in the same project.
 2. Turn **Google Analytics** off. The app doesn't use it.
 3. Leave the plan on **Spark** (no cost).
 
@@ -24,7 +25,7 @@ The values you end up with (the Firebase web config and the reCAPTCHA site key) 
 
 App Check lets Firestore accept requests only from the real app.
 
-1. In the Google Cloud console, open **Security → reCAPTCHA** and create a key: type **Website**, score-based (no checkbox challenge). Domains: `lalona.github.io` and `localhost`. Copy the **site key**.
+1. Open [console.cloud.google.com/security/recaptcha](https://console.cloud.google.com/security/recaptcha) with the Simple Financial App project selected (Google may call this page **Fraud Defense**). Not **Security Command Center**: that one needs an organization and isn't used here. Enable the reCAPTCHA Enterprise API if asked, then **Create key**: type **Website**, score-based (no checkbox challenge). Domains: `lalona.github.io` and `localhost`. Copy the **site key** (the key's ID).
 2. In the Firebase console, **Security → App Check → Apps**: register the web app with **reCAPTCHA Enterprise** and paste the site key.
 3. **Don't enforce yet.** Once M17 is deployed and the App Check metrics show your requests as verified, open **App Check → APIs → Cloud Firestore → Enforce**.
 4. For local development, M17 uses App Check's debug provider: the first run prints a debug token in the browser console. Add it under **App Check → Apps → ⋮ → Manage debug tokens**.
