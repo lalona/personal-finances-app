@@ -115,6 +115,15 @@ export async function getPayables(): Promise<Payable[]> {
   return [...dated, ...result.filter((p) => !p.nextDueDate)];
 }
 
+/**
+ * What Log expense pays when opened from a subsection's screen (`pay=` on Expense): its bill due
+ * soonest, else its first bill, else the subsection itself. Null when Expense can't pay it
+ * (spending money, Unassigned, Corrections). `payables` is `getPayables()`, soonest due first.
+ */
+export function payKeyForSubsection(payables: readonly Payable[], subsectionId: string): string | null {
+  return payables.find((p) => p.subsectionId === subsectionId)?.key ?? null;
+}
+
 export interface LogExpenseInput {
   subsectionId: string;
   lineItemId?: string | null;

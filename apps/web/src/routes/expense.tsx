@@ -44,6 +44,9 @@ export function ExpensePage() {
   const rates = usePlanningRates();
   const mains = useMainAccounts();
   const editId = params.get('edit');
+  // Opened from a subsection's screen: Back and Save return there (an in-app path only).
+  const fromParam = params.get('from');
+  const back = fromParam && /^\/subsections\/[^/]/.test(fromParam) ? fromParam : '/';
   const existing = useQuery({
     queryKey: ['entry', editId],
     queryFn: async () => (editId ? ((await getEntry(editId)) ?? null) : null),
@@ -56,7 +59,7 @@ export function ExpensePage() {
   if (payables.data.length === 0) {
     return (
       <Page>
-        <BackHeader to="/" title="Log expense" />
+        <BackHeader to={back} title="Log expense" />
         <p className="text-base text-muted-foreground">
           Add a subsection for your bills first. Everyday spends go in Spending · Log a spend.
         </p>
@@ -95,6 +98,7 @@ export function ExpensePage() {
       mains={mains.data}
       initialKey={editing?.key ?? asked?.key ?? payables.data[0]?.key ?? OTHER}
       editing={editing}
+      back={back}
     />
   );
 }
@@ -107,6 +111,7 @@ function ExpenseForm({
   mains,
   initialKey,
   editing,
+  back,
 }: {
   home: string;
   payables: Payable[];
@@ -116,6 +121,8 @@ function ExpenseForm({
   mains: Record<string, string>;
   initialKey: string;
   editing: Editing | null;
+  /** Where Back and Save go: Home, or the subsection it was opened from. */
+  back: string;
 }) {
   const navigate = useNavigate();
   const id = useId();
@@ -156,7 +163,7 @@ function ExpenseForm({
   const [cover, setCover] = useState(true);
   const [raise, setRaise] = useState(false);
   const [touched, setTouched] = useState(false);
-  const save = useSave(logExpense, { onSaved: () => navigate('/') });
+  const save = useSave(logExpense, { onSaved: () => navigate(back) });
   const saveEdit = useSave((input: Parameters<typeof editExpense>[1]) => editExpense(editing?.entryId ?? '', input), {
     onSaved: (newId) => navigate(`/history/${newId}`, { replace: true }),
   });
@@ -266,7 +273,7 @@ function ExpenseForm({
     <>
       <Page>
         <BackHeader
-          to={editing ? `/history/${editing.entryId}` : '/'}
+          to={editing ? `/history/${editing.entryId}` : back}
           title={editing ? 'Edit bill payment' : 'Log expense'}
         />
         {!editing && (
