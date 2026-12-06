@@ -8,3 +8,8 @@ playwright-report/
 .DS_Store
 .env*
 !.env.example
+
+# Firebase emulator logs
+firebase-debug.log
+firestore-debug.log
+ui-debug.log

@@ -6,6 +6,7 @@
 import { useSyncExternalStore } from 'react';
 import { onDataChange } from '@/db/client';
 import { setSyncAccountId } from '@/db/repo';
+import { record, recordError } from '@/lib/diagnostics';
 import { queryClient } from '@/lib/query-client';
 import { type ConflictChoice, hasLocalChanges, resolveConflict, type SyncResult, sync } from './engine';
 import { GoogleDriveProvider } from './google-drive';
@@ -94,6 +95,7 @@ async function refreshMeta() {
 
 /** Applies a result: after a download every screen re-reads the database. */
 async function apply(result: SyncResult) {
+  record('sync', result.status);
   if (result.status === 'downloaded') await queryClient.invalidateQueries();
   await refreshMeta();
   switch (result.status) {
@@ -134,6 +136,7 @@ export function syncNow(): Promise<void> {
         await apply(await sync(provider, localStore, options()));
       } while (again);
     } catch (error) {
+      recordError(error, 'sync');
       set({ status: 'error', error: error instanceof Error ? error.message : String(error) });
     } finally {
       running = null;

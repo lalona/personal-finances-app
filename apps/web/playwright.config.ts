@@ -15,7 +15,9 @@ export default defineConfig({
   },
   projects: [{ name: 'phone', use: { ...devices['Pixel 7'] } }],
   webServer: {
+    // VITE_E2E: the fake feedback sender (tests never call real Firebase) and the crash test route.
     command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+    env: { ...(process.env as Record<string, string>), VITE_E2E: '1' },
     url: 'http://localhost:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

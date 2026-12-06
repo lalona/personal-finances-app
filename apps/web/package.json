@@ -25,6 +25,7 @@
     "clsx": "^2.1.1",
     "cn": "^0.5.2",
     "drizzle-orm": "^0.45.4",
+    "firebase": "^13.4.0",
     "lucide-react": "^1.85.0",
     "radix-ui": "^1.8.1",
     "react": "^19.3.1",

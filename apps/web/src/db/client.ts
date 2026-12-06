@@ -4,6 +4,7 @@
  * TanStack Query around functions that use `db`.
  */
 import { drizzle } from 'drizzle-orm/sqlite-proxy';
+import { record, recordError } from '@/lib/diagnostics';
 import type { OpenResult, Request, WorkerReply } from './protocol';
 import * as schema from './schema';
 
@@ -11,6 +12,8 @@ const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'modu
 
 let nextId = 1;
 const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+
+worker.onerror = (event) => recordError(event.error ?? event.message, 'database worker');
 
 worker.onmessage = (event: MessageEvent<WorkerReply>) => {
   const reply = event.data;
@@ -47,7 +50,18 @@ function changed(sqls: string[]) {
 
 /** Opens the database and applies pending migrations. Safe to call more than once. */
 export function openDatabase(): Promise<OpenResult> {
-  opened ??= call<OpenResult>({ type: 'open' });
+  opened ??= call<OpenResult>({ type: 'open' }).then(
+    (result) => {
+      if (result.appliedMigrations.length > 0) {
+        record('migration', `ran ${result.appliedMigrations.join(', ')} → version ${result.schemaVersion}`);
+      }
+      return result;
+    },
+    (error: unknown) => {
+      recordError(error, 'opening the database');
+      throw error;
+    },
+  );
   return opened;
 }
 
@@ -77,6 +91,12 @@ export const db = drizzle(
 export async function replaceDatabase(bytes: Uint8Array): Promise<OpenResult> {
   await openDatabase();
   const result = await call<OpenResult>({ type: 'replace', bytes });
+  if (result.appliedMigrations.length > 0) {
+    record(
+      'migration',
+      `ran ${result.appliedMigrations.join(', ')} on a replaced copy → version ${result.schemaVersion}`,
+    );
+  }
   opened = Promise.resolve(result);
   return result;
 }

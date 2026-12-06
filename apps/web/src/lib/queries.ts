@@ -2,7 +2,7 @@
  * TanStack Query hooks around the repositories. All data is local, so after any write the
  * whole cache is invalidated: every screen re-reads what it shows from the database.
  */
-import { addDays, today } from '@sfa/core';
+import { addDays, routePattern, today } from '@sfa/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   getAccounts,
@@ -31,6 +31,7 @@ import {
   listSpendingCategories,
   listSubsections,
 } from '@/db/repo';
+import { record } from '@/lib/diagnostics';
 
 export const useHousehold = () =>
   useQuery({ queryKey: ['household'], queryFn: async () => (await getHousehold()) ?? null });
@@ -89,6 +90,9 @@ export const useSpending = (currency: string | undefined) =>
  * A write: runs `fn`, then refreshes every query. `onSaved` runs once the refreshed data is in,
  * so it can navigate to a screen that depends on what was just written.
  */
+/** The screen a save was made on, as a pattern (the log names saves by screen). */
+const currentRoute = () => routePattern(window.location.hash.replace(/^#/, '') || '/');
+
 export function useSave<TInput, TResult>(
   fn: (input: TInput) => Promise<TResult>,
   options: { onSaved?: (result: TResult, input: TInput) => void } = {},
@@ -97,8 +101,11 @@ export function useSave<TInput, TResult>(
   return useMutation({
     mutationFn: fn,
     onSuccess: async (result, input) => {
+      record('save', `${currentRoute()} ok`);
       await queryClient.invalidateQueries();
       options.onSaved?.(result, input);
     },
+    // Only the kind of error: repository messages can name subsections and amounts.
+    onError: (error) => record('save', `${currentRoute()} failed (${error instanceof Error ? error.name : 'error'})`),
   });
 }
