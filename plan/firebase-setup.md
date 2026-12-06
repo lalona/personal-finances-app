@@ -2,7 +2,15 @@
 
 Dec 5, 2026 · @lalona
 
-A one-time setup so the app can send problem reports and ideas to Firestore (M17), and so the developer can triage them (M18). It stays on Firebase's free Spark plan: no billing account. Do steps 1–4 and 6–7 before M17, and step 5 before M18.
+A one-time setup so the app can send problem reports and ideas to Firestore (M17), and so the developer can triage them (M18). It stays on Firebase's free Spark plan: no billing account.
+
+**In what order:**
+
+1. **Before M17 is built:** steps 1, 2, 3, 4.1, 4.2 and 7.
+2. **Once the M17 pull request exists** (it adds the rules): step 6, deploy the rules. Until then Firestore refuses every report.
+3. **To send reports from `npm run dev`:** step 4.4, the debug token. Only needed once App Check is enforced.
+4. **After M17 is merged and deployed:** step 4.3, enforce App Check, once its metrics show the live app's requests as verified.
+5. **Before M18:** step 5.
 
 The values you end up with (the Firebase web config and the reCAPTCHA site key) are public: they ship inside the app. What protects the data is the security rules and App Check, not keeping these values secret.
 
