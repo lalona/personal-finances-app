@@ -2,7 +2,7 @@
 
 Dec 1, 2026 · @lalona
 
-**Status: v1 complete (M0–M6 merged, Dec 3, 2026); M7–M15 merged; M16–M19 planned (Dec 5, 2026).** What the app does today, and where it differs from these plans, is in [`current-state.md`](./current-state.md).
+**Status: v1 complete (M0–M6 merged, Dec 3, 2026); M7–M16 merged; M17 built (Dec 6, 2026); M18–M19 planned.** What the app does today, and where it differs from these plans, is in [`current-state.md`](./current-state.md).
 
 v1 is built in milestones, one branch and one pull request each, in order. Each one leaves the app working and deployable. A milestone is done when everything under "Done when" is true and `npm run check` and `npm run e2e` pass.
 
@@ -334,7 +334,7 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Log expense opens the payable `payKeyForSubsection` picks from the payables list: the bill due soonest, else the first bill (by creation), else the subsection itself. It isn't shown for spending money, Unassigned or Corrections (they aren't payables).
 - `from` is the subsection screen's own path (`/subsections/:id` or `/subsections/:id/bills`). Expense accepts only paths under `/subsections/` and falls back to Home. Editing a payment from History still returns to History.
 
-## M17. Report a problem or suggest an idea
+## M17. Report a problem or suggest an idea ✅
 
 **Goal:** people can report a problem or suggest an idea from inside the app, with the diagnostic info attached when they agree, and later see its status and the developer's reply. Reports go to Firebase (Firestore); there is still no server of our own.
 
@@ -372,6 +372,17 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Rules tests with `@firebase/rules-unit-testing` against the Firestore emulator (`npm run test:rules`, run in CI): a valid report is created; extra fields, oversized fields, a wrong `createdAt`, reads, lists, updates and deletes are refused; `reportStatus` get works, list and writes are refused.
 - Playwright: report a problem with diagnostic info → My reports shows it as Received; suggest an idea with no email; offline → "Waiting to send" → sent after going online; a thrown error shows the crash screen with Report this problem.
 - `decisions.md` (Feedback row), `screens.md`, `current-state.md` updated; screenshots of the form, My reports and the crash screen in `plan/mockups`.
+
+**Decided while building:**
+- **`firebase/firestore/lite` works with App Check:** it sends the `x-firebase-appcheck` header when App Check is initialized on the same app. The sender chunk (`firebase-*.js`) is 127 kB, 42 kB gzipped, loaded only when sending or checking statuses; the launch bundle doesn't grow by it. In development the debug provider is turned on (`FIREBASE_APPCHECK_DEBUG_TOKEN`).
+- **The e2e build picks the fake sender with `VITE_E2E=1`**, set by Playwright's `webServer`. It keeps reports and statuses in `localStorage`; tests set a status by writing `sfa-fake-feedback-status`. The same flag adds the test-only route `/#/e2e/crash`, a screen that throws.
+- **Saves are logged by screen, not by name:** `useSave` records `save /accounts/:id/correct ok` or `failed (ErrorName)`. Repository error messages can contain names and amounts, so only the error's name is kept. Other errors are kept as a redacted message and three stack lines. Redaction drops quoted text, emails, UUIDs, URL queries and numbers that look like money (decimals, thousands separators, a currency sign or code, four digits or more); dotted versions (`0.1.0`) and small integers stay.
+- **The platform line** reads "Chrome 131 on Android · installed · 412 px wide · sync off" (`describePlatform`). Browser and OS come from the user agent; there is no fingerprinting beyond that.
+- **My reports and the queue live in `localStorage` (`sfa-my-reports`)**, not SQLite: they belong to the device, not the household, so they're not synced or backed up. A waiting report keeps its full text until it's sent; a sent one keeps only ID, type, title and dates.
+- **Retries and the create-only rules:** a send that fails with a network error counts as an attempt. If a later retry is refused, an earlier attempt must have created the document (the rules allow create only, and the ID is fixed), so the report counts as sent. A report refused on its first attempt shows as "Not sent" and isn't retried.
+- **Sending works offline:** TanStack Query pauses mutations and queries while the browser is offline, so the send and My reports use `networkMode: 'always'`. The sender isn't loaded while offline, and a load that takes over 10 seconds counts as offline. Waiting reports are sent at start-up and on the `online` event.
+- **The feedback screens sit outside the database gate,** so a problem can be reported when the database won't open. The database version is read when Send is pressed, waiting up to 3 seconds for the database, else null.
+- **The crash screen** is the router's `errorElement` on a new root route, and also the database gate's error (title "Your data couldn't be opened"). It shows the redacted error and offers **Report this problem** (pre-fills the title and description), **Copy diagnostic info** (falls back to showing the text when the clipboard is refused) and **Restart the app**.
 
 ## M18. Triage page for reports
 

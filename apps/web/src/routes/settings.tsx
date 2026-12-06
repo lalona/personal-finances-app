@@ -25,6 +25,7 @@ import {
   setKeptIn,
   updateHousehold,
 } from '@/db/repo';
+import { feedbackEnabled } from '@/feedback';
 import { downloadBackup, exportCalendar, restoreBackup, saveBackup } from '@/lib/backup';
 import { CURRENCIES, fileSize, syncedAgo, WEEKDAYS } from '@/lib/format';
 import { useAccounts, useCategories, useHousehold, usePlanningRates, usePoolMains, useSave } from '@/lib/queries';
@@ -50,6 +51,7 @@ export function SettingsPage() {
       {h && <MainAccountsSection />}
       {h && <CategoriesSection />}
       <DataSection home={h?.homeCurrency ?? 'USD'} hasHousehold={!!h} />
+      {feedbackEnabled && <HelpSection />}
       <AboutSection />
     </Page>
   );
@@ -685,6 +687,37 @@ function RestoreDialog({ onClose, onRestored }: { onClose: () => void; onRestore
         </Field>
       </form>
     </FormDialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Help and feedback (M17)
+
+function HelpSection() {
+  const navigate = useNavigate();
+  return (
+    <section aria-labelledby="help" className="flex flex-col gap-3">
+      <SectionTitle id="help">Help and feedback</SectionTitle>
+      <List>
+        <li>
+          <ActionRow
+            title="Report a problem"
+            detail="Something wrong or confusing"
+            onClick={() => navigate('/feedback/new?type=problem')}
+          />
+        </li>
+        <li>
+          <ActionRow
+            title="Suggest an idea"
+            detail="Something you'd like the app to do"
+            onClick={() => navigate('/feedback/new?type=idea')}
+          />
+        </li>
+        <li>
+          <ActionRow title="My reports" detail="Status and replies" onClick={() => navigate('/feedback')} />
+        </li>
+      </List>
+    </section>
   );
 }
 

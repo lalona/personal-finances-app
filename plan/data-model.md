@@ -502,6 +502,14 @@ The allocation creates a `pending_move`: Emergency fund, Checking → Savings, $
 
 Checking: subsection lines held there −62.50 = location line −62.50; the same for Savings. Emergency fund's total doesn't change.
 
+## Outside the database: feedback (M17)
+
+Problem reports and ideas never touch SQLite. They go to Firestore, and the device keeps its own list in `localStorage`.
+
+- **`reports/{id}`** (Firestore, write-only for the app): `type` (`problem` | `idea`), `title` (≤ 120), `body` (≤ 5,000), `contactEmail` (or null, ≤ 254), `appVersion` (≤ 40), `dbVersion` (`user_version`, or null), `platform` (≤ 300), `diagnostics` (or null, ≤ 16,384), `createdAt` (server time). The ID is the report's UUIDv7 from `newId()`. The shape and limits live in `packages/core/src/report.ts` and are enforced again by `firebase/firestore.rules`.
+- **`reportStatus/{id}`** (Firestore, read by ID only; the developer writes it): `status` (`received` | `in_progress` | `resolved` | `wont_do`), `reply` (or null, ≤ 2,000), `updatedAt`. No document means Received.
+- **On the device** (`localStorage`, not synced, not in backups): `sfa-my-reports` (ID, type, title, created and sent times; the full report only while it waits), and `sfa-diagnostics` (the last 100 redacted events).
+
 ## Design calls
 
 These go beyond the spec. All are confirmed.

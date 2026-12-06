@@ -112,3 +112,14 @@ These change existing screens. Their images are screenshots of the built app, ta
 | [MoveBetween](./mockups/MoveBetween.png) | `/subsections/move?account=&subsection=&from=&to=&amount=` | M15 | **Add or remove money**: In account, From, Swap, To, amount, note; preview of both sides and of weekly spending. Opened from a subsection's screen, the group sheet, and the pool rows on an account (Corrections pre-fills what clears it) |
 | [EditGroup](./mockups/EditGroup.png) | sheet over `/accounts/:id` | M12 | Rename, or **Remove group** (its subsections are listed on their own again) |
 | Settings (no new mockup) | `/settings` | — | **Download a backup**: saves the `.sqlite` file straight to downloads, next to "Save a backup" (share sheet) |
+
+## Help and feedback (M17)
+
+These screens work without the database (they sit outside the database gate). Hidden when the build has no Firebase configuration.
+
+| Screen | Route | Milestone | Notes |
+|---|---|---|---|
+| Settings (no new mockup) | `/settings` | M17 | **Help and feedback**: Report a problem, Suggest an idea, My reports |
+| [FeedbackReport](./mockups/FeedbackReport.png) | `/feedback/new?type=problem\|idea` | M17 | Title, **What happened?** / **What would you like?**, Email (optional), **Include diagnostic info** (on for problems), **See what's included** with the exact text, "Sent to the app's developer…" above Send |
+| [FeedbackMyReports](./mockups/FeedbackMyReports.png) | `/feedback` | M17 | "Reports sent from this device": title, type and date, status (Waiting to send, Not sent, Received, In progress, Resolved, Won't do) and the developer's reply |
+| [CrashScreen](./mockups/CrashScreen.png) | any route that throws; the database gate's error | M17 | "Something went wrong" (or "Your data couldn't be opened"), the redacted error, **Report this problem**, **Copy diagnostic info**, **Restart the app** |

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
+import { CrashScreen } from '@/components/crash-screen';
 import { openDatabase } from '@/db/client';
 
 export const databaseQueryKey = ['database'] as const;
@@ -16,10 +17,12 @@ export function DatabaseGate({ children }: { children: ReactNode }) {
   }
   if (error) {
     return (
-      <div role="alert" className="m-5 rounded-xl border border-destructive/30 bg-card p-4 text-sm">
-        <p className="font-semibold text-destructive">Your data couldn't be opened.</p>
-        <p className="mt-1 text-muted-foreground">{error.message}</p>
-      </div>
+      <CrashScreen
+        error={error}
+        where="opening the database"
+        title="Your data couldn't be opened"
+        message="The app couldn't open the data on this device. Restarting often helps; if it doesn't, report the problem."
+      />
     );
   }
   return (

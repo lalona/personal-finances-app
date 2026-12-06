@@ -20,11 +20,14 @@
     "format": "biome check --write .",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "check": "npm run lint && npm run typecheck && npm test",
-    "db:generate": "npm run db:generate -w @sfa/web"
+    "db:generate": "npm run db:generate -w @sfa/web",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-sfa \"vitest run --config vitest.rules.config.ts\""
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@types/node": "^26.6.11",
+    "firebase-tools": "^15.38.1",
     "typescript": "^7.0.2",
     "vitest": "^5.1.2"
   }

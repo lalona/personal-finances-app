@@ -49,6 +49,7 @@ Community contributions are welcome but not a goal, and monetization isn't plann
 | Lint and format | **Biome** |
 | Tests | **Vitest** for the domain module; **Playwright** for the main flows (allocate, log an expense, reconcile) |
 | CI / deploy | GitHub Actions: tests on every push, deploy to Pages from `main` |
+| Feedback | Problem reports and ideas go to **Firestore** (Firebase Spark plan, no server of our own) through a `FeedbackSender` interface; `firebase/firestore/lite` + App Check (reCAPTCHA Enterprise), loaded only when sending. Security rules in `firebase/firestore.rules`, tested against the emulator in CI. A diagnostic log in `localStorage`, redacted when recorded, is attached only when the user agrees (M17) |
 
 ## Code structure
 
@@ -77,6 +78,7 @@ Decisions taken in the milestone PRs (each roadmap milestone lists its own under
 - "Where is your money?" only needs each subsection's split to add up; account differences become Unassigned's share there, shown as "Not sorted yet" (M10).
 - Groups of subsections are per account and only for seeing a total; they never touch the ledger. Whether a group is open is device-local browser storage, so it doesn't trigger a sync (M12). A group can fill "Whose money" on Move money in proportion to each subsection's money in the paying account, capped at the group's total; the entry is still one line per subsection (M13). A balance can be corrected without calling it spending: the difference goes to a per-currency Corrections pool, as an adjustment tied to a count (M14). Money moves between any two subsections or pools inside one account as an allocation held in that account (M15).
 - A screen that redirects while rendering must not do so after its own save: the refetch can re-render it before the navigation away commits (M16, Allocate → Close week).
+- Feedback and the diagnostic log are device data in `localStorage`, never in SQLite. Reports wait on the device when they can't be sent. A refused retry after a network error counts as sent, because the rules allow create only. Screens that must work offline set `networkMode: 'always'` (M17).
 
 See [`current-state.md`](./current-state.md) for the full list and for where the code differs from the specs.
 

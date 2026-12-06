@@ -24,9 +24,10 @@ This page describes the app as the code works today, not as the plan describes i
 16. [Backup and restore](#backup-and-restore)
 17. [Google Drive sync](#google-drive-sync)
 18. [PWA and offline](#pwa-and-offline)
-19. [Database tables and migrations](#database-tables-and-migrations)
-20. [Known gaps and bugs](#known-gaps-and-bugs)
-21. [Decisions made during development](#decisions-made-during-development)
+19. [Help and feedback](#help-and-feedback)
+20. [Database tables and migrations](#database-tables-and-migrations)
+21. [Known gaps and bugs](#known-gaps-and-bugs)
+22. [Decisions made during development](#decisions-made-during-development)
 
 Every write goes through a repository in `db/repo`. The repository builds entries with the core builders (`packages/core/src/ledger.ts`), places them in accounts (`loadPlacer` in `db/repo/places.ts`, see [Where the money sits](#where-the-money-sits)), checks them with `validateEntry` and `checkLineTargets` (`db/repo/entries.ts`), and writes them in one `transaction` (`writeEntries`). Screens read through TanStack Query with `staleTime: Infinity`. After every write, `useSave` invalidates all queries.
 
@@ -331,6 +332,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - **Calendar (.ics) export:** `exportCalendar` in `lib/backup.ts`, `getDueDates` in `db/repo/calendar.ts`, `buildCalendar` in `packages/core/src/ics.ts`.
 - **Google Drive sync:** connect, sync now, disconnect. This section is hidden when `VITE_GOOGLE_CLIENT_ID` isn't set.
 - **Storage status:** the database size, and "Protected" or "Not protected" (`navigator.storage.persisted`), or "Not saved" when it runs in memory only.
+- **Help and feedback:** Report a problem, Suggest an idea, My reports. Hidden when the build has no Firebase configuration (`feedbackEnabled`). See [Help and feedback](#help-and-feedback).
 - **About:** the version (`__APP_VERSION__`).
 
 **Rules applied:** the calendar lists each income source's next payday, plus every bill with a next due date. Each repeats on its cadence; monthly dates after the 28th use `BYMONTHDAY=28,…,day;BYSETPOS=-1`, so they fall on the last day of shorter months (`repeatRule`).
@@ -391,12 +393,30 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 **Rules applied:**
 - Workbox precaches `js, css, html, svg, wasm, woff2` up to 5 MB, so the SQLite WebAssembly works offline.
 - At start-up, `main.tsx` asks for persistent storage (`navigator.storage.persist()`). The data lives in OPFS through `opfs-sahpool` in a worker (`db/worker.ts`). Worker requests run one at a time.
-- `components/database-gate.tsx` opens the database (running migrations) before any screen renders, and shows the error when it can't.
+- `components/database-gate.tsx` opens the database (running migrations) before any screen renders, and shows the crash screen when it can't.
 - When the browser can't persist data (no OPFS), the database runs in memory only. Settings then shows "Memory only: this browser can't save data".
 
 **Missing, partial or different:**
 - Only an SVG icon. Some platforms (older iOS) want PNG icons for the home screen.
 - No reminders outside the app. "Due now" shows only when the app is open; the .ics export is the only reminder outside it (as `decisions.md` intended).
+
+## Help and feedback
+
+**What the user can do:**
+- **Report a problem or suggest an idea** (`routes/feedback/report-form.tsx`, `/feedback/new?type=problem|idea`): title, description, optional email, and **Include diagnostic info** (on for problems, off for ideas). **See what's included** shows exactly what's sent: the always-sent line (app version, database version, platform) and the diagnostic log.
+- **My reports** (`routes/feedback/my-reports.tsx`, `/feedback`): the reports sent from this device, with status and reply, read when the screen opens.
+- **Crash screen** (`components/crash-screen.tsx`): shown when a screen throws (the router's `errorElement`) or the database can't be opened. Report this problem (pre-filled), Copy diagnostic info, Restart the app.
+
+**Rules applied:**
+- Sending goes through `FeedbackSender` (`feedback/sender.ts`): Firestore in the app (`feedback/firebase.ts`, `firebase/firestore/lite` with App Check, loaded with `import()` on first use), a fake in the e2e build (`feedback/fake.ts`, `VITE_E2E=1`). `feedback/index.ts` picks one; with neither configured, feedback is off.
+- The queue (`feedback/queue.ts`) saves each report on the device first, then sends it. Reports that couldn't be sent are retried at start-up and on the `online` event. A report refused by the server shows as Not sent; a refusal after a network error counts as sent (the rules allow create only).
+- The diagnostic log (`lib/diagnostics.ts`, formatting and redaction in `packages/core/src/diagnostics.ts`): app start, route patterns, saves by screen with ok or the error's name, sync results, migrations, uncaught errors and worker errors. Redacted when recorded; capped at 16 KB when sent, oldest events dropped first.
+- The feedback screens sit outside the database gate, so they work when the database won't open.
+- Firestore rules (`firebase/firestore.rules`): reports are create-only with exact fields and sizes; statuses can be read by ID only. Tested against the emulator (`npm run test:rules`, CI job `rules`).
+
+**Missing, partial or different:**
+- The real Firebase sender isn't covered by automated tests (the rules are). Like Google sign-in, it's tested by hand.
+- Reports sent from another device aren't listed: My reports is per device.
 
 ## Database tables and migrations
 
@@ -448,7 +468,7 @@ M7 fixed the earlier items 1–6, 8 and 9: edits and undos counting in the wrong
 2. **`observed` exchange rates are never written.** The column value exists, but real rates live only on entry lines.
 3. **`arrival` does nothing** beyond a description.
 4. **Monthly reviews of past months use today's plan** (the plan isn't versioned).
-5. **Real Google sign-in isn't covered by automated tests.**
+5. **Real Google sign-in and the real Firebase sender aren't covered by automated tests.**
 6. **Only an SVG app icon.**
 7. **Archived accounts can't be seen or unarchived.**
 8. **Editing a bill can't change its cover or raise its estimate**; undo and log it again instead.
