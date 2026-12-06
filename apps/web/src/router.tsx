@@ -1,4 +1,5 @@
 import { createHashRouter } from 'react-router';
+import { RouteCrashScreen } from './components/crash-screen';
 import { RequireHousehold } from './components/require-household';
 import { AccountDetailPage } from './routes/accounts/account-detail';
 import { AccountsPage } from './routes/accounts/accounts';
@@ -8,8 +9,10 @@ import { NewAccountPage } from './routes/accounts/new-account';
 import { ResolveGapPage } from './routes/accounts/resolve-gap';
 import { AllocatePage } from './routes/allocate/allocate';
 import { CloseWeekPage } from './routes/allocate/close-week';
-import { AppLayout } from './routes/app-layout';
+import { AppLayout, PlainLayout } from './routes/app-layout';
 import { ExpensePage } from './routes/expense';
+import { MyReportsPage } from './routes/feedback/my-reports';
+import { ReportFormPage } from './routes/feedback/report-form';
 import { EntryDetailPage } from './routes/history/entry-detail';
 import { HistoryPage } from './routes/history/history';
 import { ReviewPage } from './routes/history/review';
@@ -45,54 +48,73 @@ import { UnassignedPage } from './routes/unassigned';
  */
 export const router = createHashRouter([
   {
-    element: <AppLayout />,
+    // Any screen that throws shows the crash screen (M17).
+    errorElement: <RouteCrashScreen />,
     children: [
-      { path: 'settings', element: <SettingsPage /> },
-      { path: 'setup/basics', element: <SetupBasicsPage /> },
       {
-        element: <RequireHousehold />,
+        element: <PlainLayout />,
         children: [
-          { index: true, element: <HomePage /> },
-          { path: 'setup/accounts', element: <SetupAccountsPage /> },
-          { path: 'setup/subsections', element: <SetupSubsectionsPage /> },
-          { path: 'setup/balances', element: <StartingBalancesPage /> },
-          { path: 'income', element: <IncomeSourcesPage /> },
-          { path: 'income/new', element: <NewIncomePage /> },
-          { path: 'income/unexpected', element: <LogUnexpectedPage /> },
-          { path: 'income/:id', element: <EditIncomePage /> },
-          { path: 'subsections', element: <SubsectionsPage /> },
-          { path: 'subsections/new', element: <NewSubsectionPage /> },
-          { path: 'subsections/move', element: <MoveBetweenPage /> },
-          { path: 'subsections/:id', element: <SubsectionPage /> },
-          { path: 'subsections/:id/bills', element: <SubsectionPage bills /> },
-          { path: 'subsections/:id/edit', element: <EditSubsectionPage /> },
-          { path: 'subsections/:id/bills/new', element: <NewLineItemPage /> },
-          { path: 'subsections/:id/bills/:lineItemId', element: <EditLineItemPage /> },
-          { path: 'accounts', element: <AccountsPage /> },
-          { path: 'accounts/new', element: <NewAccountPage /> },
-          { path: 'accounts/:id', element: <AccountDetailPage /> },
-          { path: 'accounts/:id/edit', element: <EditAccountPage /> },
-          { path: 'accounts/:id/correct', element: <CorrectBalancePage /> },
-          { path: 'accounts/:locationId/resolve', element: <ResolveGapPage /> },
-          { path: 'allocate/:incomeSourceId', element: <AllocatePage /> },
-          { path: 'allocate/:incomeSourceId/close-week', element: <CloseWeekPage /> },
-          { path: 'spending', element: <SpendingPage /> },
-          { path: 'spending/log', element: <LogSpendPage /> },
-          { path: 'spending/log/:entryId', element: <LogSpendPage /> },
-          { path: 'expense', element: <ExpensePage /> },
-          { path: 'unassigned', element: <UnassignedPage /> },
-          { path: 'reconcile', element: <ReconcilePage /> },
-          { path: 'move', element: <MoveMoneyPage /> },
-          { path: 'placement', element: <PlacementPage /> },
-          { path: 'loans', element: <LoansPage /> },
-          { path: 'loans/new', element: <NewLoanPage /> },
-          { path: 'loans/:id/repay', element: <RepayLoanPage /> },
-          { path: 'history', element: <HistoryPage /> },
-          { path: 'history/:entryId', element: <EntryDetailPage /> },
-          { path: 'review/:month', element: <ReviewPage /> },
+          { path: 'feedback', element: <MyReportsPage /> },
+          { path: 'feedback/new', element: <ReportFormPage /> },
+          // The e2e build only: a screen that throws, to test the crash screen.
+          ...(import.meta.env.VITE_E2E === '1' ? [{ path: 'e2e/crash', element: <ThrowWhileRendering /> }] : []),
         ],
       },
-      { path: '*', element: <NotFoundPage /> },
+      {
+        element: <AppLayout />,
+        children: [
+          { path: 'settings', element: <SettingsPage /> },
+          { path: 'setup/basics', element: <SetupBasicsPage /> },
+          {
+            element: <RequireHousehold />,
+            children: [
+              { index: true, element: <HomePage /> },
+              { path: 'setup/accounts', element: <SetupAccountsPage /> },
+              { path: 'setup/subsections', element: <SetupSubsectionsPage /> },
+              { path: 'setup/balances', element: <StartingBalancesPage /> },
+              { path: 'income', element: <IncomeSourcesPage /> },
+              { path: 'income/new', element: <NewIncomePage /> },
+              { path: 'income/unexpected', element: <LogUnexpectedPage /> },
+              { path: 'income/:id', element: <EditIncomePage /> },
+              { path: 'subsections', element: <SubsectionsPage /> },
+              { path: 'subsections/new', element: <NewSubsectionPage /> },
+              { path: 'subsections/move', element: <MoveBetweenPage /> },
+              { path: 'subsections/:id', element: <SubsectionPage /> },
+              { path: 'subsections/:id/bills', element: <SubsectionPage bills /> },
+              { path: 'subsections/:id/edit', element: <EditSubsectionPage /> },
+              { path: 'subsections/:id/bills/new', element: <NewLineItemPage /> },
+              { path: 'subsections/:id/bills/:lineItemId', element: <EditLineItemPage /> },
+              { path: 'accounts', element: <AccountsPage /> },
+              { path: 'accounts/new', element: <NewAccountPage /> },
+              { path: 'accounts/:id', element: <AccountDetailPage /> },
+              { path: 'accounts/:id/edit', element: <EditAccountPage /> },
+              { path: 'accounts/:id/correct', element: <CorrectBalancePage /> },
+              { path: 'accounts/:locationId/resolve', element: <ResolveGapPage /> },
+              { path: 'allocate/:incomeSourceId', element: <AllocatePage /> },
+              { path: 'allocate/:incomeSourceId/close-week', element: <CloseWeekPage /> },
+              { path: 'spending', element: <SpendingPage /> },
+              { path: 'spending/log', element: <LogSpendPage /> },
+              { path: 'spending/log/:entryId', element: <LogSpendPage /> },
+              { path: 'expense', element: <ExpensePage /> },
+              { path: 'unassigned', element: <UnassignedPage /> },
+              { path: 'reconcile', element: <ReconcilePage /> },
+              { path: 'move', element: <MoveMoneyPage /> },
+              { path: 'placement', element: <PlacementPage /> },
+              { path: 'loans', element: <LoansPage /> },
+              { path: 'loans/new', element: <NewLoanPage /> },
+              { path: 'loans/:id/repay', element: <RepayLoanPage /> },
+              { path: 'history', element: <HistoryPage /> },
+              { path: 'history/:entryId', element: <EntryDetailPage /> },
+              { path: 'review/:month', element: <ReviewPage /> },
+            ],
+          },
+          { path: '*', element: <NotFoundPage /> },
+        ],
+      },
     ],
   },
 ]);
+
+function ThrowWhileRendering(): never {
+  throw new Error('Test crash for the crash screen');
+}

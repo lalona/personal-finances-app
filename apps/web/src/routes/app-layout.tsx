@@ -15,3 +15,15 @@ export function AppLayout() {
     </div>
   );
 }
+
+/**
+ * Screens that must work even when the database can't be opened (reporting a problem about it):
+ * the same column, without the database gate.
+ */
+export function PlainLayout() {
+  return (
+    <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">
+      <Outlet />
+    </div>
+  );
+}
