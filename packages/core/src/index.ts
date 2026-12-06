@@ -1,6 +1,7 @@
 export * from './allocate';
 export * from './card';
 export * from './date';
+export * from './diagnostics';
 export * from './groups';
 export * from './ics';
 export * from './id';
@@ -11,4 +12,5 @@ export * from './money';
 export * from './placement';
 export * from './plan';
 export * from './rate';
+export * from './report';
 export * from './spending';
