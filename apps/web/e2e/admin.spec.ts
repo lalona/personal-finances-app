@@ -59,6 +59,8 @@ test('answers a report on the triage page; My reports shows the answer', async (
   await expect(page.getByLabel('Status')).toHaveValue('resolved');
 
   await page.getByRole('link', { name: 'Back to reports' }).click();
+  // Wait for the list: until it shows, "Status" is still the report's own select.
+  await expect(page.getByRole('heading', { name: 'Reports', level: 1 })).toBeVisible();
   await page.getByLabel('Status').selectOption('resolved');
   await expect(reports.getByRole('link')).toHaveCount(1);
 
