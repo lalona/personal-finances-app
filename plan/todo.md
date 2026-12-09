@@ -1,0 +1,26 @@
+# To-do
+
+Every open to-do for the project, in one place: manual setup steps, follow-ups and small chores. Milestones stay in [`roadmap.md`](./roadmap.md); this file is for everything that isn't a milestone.
+
+Add new items here, not in other docs or code comments. When one is done, tick it and add the date, or delete it if there's nothing worth keeping.
+
+## Open
+
+### Firebase (M17)
+
+- [ ] **Enforce App Check for Cloud Firestore** ([`firebase-setup.md`](./firebase-setup.md), step 4.3). Firebase console → **App Check → APIs → Cloud Firestore → Enforce**. Wait until the metrics show the live site's requests as verified. The live app already sends valid tokens: checked on Dec 9, 2026, the token exchange returns 200 and Firestore writes carry `x-firebase-appcheck`. Afterwards, send one report from the live site and one from `npm run dev`; both should reach Firestore.
+- [ ] **Register the App Check debug token for local development** (step 4.4), before or right after enforcing. Run `npm run dev`, copy the `App Check debug token: …` line from the browser console, then **App Check → Apps → ⋮ → Manage debug tokens → Add**. Without it, `npm run dev` can't send reports once App Check is enforced.
+
+### Before M18
+
+- [ ] **Turn on Google sign-in in Firebase Auth** ([`firebase-setup.md`](./firebase-setup.md), step 5). Confirm with Claude before M18 starts.
+
+### Chores
+
+- [ ] **Update the GitHub Actions that run on Node 20** (`actions/checkout@v4`, `actions/setup-node@v4`, `actions/configure-pages@v5`). GitHub warns they're deprecated and forces them onto Node 24.
+- [ ] **Remove the unused `defaultTransferParts` import** in `apps/web/src/db/repo/allocate.ts` (Biome warning).
+
+## Done
+
+- [x] Re-enable GitHub Pages after the repository went private, then public again (Dec 9, 2026). Deploys had failed since PR #31.
+- [x] Deploy the Firestore security rules (`firebase-setup.md`, step 6), Dec 6, 2026.

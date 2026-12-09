@@ -8,6 +8,7 @@ A manual, multi-currency personal finance planner. Installable PWA, local SQLite
 2. `plan/Personal Finance App — Domain Spec.md`, `plan/data-model.md`, `plan/weekly-spending.md`: the rules and the tables. These are the source of truth. `plan/current-state.md` describes what is built today, screen by screen, with the code behind it.
 3. `plan/screens.md` and `plan/mockups/*.png`: every screen with its route. Look at the mockup before building a screen.
 4. `plan/decisions.md`: platform and stack decisions. Don't change them without asking.
+5. `plan/todo.md`: every open to-do that isn't a milestone (manual setup steps, follow-ups, chores). **Keep all to-dos in this one file.** Add new ones there, not in other docs or code comments, and tick them off in the PR that does them.
 
 If the docs are ambiguous or contradict each other, ask rather than guess, and update the doc in the same PR once decided.
 
