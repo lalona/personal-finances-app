@@ -5,23 +5,24 @@
  */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { EMAIL_PATTERN, newId, REPORT_LIMITS, type ReportPayload, type ReportType } from '@sfa/core';
-import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
-import { databaseQueryKey, useDatabase } from '@/components/database-gate';
+import { useDatabase } from '@/components/database-gate';
 import { Field, SaveError, textareaClass } from '@/components/form';
 import { BottomBar, FormHeader, Page } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { openDatabase } from '@/db/client';
 import { feedbackEnabled, reportQueue } from '@/feedback';
 import { diagnosticsText, platformText } from '@/lib/diagnostics';
 import { cn } from '@/lib/utils';
 import { useSync } from '@/sync/controller';
+import { schemaVersion } from './schema-version';
+import { SyncAccessForm } from './sync-access-form';
 
 const COPY = {
   problem: { title: 'Report a problem', body: 'What happened?', diagnostics: true },
@@ -48,22 +49,6 @@ const schema = z.object({
 });
 type Values = z.infer<typeof schema>;
 
-/**
- * The database version (`user_version`) for the report. This screen works without the database
- * gate, so it may still be opening: wait a moment, and send null if it can't be opened.
- */
-async function schemaVersion(queryClient: QueryClient): Promise<number | null> {
-  try {
-    const opened = await Promise.race([
-      queryClient.ensureQueryData({ queryKey: databaseQueryKey, queryFn: openDatabase }),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 3000)),
-    ]);
-    return opened?.schemaVersion ?? null;
-  } catch {
-    return null;
-  }
-}
-
 /** What a crash passes to the form: a redacted description of the error. */
 export interface CrashState {
   crash: string;
@@ -71,12 +56,14 @@ export interface CrashState {
 
 export function ReportFormPage() {
   const [params] = useSearchParams();
-  const type: ReportType = params.get('type') === 'idea' ? 'idea' : 'problem';
+  const param = params.get('type');
+  if (param === 'sync_access') return <SyncAccessForm />;
+  const type = param === 'idea' ? 'idea' : 'problem';
   // A new form for each type, so the defaults follow it.
   return <ReportForm key={type} type={type} />;
 }
 
-function ReportForm({ type }: { type: ReportType }) {
+function ReportForm({ type }: { type: Exclude<ReportType, 'sync_access'> }) {
   const id = useId();
   const navigate = useNavigate();
   const location = useLocation();

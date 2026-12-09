@@ -7,7 +7,7 @@ import { formatRate, type RateE8 } from '@sfa/core';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Check, ChevronRight, CircleAlert, Cloud, GripVertical, RefreshCw } from 'lucide-react';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { useDatabase } from '@/components/database-gate';
 import { Field, NativeSelect, SaveError, Segmented } from '@/components/form';
 import { FormDialog } from '@/components/form-dialog';
@@ -29,6 +29,7 @@ import { feedbackEnabled } from '@/feedback';
 import { downloadBackup, exportCalendar, restoreBackup, saveBackup } from '@/lib/backup';
 import { CURRENCIES, fileSize, syncedAgo, WEEKDAYS } from '@/lib/format';
 import { useAccounts, useCategories, useHousehold, usePlanningRates, usePoolMains, useSave } from '@/lib/queries';
+import { useSyncAccess } from '@/lib/sync-access';
 import { cn } from '@/lib/utils';
 import { connect, disconnect, preloadSignIn, type SyncState, syncNow, useSync } from '@/sync/controller';
 import { countLocalChange } from '@/sync/local-store';
@@ -72,6 +73,8 @@ function SyncSection({ sync }: { sync: SyncState }) {
   };
   const name = sync.provider?.name ?? 'Google Drive';
   const connected = sync.status !== 'off' && sync.account;
+  // Sync is invite-only (M19): until connected, say so and offer to ask for access.
+  const access = useSyncAccess(!connected);
 
   return (
     <section aria-labelledby="sync" className="flex flex-col gap-3">
@@ -96,11 +99,31 @@ function SyncSection({ sync }: { sync: SyncState }) {
         </div>
 
         {connected && <SyncStatusBox sync={sync} />}
-        {sync.error && sync.status !== 'error' && (
+        {connected && sync.error && sync.status !== 'error' && (
           <p role="alert" className="rounded-xl bg-warning-soft p-3 text-sm text-destructive">
             {sync.error}
           </p>
         )}
+        {!connected && sync.error && (
+          <div role="alert" className="flex flex-col gap-1 rounded-xl bg-warning-soft p-3 text-base text-warning">
+            <p>
+              Couldn't connect to {name}.
+              {feedbackEnabled && access.data !== 'added' && (
+                <>
+                  {' '}
+                  If you haven't been invited yet,{' '}
+                  <Link to="/feedback/new?type=sync_access" className="font-semibold underline underline-offset-2">
+                    request access
+                  </Link>
+                  .
+                </>
+              )}
+            </p>
+            <p className="text-sm">{sync.error}</p>
+          </div>
+        )}
+        {/* The connect error already offers to request access. */}
+        {!connected && (!sync.error || access.data === 'added') && <SyncAccessNote state={access.data} />}
 
         {connected ? (
           <div className="flex gap-3">
@@ -128,6 +151,41 @@ function SyncSection({ sync }: { sync: SyncState }) {
         </p>
       </div>
     </section>
+  );
+}
+
+/** Above Connect while not connected: invite-only, requested, or added (M19). */
+function SyncAccessNote({ state }: { state: 'none' | 'requested' | 'added' | undefined }) {
+  if (state === 'added') {
+    return (
+      <p role="status" className="rounded-xl bg-primary-soft p-3 text-base">
+        You've been added. Connect Google Drive to start syncing.
+      </p>
+    );
+  }
+  if (state === 'requested') {
+    return (
+      <p className="text-base text-muted-foreground">
+        Access requested. This says so once you've been added; you can also check{' '}
+        <Link to="/feedback" className="font-semibold text-primary underline-offset-2 hover:underline">
+          My reports
+        </Link>
+        .
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col items-start">
+      <p className="text-base text-muted-foreground">Sync is invite-only for now.</p>
+      {feedbackEnabled && (
+        <Link
+          to="/feedback/new?type=sync_access"
+          className="flex min-h-11 items-center rounded-lg px-1 text-base font-semibold text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        >
+          Request access
+        </Link>
+      )}
+    </div>
   );
 }
 

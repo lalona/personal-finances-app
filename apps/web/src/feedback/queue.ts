@@ -30,7 +30,12 @@ export interface MyReport {
   attempts: number;
   /** The server refused it; it won't be sent again. */
   refused: boolean;
+  /** A sync access request the developer marked as added (M19); remembered so it isn't asked again. */
+  added?: boolean;
 }
+
+/** Where this device's sync access request stands (M19). */
+export type SyncAccessState = 'none' | 'requested' | 'added';
 
 export interface ReportStorage {
   getItem(key: string): string | null;
@@ -158,6 +163,36 @@ export function createReportQueue(
     },
 
     flush,
+
+    /**
+     * Where this device's latest sync access request stands. Asks the developer's answer only
+     * while it isn't added yet; once it is, that's remembered. A request turned down (Won't do)
+     * or refused by the server reads as none, so it can be made again.
+     */
+    async syncAccess(): Promise<SyncAccessState> {
+      const requests = () =>
+        load()
+          .filter((r) => r.type === 'sync_access' && !r.refused)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      if (requests().some((r) => r.added)) return 'added';
+      if (requests().length === 0) return 'none';
+      await flush();
+      const latest = requests()[0];
+      if (!latest || latest.sentAt === null) return latest ? 'requested' : 'none';
+      try {
+        const sender = await getSender();
+        const statuses = sender ? await sender.getStatuses([latest.id]) : {};
+        const status = statuses[latest.id]?.status;
+        if (status === 'added') {
+          update(latest.id, { added: true });
+          return 'added';
+        }
+        return status === 'wont_do' ? 'none' : 'requested';
+      } catch (error) {
+        recordError(error, 'checking sync access');
+        return 'requested';
+      }
+    },
 
     /** Sends what's waiting, then reads the developer's answers for the sent ones. */
     async view(): Promise<{ reports: MyReportView[]; checked: boolean }> {

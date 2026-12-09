@@ -174,3 +174,39 @@ describe('mergeStatuses', () => {
     ]);
   });
 });
+
+describe('sync access (M19)', () => {
+  const request = () =>
+    report({ type: 'sync_access', title: 'Sync access', body: '', contactEmail: 'ana@gmail.com', diagnostics: null });
+  const setStatus = (id: string, status: string) =>
+    browser.setItem(FAKE_STATUS_KEY, JSON.stringify({ [id]: { status, reply: null } }));
+
+  it('is none until this device asks', async () => {
+    const queue = makeQueue();
+    await queue.submit(report());
+    expect(await queue.syncAccess()).toBe('none');
+  });
+
+  it('is requested while waiting or unanswered, then added, and remembers it', async () => {
+    online = false;
+    const queue = makeQueue();
+    const payload = request();
+    await queue.submit(payload);
+    expect(await queue.syncAccess()).toBe('requested');
+    online = true;
+    expect(await queue.syncAccess()).toBe('requested');
+    setStatus(payload.id, 'added');
+    expect(await queue.syncAccess()).toBe('added');
+    // Remembered on the device: no need to ask again, even offline.
+    online = false;
+    expect(await makeQueue().syncAccess()).toBe('added');
+  });
+
+  it('a request turned down can be made again', async () => {
+    const queue = makeQueue();
+    const payload = request();
+    await queue.submit(payload);
+    setStatus(payload.id, 'wont_do');
+    expect(await queue.syncAccess()).toBe('none');
+  });
+});
