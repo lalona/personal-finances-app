@@ -4,7 +4,7 @@ Dec 5, 2026 · @lalona
 
 A one-time setup so the app can send problem reports and ideas to Firestore (M17), and so the developer can triage them (M18). It stays on Firebase's free Spark plan: no billing account.
 
-**In what order:**
+**In what order** (the steps still open are tracked in [`todo.md`](./todo.md)):
 
 1. **Before M17 is built:** steps 1, 2, 3, 4.1, 4.2 and 7.
 2. **Once the M17 pull request exists** (it adds the rules): step 6, deploy the rules. Until then Firestore refuses every report.
