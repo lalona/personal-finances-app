@@ -34,6 +34,15 @@ Then, in the left menu:
 
 While the app is in **Testing**, only the test users can sign in. When you want anyone to be able to use sync, go to **Audience → Publish app**. With only non-sensitive scopes, Google asks at most for a basic check of the app's name and home page.
 
+### Invite someone (sync access requests, M19)
+
+Sync stays invite-only while the app is in Testing. People ask from the app (**Settings → Sync → Request access**); the request lands on the triage page (`/#/admin`) as a **Sync access** report with their Google email.
+
+1. Google Cloud console → **Google Auth Platform → Audience → Test users → Add users**, paste the email from the request, **Save**.
+2. On the triage page, open the request and click **Mark as added**. It sets the status to Added with the reply "You've been added. Open Settings → Connect Google Drive." (or the reply you wrote). The person's Settings then says "You've been added" above Connect.
+
+Google allows **up to 100 test users** while the app is in Testing. Past that, the app has to be published (see above). Google offers no way for the app to read the test-user list, which is why this step is by hand.
+
 ## 4. Create the OAuth client
 
 **Google Auth Platform → Clients → Create client**:

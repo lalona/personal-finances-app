@@ -13,9 +13,12 @@ Add new items here, not in other docs or code comments. When one is done, tick i
 
 ### Triage page (M18)
 
-- [ ] **Redeploy the Firestore rules** once the M18 pull request exists (`firebase deploy --only firestore:rules`, [`firebase-setup.md`](./firebase-setup.md) step 6). Until then the live rules refuse the admin.
-- [ ] **Make yourself the admin** (step 5.5): sign in at `/#/admin` ("Not allowed" is expected), copy your User UID from Authentication → Users, and add a document `admins/{your UID}` in Firestore.
 - [ ] **Try the real triage page by hand** (the automated tests use a fake): open a report, set a status and a reply, save a note, then check that My reports on the sending device shows the answer.
+
+### Sync access requests (M19)
+
+- [ ] **Redeploy the Firestore rules** once the M19 pull request exists (`firebase deploy --only firestore:rules`). Until then the live rules refuse sync access requests and the Added status.
+- [ ] **Try a request by hand:** from Settings → Sync → Request access with a Gmail that isn't a test user yet, add it in Google Cloud (Audience → Test users), click **Mark as added** on the triage page, then check Settings on the requesting device.
 
 ### Chores
 
@@ -24,6 +27,7 @@ Add new items here, not in other docs or code comments. When one is done, tick i
 
 ## Done
 
+- [x] Redeploy the rules for M18 and make yourself the admin (`admins/{UID}` in Firestore, `firebase-setup.md` step 5.5), Dec 9, 2026.
 - [x] Turn on Google sign-in in Firebase Auth and add `lalona.github.io` as an authorized domain (`firebase-setup.md`, steps 5.1–5.3), Dec 9, 2026.
 - [x] Re-enable GitHub Pages after the repository went private, then public again (Dec 9, 2026). Deploys had failed since PR #31.
 - [x] Deploy the Firestore security rules (`firebase-setup.md`, step 6), Dec 6, 2026.

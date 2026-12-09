@@ -506,12 +506,12 @@ Checking: subsection lines held there −62.50 = location line −62.50; the sam
 
 Problem reports and ideas never touch SQLite. They go to Firestore, and the device keeps its own list in `localStorage`.
 
-- **`reports/{id}`** (Firestore, write-only for the app): `type` (`problem` | `idea`), `title` (≤ 120), `body` (≤ 5,000), `contactEmail` (or null, ≤ 254), `appVersion` (≤ 40), `dbVersion` (`user_version`, or null), `platform` (≤ 300), `diagnostics` (or null, ≤ 16,384), `createdAt` (server time). The ID is the report's UUIDv7 from `newId()`. The shape and limits live in `packages/core/src/report.ts` and are enforced again by `firebase/firestore.rules`.
-- **`reportStatus/{id}`** (Firestore, read by ID only; the developer writes it): `status` (`received` | `in_progress` | `resolved` | `wont_do`), `reply` (or null, ≤ 2,000), `updatedAt`. No document means Received.
+- **`reports/{id}`** (Firestore, write-only for the app): `type` (`problem` | `idea` | `sync_access`, M19: the Google email is the required `contactEmail`, `body` is an optional note, `diagnostics` is null), `title` (≤ 120), `body` (≤ 5,000), `contactEmail` (or null, ≤ 254), `appVersion` (≤ 40), `dbVersion` (`user_version`, or null), `platform` (≤ 300), `diagnostics` (or null, ≤ 16,384), `createdAt` (server time). The ID is the report's UUIDv7 from `newId()`. The shape and limits live in `packages/core/src/report.ts` and are enforced again by `firebase/firestore.rules`.
+- **`reportStatus/{id}`** (Firestore, read by ID only; the developer writes it): `status` (`received` | `in_progress` | `resolved` | `wont_do` | `added`, M19), `reply` (or null, ≤ 2,000), `updatedAt`. No document means Received.
 - **`reportNotes/{id}`** (admin only, M18): `text` (≤ 10,000), `updatedAt` (server time). The admin's private notes on a report.
 - **`admins/{uid}`** (M18): one document per admin, keyed by the Firebase Auth UID, added by hand in the console. Its fields aren't read; it only has to exist. A signed-in user may read only their own.
 - **Who may do what:** the app may create a report and get a status by ID. The admin may also read and list reports, list statuses, and write statuses and notes. Nobody may change or delete a report.
-- **On the device** (`localStorage`, not synced, not in backups): `sfa-my-reports` (ID, type, title, created and sent times; the full report only while it waits), and `sfa-diagnostics` (the last 100 redacted events).
+- **On the device** (`localStorage`, not synced, not in backups): `sfa-my-reports` (ID, type, title, created and sent times; the full report only while it waits; `added` once a sync access request has been granted), and `sfa-diagnostics` (the last 100 redacted events).
 
 ## Design calls
 

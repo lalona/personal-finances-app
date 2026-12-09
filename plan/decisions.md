@@ -80,6 +80,7 @@ Decisions taken in the milestone PRs (each roadmap milestone lists its own under
 - A screen that redirects while rendering must not do so after its own save: the refetch can re-render it before the navigation away commits (M16, Allocate → Close week).
 - Feedback and the diagnostic log are device data in `localStorage`, never in SQLite. Reports wait on the device when they can't be sent. A refused retry after a network error counts as sent, because the rules allow create only. Screens that must work offline set `networkMode: 'always'` (M17).
 - The triage page (`/admin`) admits users with an `admins/{uid}` document, added in the console; it loads only when opened (M18).
+- Google Drive sync stays invite-only (the Google app stays in Testing). People request access from the app as a `sync_access` report; the developer adds them as Google test users by hand and marks the request as added (M19).
 
 See [`current-state.md`](./current-state.md) for the full list and for where the code differs from the specs.
 
