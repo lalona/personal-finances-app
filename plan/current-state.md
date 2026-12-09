@@ -405,6 +405,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 **What the user can do:**
 - **Report a problem or suggest an idea** (`routes/feedback/report-form.tsx`, `/feedback/new?type=problem|idea`): title, description, optional email, and **Include diagnostic info** (on for problems, off for ideas). **See what's included** shows exactly what's sent: the always-sent line (app version, database version, platform) and the diagnostic log.
 - **My reports** (`routes/feedback/my-reports.tsx`, `/feedback`): the reports sent from this device, with status and reply, read when the screen opens.
+- **Triage page** (M18, `/admin`, not linked from the app; `routes/admin/`): sign in with Google, then list, filter and search the reports; open one to read everything sent, copy the diagnostic info, email the sender, set the status and reply, and keep private notes. Accounts without an `admins/{uid}` entry see "Not allowed".
 - **Crash screen** (`components/crash-screen.tsx`): shown when a screen throws (the router's `errorElement`) or the database can't be opened. Report this problem (pre-filled), Copy diagnostic info, Restart the app.
 
 **Rules applied:**
@@ -412,11 +413,13 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - The queue (`feedback/queue.ts`) saves each report on the device first, then sends it. Reports that couldn't be sent are retried at start-up and on the `online` event. A report refused by the server shows as Not sent; a refusal after a network error counts as sent (the rules allow create only).
 - The diagnostic log (`lib/diagnostics.ts`, formatting and redaction in `packages/core/src/diagnostics.ts`): app start, route patterns, saves by screen with ok or the error's name, sync results, migrations, uncaught errors and worker errors. Redacted when recorded; capped at 16 KB when sent, oldest events dropped first.
 - The feedback screens sit outside the database gate, so they work when the database won't open.
-- Firestore rules (`firebase/firestore.rules`): reports are create-only with exact fields and sizes; statuses can be read by ID only. Tested against the emulator (`npm run test:rules`, CI job `rules`).
+- The triage page goes through `AdminBackend` (`admin/backend.ts`): Firebase Auth and Firestore Lite (`admin/firebase.ts`), or a fake in the e2e build that shares the fake sender's storage (`admin/fake.ts`). It's lazy-loaded and shares one Firebase app with the sender (`feedback/firebase-app.ts`).
+- Firestore rules (`firebase/firestore.rules`): reports are create-only with exact fields and sizes; statuses can be read by ID. The admin (a user with an `admins/{uid}` document) may also read and list reports and write statuses and notes; nobody may change a report. Tested against the emulator (`npm run test:rules`, CI job `rules`).
 
 **Missing, partial or different:**
 - The real Firebase sender isn't covered by automated tests (the rules are). Like Google sign-in, it's tested by hand.
 - Reports sent from another device aren't listed: My reports is per device.
+- The triage list loads every report at once; there's no paging.
 
 ## Database tables and migrations
 

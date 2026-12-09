@@ -79,6 +79,7 @@ Decisions taken in the milestone PRs (each roadmap milestone lists its own under
 - Groups of subsections are per account and only for seeing a total; they never touch the ledger. Whether a group is open is device-local browser storage, so it doesn't trigger a sync (M12). A group can fill "Whose money" on Move money in proportion to each subsection's money in the paying account, capped at the group's total; the entry is still one line per subsection (M13). A balance can be corrected without calling it spending: the difference goes to a per-currency Corrections pool, as an adjustment tied to a count (M14). Money moves between any two subsections or pools inside one account as an allocation held in that account (M15).
 - A screen that redirects while rendering must not do so after its own save: the refetch can re-render it before the navigation away commits (M16, Allocate → Close week).
 - Feedback and the diagnostic log are device data in `localStorage`, never in SQLite. Reports wait on the device when they can't be sent. A refused retry after a network error counts as sent, because the rules allow create only. Screens that must work offline set `networkMode: 'always'` (M17).
+- The triage page (`/admin`) admits users with an `admins/{uid}` document, added in the console; it loads only when opened (M18).
 
 See [`current-state.md`](./current-state.md) for the full list and for where the code differs from the specs.
 

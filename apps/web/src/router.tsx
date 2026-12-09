@@ -1,6 +1,8 @@
+import { lazy, type ReactNode, Suspense } from 'react';
 import { createHashRouter } from 'react-router';
 import { RouteCrashScreen } from './components/crash-screen';
 import { RequireHousehold } from './components/require-household';
+import { Loading } from './components/screen';
 import { AccountDetailPage } from './routes/accounts/account-detail';
 import { AccountsPage } from './routes/accounts/accounts';
 import { CorrectBalancePage } from './routes/accounts/correct-balance';
@@ -42,6 +44,15 @@ import { SubsectionPage } from './routes/subsections/subsection';
 import { SubsectionsPage } from './routes/subsections/subsections';
 import { UnassignedPage } from './routes/unassigned';
 
+// The triage page (M18) and its code load only when /admin opens.
+const AdminLayout = lazy(() => import('./routes/admin/admin-layout').then((m) => ({ default: m.AdminLayout })));
+const AdminListPage = lazy(() => import('./routes/admin/admin-list').then((m) => ({ default: m.AdminListPage })));
+const AdminReportPage = lazy(() => import('./routes/admin/admin-report').then((m) => ({ default: m.AdminReportPage })));
+
+function AdminRoute({ page }: { page: ReactNode }) {
+  return <Suspense fallback={<Loading />}>{page}</Suspense>;
+}
+
 /**
  * Hash URLs (/#/settings) so deep links work offline and on GitHub Pages.
  * Route names follow the mockup artboards; see plan/screens.md.
@@ -51,6 +62,19 @@ export const router = createHashRouter([
     // Any screen that throws shows the crash screen (M17).
     errorElement: <RouteCrashScreen />,
     children: [
+      // The developer's triage page (M18): loaded only when opened, not linked from the app.
+      {
+        path: 'admin',
+        element: (
+          <Suspense fallback={<Loading />}>
+            <AdminLayout />
+          </Suspense>
+        ),
+        children: [
+          { index: true, element: <AdminRoute page={<AdminListPage />} /> },
+          { path: ':id', element: <AdminRoute page={<AdminReportPage />} /> },
+        ],
+      },
       {
         element: <PlainLayout />,
         children: [

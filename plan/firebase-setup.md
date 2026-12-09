@@ -10,7 +10,7 @@ A one-time setup so the app can send problem reports and ideas to Firestore (M17
 2. **Once the M17 pull request exists** (it adds the rules): step 6, deploy the rules. Until then Firestore refuses every report.
 3. **To send reports from `npm run dev`:** step 4.4, the debug token. Only needed once App Check is enforced.
 4. **After M17 is merged and deployed:** step 4.3, enforce App Check, once its metrics show the live app's requests as verified.
-5. **Before M18:** step 5.
+5. **Before M18:** steps 5.1–5.4. **Once M18's pull request exists:** redeploy the rules (step 6), then step 5.5.
 
 The values you end up with (the Firebase web config and the reCAPTCHA site key) are public: they ship inside the app. What protects the data is the security rules and App Check, not keeping these values secret.
 
@@ -45,7 +45,11 @@ App Check lets Firestore accept requests only from the real app.
    Firebase creates its own OAuth client ("Web client (auto created by Google Service)" under APIs & Services → Credentials). Leave it; it doesn't change the client the app uses for Drive sync.
 3. **Settings** tab → **Authorized domains** → **Add domain** → `lalona.github.io` → **Add**. `localhost` and the project's `firebaseapp.com` domain are there already.
 4. The Google app stays in Testing (sync is invite-only), so the account you'll sign in to `/admin` with must be a test user: Google Auth Platform → **Audience → Test users**. You probably added yourself for sync already.
-5. After M18 is deployed, sign in once at `/#/admin`, then copy your **User UID** from **Authentication → Users**. M18 puts it in `firebase/firestore.rules`; redeploy the rules (step 6).
+5. **Make yourself the admin** (after M18's rules are deployed, step 6):
+   1. Open the triage page and sign in with Google: `http://localhost:5173/#/admin` from `npm run dev`, or `https://lalona.github.io/personal-finances-app/#/admin` once M18 is live. It says "Not allowed"; that's expected.
+   2. Copy your **User UID** from **Authentication → Users**.
+   3. **Firestore Database → Data → Start collection**: collection ID `admins`, document ID your UID, one field (for example `note` = `me`). Its fields aren't read; it only has to exist.
+   4. Reload the triage page: the reports appear. To add another admin later, add another document; nothing needs redeploying.
 
 ## 6. Deploy the security rules
 
@@ -77,4 +81,4 @@ Redeploy whenever `firestore.rules` changes.
 
 ## Triage without the admin page
 
-Until M18, reports can be read in **Firestore Database → Data → `reports`**. To answer one, add a document with the same ID in `reportStatus` with `status` (`received`, `in_progress`, `resolved`, `wont_do`), `reply` and `updatedAt`.
+The triage page (`/#/admin`, M18) does this for you. Without it, reports can be read in **Firestore Database → Data → `reports`**. To answer one, add a document with the same ID in `reportStatus` with `status` (`received`, `in_progress`, `resolved`, `wont_do`), `reply` and `updatedAt`.

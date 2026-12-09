@@ -21,6 +21,8 @@ export const REPORT_LIMITS = {
   /** The diagnostic text is capped in bytes by `buildDiagnostics`; bytes ≥ characters. */
   diagnostics: 16_384,
   reply: 2000,
+  /** The admin's private notes on a report (M18). */
+  notes: 10_000,
 } as const;
 
 /** What the app sends. The sender adds `createdAt` (server time). */
@@ -53,7 +55,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 /** Problems with a payload, in plain words; empty when it can be sent. */
 export function validateReport(report: ReportPayload): string[] {
   const problems: string[] = [];
-  const text = (value: string, field: keyof typeof REPORT_LIMITS, required: boolean) => {
+  const text = (value: string, field: Exclude<keyof typeof REPORT_LIMITS, 'reply' | 'notes'>, required: boolean) => {
     if (required && !value.trim()) problems.push(`${field} is required`);
     if (value.length > REPORT_LIMITS[field])
       problems.push(`${field} is longer than ${REPORT_LIMITS[field]} characters`);

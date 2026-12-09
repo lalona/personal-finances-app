@@ -16,6 +16,8 @@ import {
   doc,
   getDoc,
   getDocs,
+  orderBy,
+  query,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -132,5 +134,84 @@ describe('reportStatus', () => {
     await assertFails(setDoc(doc(client(), 'reportStatus', newId()), { status: 'resolved', reply: null }));
     await assertFails(updateDoc(doc(client(), 'reportStatus', id), { status: 'resolved' }));
     await assertFails(deleteDoc(doc(client(), 'reportStatus', id)));
+  });
+});
+
+describe('the admin (M18)', () => {
+  const ADMIN = 'admin-uid';
+  const admin = () => env.authenticatedContext(ADMIN).firestore();
+  const stranger = () => env.authenticatedContext('someone-else').firestore();
+  const status = (patch: Record<string, unknown> = {}) => ({
+    status: 'resolved',
+    reply: 'Fixed in 0.2',
+    updatedAt: serverTimestamp(),
+    ...patch,
+  });
+  const notes = (patch: Record<string, unknown> = {}) => ({
+    text: 'Asked for a backup',
+    updatedAt: serverTimestamp(),
+    ...patch,
+  });
+
+  beforeEach(async () => seed(`admins/${ADMIN}`, { note: 'added in the console' }));
+
+  it('reads and lists reports, newest first', async () => {
+    const id = newId();
+    await assertSucceeds(setDoc(doc(client(), 'reports', id), report()));
+    await assertSucceeds(getDoc(doc(admin(), 'reports', id)));
+    await assertSucceeds(getDocs(query(collection(admin(), 'reports'), orderBy('createdAt', 'desc'))));
+    await assertSucceeds(getDocs(collection(admin(), 'reportStatus')));
+  });
+
+  it('sets a status with a reply, and keeps private notes', async () => {
+    const id = newId();
+    await assertSucceeds(setDoc(doc(admin(), 'reportStatus', id), status()));
+    await assertSucceeds(setDoc(doc(admin(), 'reportStatus', id), status({ status: 'in_progress', reply: null })));
+    await assertSucceeds(setDoc(doc(admin(), 'reportNotes', id), notes()));
+    await assertSucceeds(getDoc(doc(admin(), 'reportNotes', id)));
+    await assertSucceeds(getDoc(doc(admin(), 'admins', ADMIN)));
+  });
+
+  it.each([
+    ['an unknown status', status({ status: 'done' })],
+    ['a long reply', status({ reply: 'x'.repeat(REPORT_LIMITS.reply + 1) })],
+    ['an extra field', status({ seen: true })],
+    ['a client time', status({ updatedAt: Timestamp.fromDate(new Date('2026-12-06T10:00:00Z')) })],
+  ])('a status with %s is refused, even from the admin', async (_, data) => {
+    await assertFails(setDoc(doc(admin(), 'reportStatus', newId()), data));
+  });
+
+  it('long notes are refused, even from the admin', async () => {
+    await assertFails(
+      setDoc(doc(admin(), 'reportNotes', newId()), notes({ text: 'x'.repeat(REPORT_LIMITS.notes + 1) })),
+    );
+  });
+
+  it('nobody can change or delete a report, not even the admin', async () => {
+    const id = newId();
+    await assertSucceeds(setDoc(doc(client(), 'reports', id), report()));
+    await assertFails(updateDoc(doc(admin(), 'reports', id), { title: 'Changed' }));
+    await assertFails(setDoc(doc(admin(), 'reports', id), report({ title: 'Again' })));
+    await assertFails(deleteDoc(doc(admin(), 'reports', id)));
+    await assertFails(deleteDoc(doc(admin(), 'reportStatus', id)));
+  });
+
+  it('a signed-in user who isn’t the admin can’t read, list or write', async () => {
+    const id = newId();
+    await assertSucceeds(setDoc(doc(client(), 'reports', id), report()));
+    await assertFails(getDoc(doc(stranger(), 'reports', id)));
+    await assertFails(getDocs(collection(stranger(), 'reports')));
+    await assertFails(getDocs(collection(stranger(), 'reportStatus')));
+    await assertFails(setDoc(doc(stranger(), 'reportStatus', id), status()));
+    await assertFails(getDoc(doc(stranger(), 'reportNotes', id)));
+    await assertFails(setDoc(doc(stranger(), 'reportNotes', id), notes()));
+    await assertFails(getDoc(doc(stranger(), 'admins', ADMIN)));
+    await assertSucceeds(getDoc(doc(stranger(), 'admins', 'someone-else')));
+  });
+
+  it('nobody can make themselves the admin', async () => {
+    await assertFails(setDoc(doc(stranger(), 'admins', 'someone-else'), { note: 'me' }));
+    await assertFails(setDoc(doc(admin(), 'admins', 'someone-else'), { note: 'a friend' }));
+    await assertFails(getDocs(collection(admin(), 'admins')));
   });
 });

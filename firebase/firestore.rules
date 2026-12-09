@@ -1,6 +1,8 @@
 rules_version = '2';
 
 // Problem reports and ideas (M17). Clients may only create a report and read one status by ID.
+// The developer (M18) is a signed-in user with a document at admins/{uid}, created by hand in the
+// Firebase console; the admin may read reports and write statuses and private notes.
 // The limits repeat REPORT_LIMITS in packages/core/src/report.ts; keep them in step
 // (firebase/rules.test.ts checks each one). Deploy: `firebase deploy --only firestore:rules`.
 service cloud.firestore {
@@ -8,6 +10,11 @@ service cloud.firestore {
 
     function text(value, min, max) {
       return value is string && value.size() >= min && value.size() <= max;
+    }
+
+    function isAdmin() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     function validReport(id, data) {
@@ -28,16 +35,49 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
-    // Write-only for clients: a report can't be read, listed, changed or deleted.
-    match /reports/{id} {
-      allow create: if validReport(id, request.resource.data);
-      allow read, update, delete: if false;
+    function validStatus(data) {
+      return data.keys().hasOnly(['status', 'reply', 'updatedAt'])
+        && data.keys().hasAll(['status', 'reply', 'updatedAt'])
+        && data.status in ['received', 'in_progress', 'resolved', 'wont_do']
+        && (data.reply == null || text(data.reply, 0, 2000))
+        && data.updatedAt == request.time;
     }
 
-    // The developer's answer. Anyone may get one by ID (UUIDv7 IDs aren't guessable);
-    // listing is refused, and only the developer writes them (M18).
+    function validNotes(data) {
+      return data.keys().hasOnly(['text', 'updatedAt'])
+        && data.keys().hasAll(['text', 'updatedAt'])
+        && text(data.text, 0, 10000)
+        && data.updatedAt == request.time;
+    }
+
+    // Write-only for the app: a report can't be read, listed, changed or deleted. The admin may
+    // read and list them; nobody may change one.
+    match /reports/{id} {
+      allow create: if validReport(id, request.resource.data);
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    // The developer's answer. Anyone may get one by ID (UUIDv7 IDs aren't guessable); only the
+    // admin lists and writes them.
     match /reportStatus/{id} {
       allow get: if true;
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && validStatus(request.resource.data);
+      allow delete: if false;
+    }
+
+    // The admin's private notes on a report.
+    match /reportNotes/{id} {
+      allow read: if isAdmin();
+      allow create, update: if isAdmin() && validNotes(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Who the admin is. Each signed-in user may read only their own entry (to know whether they
+    // are admitted); entries are added in the console, never by the app.
+    match /admins/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
       allow list, write: if false;
     }
   }
