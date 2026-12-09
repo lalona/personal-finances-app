@@ -104,6 +104,23 @@ describe('reports', () => {
     await assertFails(setDoc(doc(client(), 'reports', newId()), data));
   });
 
+  it('a sync access request needs the Google email and carries no diagnostics (M19)', async () => {
+    const request = (patch: Record<string, unknown> = {}) =>
+      report({
+        type: 'sync_access',
+        title: 'Sync access',
+        body: '',
+        contactEmail: 'ana@gmail.com',
+        diagnostics: null,
+        ...patch,
+      });
+    await assertSucceeds(setDoc(doc(client(), 'reports', newId()), request()));
+    await assertSucceeds(setDoc(doc(client(), 'reports', newId()), request({ body: 'I use two phones.' })));
+    await assertFails(setDoc(doc(client(), 'reports', newId()), request({ contactEmail: null })));
+    await assertFails(setDoc(doc(client(), 'reports', newId()), request({ diagnostics: 'Diagnostic log · 0 events' })));
+    await assertFails(setDoc(doc(client(), 'reports', newId()), report({ body: '' })));
+  });
+
   it('a report whose ID isn’t a UUID is refused', async () => {
     await assertFails(setDoc(doc(client(), 'reports', 'my-report'), report()));
   });
@@ -170,6 +187,10 @@ describe('the admin (M18)', () => {
     await assertSucceeds(setDoc(doc(admin(), 'reportNotes', id), notes()));
     await assertSucceeds(getDoc(doc(admin(), 'reportNotes', id)));
     await assertSucceeds(getDoc(doc(admin(), 'admins', ADMIN)));
+  });
+
+  it('marks a sync access request as added (M19)', async () => {
+    await assertSucceeds(setDoc(doc(admin(), 'reportStatus', newId()), status({ status: 'added' })));
   });
 
   it.each([
