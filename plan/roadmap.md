@@ -2,7 +2,7 @@
 
 Dec 1, 2026 · @lalona
 
-**Status: v1 complete (M0–M6 merged, Dec 3, 2026); M7–M16 merged; M17 built (Dec 6, 2026); M18–M19 planned.** What the app does today, and where it differs from these plans, is in [`current-state.md`](./current-state.md).
+**Status: v1 complete (M0–M6 merged, Dec 3, 2026); M7–M17 merged; M18 built (Dec 9, 2026); M19 planned.** What the app does today, and where it differs from these plans, is in [`current-state.md`](./current-state.md).
 
 v1 is built in milestones, one branch and one pull request each, in order. Each one leaves the app working and deployable. A milestone is done when everything under "Done when" is true and `npm run check` and `npm run e2e` pass.
 
@@ -384,14 +384,14 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - **The feedback screens sit outside the database gate,** so a problem can be reported when the database won't open. The database version is read when Send is pressed, waiting up to 3 seconds for the database, else null.
 - **The crash screen** is the router's `errorElement` on a new root route, and also the database gate's error (title "Your data couldn't be opened"). It shows the redacted error and offers **Report this problem** (pre-fills the title and description), **Copy diagnostic info** (falls back to showing the text when the clipboard is refused) and **Restart the app**.
 
-## M18. Triage page for reports
+## M18. Triage page for reports ✅
 
 **Goal:** the developer reads reports, sets their status and writes a reply the user sees in My reports, from a page in the app.
 
-**Before starting (manual):** step 5 of [`firebase-setup.md`](./firebase-setup.md) (Google sign-in in Firebase Auth, and the admin's UID).
+**Before starting (manual):** step 5 of [`firebase-setup.md`](./firebase-setup.md) (Google sign-in in Firebase Auth). The admin entry (`admins/{uid}`) is added after the first sign-in.
 
 **Rules**
-- `/admin`: a lazy-loaded route, not linked anywhere in the app. Sign-in with Firebase Auth (Google). The security rules admit only the admin UIDs listed in `firestore.rules`; anyone else sees "Not allowed".
+- `/admin`: a lazy-loaded route, not linked anywhere in the app. Sign-in with Firebase Auth (Google). The security rules admit only users with a document at `admins/{uid}`, added by hand in the Firestore console; anyone else sees "Not allowed".
 - **List:** newest first, filters by type and status, search by title. Each row: type, title, status, created, whether it has an email.
 - **Detail:** everything sent, the diagnostic info in a scrollable monospace block with **Copy**.
   - Set the **status** and write the **reply** (both saved to `reportStatus/{id}`).
@@ -404,6 +404,15 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Rules tests: the admin can read, list and write status and notes; a signed-in non-admin can't; nobody can update a report.
 - Playwright with the fake sender: set a report to Resolved with a reply → My reports shows Resolved and the reply.
 - Screenshots in `plan/mockups`; `screens.md`, `current-state.md` and `firebase-setup.md` updated.
+
+**Decided while building:**
+- **Admins are documents, not UIDs in the rules.** A user is the admin when `admins/{uid}` exists. You only get a UID after the first sign-in, so a list in the rules would need a second rules deploy. The document is added in the console, and nobody can write it from the app. Each signed-in user may read only their own entry, which is how the page knows to show "Not allowed". The rules tests use a test UID.
+- **One Firebase app for the sender and the admin page** (`feedback/firebase-app.ts`), with App Check set up once.
+- **Size:** the admin page loads only when `/admin` opens (`React.lazy`). It adds Firebase Auth, 73 kB (22 kB gzipped), plus about 12 kB of screens. The shared Firestore chunk is now 145 kB (47 kB gzipped, was 127 kB / 42 kB), because the query functions the admin list uses live there too. The launch bundle includes neither Auth nor Firestore.
+- **Behind an `AdminBackend` interface,** like `FeedbackSender`. The e2e build's fake reads the reports the fake sender stored and writes statuses where it reads them, so the Playwright test goes from sending a report to answering it to My reports. The fake signs in instantly. A test makes the user a non-admin by setting `sfa-fake-admin-denied`.
+- **Statuses and notes:** the rules check exact fields, the status values, a reply of up to 2,000 characters, notes of up to 10,000, and `updatedAt == request.time`. Nobody may delete a status or a note, and nobody may change a report, the admin included.
+- **The list reads every report and every status, then filters on the device** (`filterTriage` in core: type, status, title search, newest first). That's fine at this volume; there's no paging yet.
+- **The page sits outside the database gate,** like the feedback screens, and is phone-first like the rest of the app.
 
 ## M19. Request sync access
 

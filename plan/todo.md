@@ -11,9 +11,11 @@ Add new items here, not in other docs or code comments. When one is done, tick i
 - [ ] **Enforce App Check for Cloud Firestore** ([`firebase-setup.md`](./firebase-setup.md), step 4.3). Firebase console → **App Check → APIs → Cloud Firestore → Enforce**. Wait until the metrics show the live site's requests as verified. The live app already sends valid tokens: checked on Dec 9, 2026, the token exchange returns 200 and Firestore writes carry `x-firebase-appcheck`. Afterwards, send one report from the live site and one from `npm run dev`; both should reach Firestore.
 - [ ] **Register the App Check debug token for local development** (step 4.4), before or right after enforcing. Run `npm run dev`, copy the `App Check debug token: …` line from the browser console, then **App Check → Apps → ⋮ → Manage debug tokens → Add**. Without it, `npm run dev` can't send reports once App Check is enforced.
 
-### Before M18
+### Triage page (M18)
 
-- [ ] **Turn on Google sign-in in Firebase Auth** ([`firebase-setup.md`](./firebase-setup.md), step 5). Confirm with Claude before M18 starts.
+- [ ] **Redeploy the Firestore rules** once the M18 pull request exists (`firebase deploy --only firestore:rules`, [`firebase-setup.md`](./firebase-setup.md) step 6). Until then the live rules refuse the admin.
+- [ ] **Make yourself the admin** (step 5.3): sign in at `/#/admin` ("Not allowed" is expected), copy your User UID from Authentication → Users, and add a document `admins/{your UID}` in Firestore.
+- [ ] **Try the real triage page by hand** (the automated tests use a fake): open a report, set a status and a reply, save a note, then check that My reports on the sending device shows the answer.
 
 ### Chores
 
@@ -22,5 +24,6 @@ Add new items here, not in other docs or code comments. When one is done, tick i
 
 ## Done
 
+- [x] Turn on Google sign-in in Firebase Auth and add `lalona.github.io` as an authorized domain (`firebase-setup.md`, steps 5.1–5.2), Dec 9, 2026.
 - [x] Re-enable GitHub Pages after the repository went private, then public again (Dec 9, 2026). Deploys had failed since PR #31.
 - [x] Deploy the Firestore security rules (`firebase-setup.md`, step 6), Dec 6, 2026.
