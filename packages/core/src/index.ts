@@ -14,3 +14,4 @@ export * from './plan';
 export * from './rate';
 export * from './report';
 export * from './spending';
+export * from './triage';
