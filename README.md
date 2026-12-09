@@ -19,6 +19,18 @@ npm run e2e      # browser tests (first time: cd apps/web && npx playwright inst
 - Working with Claude Code: [`CLAUDE.md`](./CLAUDE.md).
 - Every push to `main` deploys to GitHub Pages.
 
+### Firebase (problem reports)
+
+Problem reports and ideas go to Firestore. The one-time console setup is in [`plan/firebase-setup.md`](./plan/firebase-setup.md). The security rules are in `firebase/firestore.rules`, and `.firebaserc` names the project under the alias `simple_financial_app`.
+
+```bash
+npm install -g firebase-tools
+firebase login                           # an account with access to the Firebase project
+firebase use simple_financial_app        # once per clone
+firebase deploy --only firestore:rules   # after every change to firebase/firestore.rules
+npm run test:rules                       # rules tests against the emulator (needs Java 21)
+```
+
 ## License & Commercial Use
 
 This project is source-available under the **FSL-1.1-Apache-2.0** (Functional Source License, Apache 2.0 future license) (see the [LICENSE](./LICENSE) file for full details).
