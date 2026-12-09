@@ -5,8 +5,6 @@
  * the debug provider prints a token to add in the Firebase console (firebase-setup.md, step 4).
  */
 import { type ReportPayload, type ReportStatus, readReportStatus } from '@sfa/core';
-import { initializeApp } from 'firebase/app';
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import {
   doc,
   type Firestore,
@@ -17,15 +15,10 @@ import {
   setDoc,
   Timestamp,
 } from 'firebase/firestore/lite';
+import { type FirebaseFeedbackConfig, firebaseApp } from './firebase-app';
 import { FeedbackError, type FeedbackSender } from './sender';
 
-export interface FirebaseFeedbackConfig {
-  apiKey: string;
-  authDomain: string;
-  projectId: string;
-  appId: string;
-  recaptchaSiteKey: string;
-}
+export type { FirebaseFeedbackConfig };
 
 // The rules refuse writes they don't allow: sending again won't help.
 const REJECTED = new Set(['permission-denied', 'invalid-argument', 'already-exists', 'failed-precondition']);
@@ -39,21 +32,7 @@ export class FirebaseSender implements FeedbackSender {
   readonly #firestore: Firestore;
 
   constructor(config: FirebaseFeedbackConfig) {
-    const app = initializeApp({
-      apiKey: config.apiKey,
-      authDomain: config.authDomain,
-      projectId: config.projectId,
-      appId: config.appId,
-    });
-    if (import.meta.env.DEV) {
-      // Prints a debug token in the console the first time; add it under App Check → Manage debug tokens.
-      (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN?: boolean }).FIREBASE_APPCHECK_DEBUG_TOKEN = true;
-    }
-    initializeAppCheck(app, {
-      provider: new ReCaptchaEnterpriseProvider(config.recaptchaSiteKey),
-      isTokenAutoRefreshEnabled: true,
-    });
-    this.#firestore = getFirestore(app);
+    this.#firestore = getFirestore(firebaseApp(config));
   }
 
   async submit(report: ReportPayload): Promise<void> {

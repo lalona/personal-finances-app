@@ -12,7 +12,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { databaseQueryKey, useDatabase } from '@/components/database-gate';
-import { Field, SaveError } from '@/components/form';
+import { Field, SaveError, textareaClass } from '@/components/form';
 import { BottomBar, FormHeader, Page } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -47,9 +47,6 @@ const schema = z.object({
   includeDiagnostics: z.boolean(),
 });
 type Values = z.infer<typeof schema>;
-
-export const textareaClass =
-  'min-h-32 w-full rounded-xl border border-input bg-card px-4 py-3 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive';
 
 /**
  * The database version (`user_version`) for the report. This screen works without the database

@@ -45,6 +45,10 @@ export function Field({
 }
 
 /** A text input for money: decimal keypad, text parsed with `parseMoney` by the form. */
+/** A multi-line text box styled like `Input`. */
+export const textareaClass =
+  'min-h-32 w-full rounded-xl border border-input bg-card px-4 py-3 text-base shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-invalid:border-destructive';
+
 export function MoneyInput({ className, ...props }: ComponentProps<typeof Input>) {
   return <Input inputMode="decimal" autoComplete="off" className={cn('tabular-nums', className)} {...props} />;
 }

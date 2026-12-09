@@ -8,6 +8,7 @@ import { Link, useLocation } from 'react-router';
 import { BackHeader, Badge, List, Loading, Note, Page } from '@/components/screen';
 import { buttonVariants } from '@/components/ui/button';
 import { feedbackEnabled, reportQueue } from '@/feedback';
+import { dateFormat, STATUS_LABELS, STATUS_TONES, TYPE_LABELS } from '@/feedback/labels';
 import type { ReportState } from '@/feedback/queue';
 import { cn } from '@/lib/utils';
 
@@ -16,13 +17,11 @@ const myReportsKey = ['my-reports'] as const;
 const STATE_BADGES: Record<ReportState, { label: string; tone: 'neutral' | 'primary' | 'warning' }> = {
   waiting: { label: 'Waiting to send', tone: 'warning' },
   not_sent: { label: 'Not sent', tone: 'warning' },
-  received: { label: 'Received', tone: 'neutral' },
-  in_progress: { label: 'In progress', tone: 'primary' },
-  resolved: { label: 'Resolved', tone: 'primary' },
-  wont_do: { label: "Won't do", tone: 'neutral' },
+  received: { label: STATUS_LABELS.received, tone: STATUS_TONES.received },
+  in_progress: { label: STATUS_LABELS.in_progress, tone: STATUS_TONES.in_progress },
+  resolved: { label: STATUS_LABELS.resolved, tone: STATUS_TONES.resolved },
+  wont_do: { label: STATUS_LABELS.wont_do, tone: STATUS_TONES.wont_do },
 };
-
-const dateFormat = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 export function MyReportsPage() {
   const location = useLocation();
@@ -72,7 +71,7 @@ export function MyReportsPage() {
                       <Badge tone={badge.tone}>{badge.label}</Badge>
                     </div>
                     <p className="text-sm text-muted-foreground">
-                      {report.type === 'problem' ? 'Problem' : 'Idea'} · {dateFormat.format(new Date(report.createdAt))}
+                      {TYPE_LABELS[report.type]} · {dateFormat.format(new Date(report.createdAt))}
                     </p>
                     {report.state === 'not_sent' && (
                       <p className="text-sm text-muted-foreground">The server refused this report.</p>

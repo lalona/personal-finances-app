@@ -8,8 +8,9 @@ import { createReportQueue, type ReportStorage } from './queue';
 import { FeedbackError, type FeedbackSender } from './sender';
 
 const env = import.meta.env;
-const fake = env.VITE_E2E === '1';
-const firebaseConfig = {
+/** The e2e build: fake sender and fake admin backend, never real Firebase. */
+export const fake = env.VITE_E2E === '1';
+export const firebaseConfig = {
   apiKey: (env.VITE_FIREBASE_API_KEY as string | undefined)?.trim() ?? '',
   authDomain: (env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined)?.trim() ?? '',
   projectId: (env.VITE_FIREBASE_PROJECT_ID as string | undefined)?.trim() ?? '',
