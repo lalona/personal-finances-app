@@ -40,13 +40,12 @@ App Check lets Firestore accept requests only from the real app.
 
 ## 5. Google sign-in for the triage page (before M18)
 
-1. **Build → Authentication → Get started → Sign-in method → Google → Enable**.
-2. **Authentication → Settings → Authorized domains:** add `lalona.github.io` (`localhost` is there already).
-3. **Make yourself the admin** (after M18's rules are deployed, step 6):
-   1. Open the triage page and sign in with Google: `http://localhost:5173/#/admin` from `npm run dev`, or `https://lalona.github.io/personal-finances-app/#/admin` once M18 is live. It says "Not allowed"; that's expected.
-   2. Copy your **User UID** from **Authentication → Users**.
-   3. **Firestore Database → Data → Start collection**: collection ID `admins`, document ID your UID, one field (for example `note` = `me`). Its fields aren't read; it only has to exist.
-   4. Reload the triage page: the reports appear. To add another admin later, add another document; nothing needs redeploying.
+1. In the Firebase console, open the project. In the sidebar, expand **Security** (the group App Check is in) and click **Authentication** (or **All products → Authentication**).
+2. Click **Get started** (first time only) → **Sign-in method** tab → **Add new provider** → **Google**. Turn on **Enable**, pick your Gmail as **Support email for project**, keep the public-facing name, and click **Save**.
+   Firebase creates its own OAuth client ("Web client (auto created by Google Service)" under APIs & Services → Credentials). Leave it; it doesn't change the client the app uses for Drive sync.
+3. **Settings** tab → **Authorized domains** → **Add domain** → `lalona.github.io` → **Add**. `localhost` and the project's `firebaseapp.com` domain are there already.
+4. The Google app stays in Testing (sync is invite-only), so the account you'll sign in to `/admin` with must be a test user: Google Auth Platform → **Audience → Test users**. You probably added yourself for sync already.
+5. After M18 is deployed, sign in once at `/#/admin`, then copy your **User UID** from **Authentication → Users**. M18 puts it in `firebase/firestore.rules`; redeploy the rules (step 6).
 
 ## 6. Deploy the security rules
 
