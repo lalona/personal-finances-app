@@ -21,6 +21,7 @@ const STATE_BADGES: Record<ReportState, { label: string; tone: 'neutral' | 'prim
   in_progress: { label: STATUS_LABELS.in_progress, tone: STATUS_TONES.in_progress },
   resolved: { label: STATUS_LABELS.resolved, tone: STATUS_TONES.resolved },
   wont_do: { label: STATUS_LABELS.wont_do, tone: STATUS_TONES.wont_do },
+  added: { label: STATUS_LABELS.added, tone: STATUS_TONES.added },
 };
 
 export function MyReportsPage() {

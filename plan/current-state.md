@@ -330,7 +330,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - **Spending categories:** add, rename (names are unique), remove (archived; its spends read as Unlabeled), and reorder with Move up / Move down (`db/repo/settings.ts`).
 - **Backups:** save a backup and restore a backup. See [Backup and restore](#backup-and-restore).
 - **Calendar (.ics) export:** `exportCalendar` in `lib/backup.ts`, `getDueDates` in `db/repo/calendar.ts`, `buildCalendar` in `packages/core/src/ics.ts`.
-- **Google Drive sync:** connect, sync now, disconnect. This section is hidden when `VITE_GOOGLE_CLIENT_ID` isn't set.
+- **Google Drive sync:** connect, sync now, disconnect. This section is hidden when `VITE_GOOGLE_CLIENT_ID` isn't set. Sync is invite-only (M19): until connected, it says so and offers **Request access**, then "Access requested", then "You've been added". A failed Connect offers to request access.
 - **Storage status:** the database size, and "Protected" or "Not protected" (`navigator.storage.persisted`), or "Not saved" when it runs in memory only.
 - **Help and feedback:** Report a problem, Suggest an idea, My reports. Hidden when the build has no Firebase configuration (`feedbackEnabled`). See [Help and feedback](#help-and-feedback).
 - **About:** the version (`__APP_VERSION__`).
@@ -405,7 +405,8 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 **What the user can do:**
 - **Report a problem or suggest an idea** (`routes/feedback/report-form.tsx`, `/feedback/new?type=problem|idea`): title, description, optional email, and **Include diagnostic info** (on for problems, off for ideas). **See what's included** shows exactly what's sent: the always-sent line (app version, database version, platform) and the diagnostic log.
 - **My reports** (`routes/feedback/my-reports.tsx`, `/feedback`): the reports sent from this device, with status and reply, read when the screen opens.
-- **Triage page** (M18, `/admin`, not linked from the app; `routes/admin/`): sign in with Google, then list, filter and search the reports; open one to read everything sent, copy the diagnostic info, email the sender, set the status and reply, and keep private notes. Accounts without an `admins/{uid}` entry see "Not allowed".
+- **Request sync access** (M19, `routes/feedback/sync-access-form.tsx`, `/feedback/new?type=sync_access`): the Google email and an optional note, sent as a `sync_access` report. It's listed in My reports; once the developer marks it **Added**, Settings says so (`reportQueue.syncAccess()`, `lib/sync-access.ts`).
+- **Triage page** (M18, `/admin`, not linked from the app; `routes/admin/`): sign in with Google, then list, filter and search the reports; open one to read everything sent, copy the diagnostic info, email the sender, set the status and reply, and keep private notes. Sync access requests have **Mark as added** (M19). Accounts without an `admins/{uid}` entry see "Not allowed".
 - **Crash screen** (`components/crash-screen.tsx`): shown when a screen throws (the router's `errorElement`) or the database can't be opened. Report this problem (pre-filled), Copy diagnostic info, Restart the app.
 
 **Rules applied:**

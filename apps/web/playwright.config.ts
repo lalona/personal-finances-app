@@ -15,9 +15,10 @@ export default defineConfig({
   },
   projects: [{ name: 'phone', use: { ...devices['Pixel 7'] } }],
   webServer: {
-    // VITE_E2E: the fake feedback sender (tests never call real Firebase) and the crash test route.
+    // VITE_E2E: the fake feedback sender and admin backend (tests never call real Firebase) and the
+    // crash test route. A dummy Google client ID shows the Sync section; tests stub Google's script.
     command: 'npm run build && npm run preview -- --port 4173 --strictPort',
-    env: { ...(process.env as Record<string, string>), VITE_E2E: '1' },
+    env: { ...(process.env as Record<string, string>), VITE_E2E: '1', VITE_GOOGLE_CLIENT_ID: 'e2e-client-id' },
     url: 'http://localhost:4173',
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,

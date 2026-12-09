@@ -2,7 +2,7 @@
 
 Dec 1, 2026 · @lalona
 
-**Status: v1 complete (M0–M6 merged, Dec 3, 2026); M7–M17 merged; M18 built (Dec 9, 2026); M19 planned.** What the app does today, and where it differs from these plans, is in [`current-state.md`](./current-state.md).
+**Status: v1 complete (M0–M6 merged, Dec 3, 2026); M7–M18 merged; M19 built (Dec 9, 2026).** What the app does today, and where it differs from these plans, is in [`current-state.md`](./current-state.md).
 
 v1 is built in milestones, one branch and one pull request each, in order. Each one leaves the app working and deployable. A milestone is done when everything under "Done when" is true and `npm run check` and `npm run e2e` pass.
 
@@ -414,7 +414,7 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - **The list reads every report and every status, then filters on the device** (`filterTriage` in core: type, status, title search, newest first). That's fine at this volume; there's no paging yet.
 - **The page sits outside the database gate,** like the feedback screens, and is phone-first like the rest of the app.
 
-## M19. Request sync access
+## M19. Request sync access ✅
 
 **Goal:** Google Drive sync stays invite-only (the Google app stays in Testing). People who aren't test users can ask for access from the app, and see when they've been added. Google offers no way to read the test-user list, so the developer adds each person in Google Cloud by hand.
 
@@ -429,6 +429,15 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - Rules: `sync_access` reports require an email; `added` is a valid status.
 - Playwright with the fake sender: request access → My reports shows it as Received; with status `added`, Settings shows "You've been added".
 - `google-drive-setup.md`, `screens.md`, `current-state.md` updated.
+
+**Decided while building:**
+- **The request is a report** with type `sync_access`, title "Sync access", the Google email as `contactEmail` and the note as `body` (may be empty). `validateReport` and the rules require the email, allow an empty note, and refuse diagnostics for this type only.
+- **Settings has three states while not connected:** "Sync is invite-only for now." with **Request access**; "Access requested" (with a link to My reports) once this device has asked; and "You've been added. Connect Google Drive to start syncing." once the developer has marked it. The middle state isn't in the plan: without it, Settings would keep offering Request access after you'd asked.
+- **The check:** `reportQueue.syncAccess()` reads only the latest request's status, and only until it's added. "Added" is then remembered on the device (`added` on the stored report), so later opens don't ask the server. A request turned down (Won't do) or refused by the server counts as none, and can be made again.
+- **When Connect fails** and the device isn't connected, the error reads "Couldn't connect to Google Drive. If you haven't been invited yet, request access.", with Google's own message under it. The invite note is hidden then, so request access isn't offered twice. Once added, the error drops the request link.
+- **Mark as added** keeps a reply the admin already wrote, else uses the default reply. Do the Google Cloud step first (`google-drive-setup.md`, "Invite someone").
+- **The e2e build gets a dummy `VITE_GOOGLE_CLIENT_ID`,** so the Sync section shows in tests. Playwright stubs Google's sign-in script (`accounts.google.com/gsi/client`), whose sign-in window closes without a token. No test calls Google.
+- **`added` is a valid status for any report,** not only sync access; the triage page offers it as a button only on sync access requests.
 
 ## What's next
 

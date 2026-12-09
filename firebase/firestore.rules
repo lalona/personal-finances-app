@@ -23,9 +23,11 @@ service cloud.firestore {
         && data.keys().hasAll(['type', 'title', 'body', 'contactEmail', 'appVersion', 'dbVersion',
                                'platform', 'diagnostics', 'createdAt'])
         && id.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')
-        && data.type in ['problem', 'idea']
+        && data.type in ['problem', 'idea', 'sync_access']
         && text(data.title, 1, 120)
-        && text(data.body, 1, 5000)
+        // A sync access request (M19) has an optional note, needs the Google email, and no diagnostics.
+        && (text(data.body, 1, 5000) || (data.type == 'sync_access' && text(data.body, 0, 5000)))
+        && (data.type != 'sync_access' || (data.contactEmail != null && data.diagnostics == null))
         && (data.contactEmail == null
             || (text(data.contactEmail, 3, 254) && data.contactEmail.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')))
         && text(data.appVersion, 1, 40)
@@ -38,7 +40,7 @@ service cloud.firestore {
     function validStatus(data) {
       return data.keys().hasOnly(['status', 'reply', 'updatedAt'])
         && data.keys().hasAll(['status', 'reply', 'updatedAt'])
-        && data.status in ['received', 'in_progress', 'resolved', 'wont_do']
+        && data.status in ['received', 'in_progress', 'resolved', 'wont_do', 'added']
         && (data.reply == null || text(data.reply, 0, 2000))
         && data.updatedAt == request.time;
     }

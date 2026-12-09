@@ -144,6 +144,9 @@ function ReportCard({ report }: { report: AdminReport }) {
   );
 }
 
+/** The reply a granted sync access request gets unless the admin wrote one (M19). */
+export const ADDED_REPLY = "You've been added. Open Settings → Connect Google Drive.";
+
 const statusSchema = z.object({
   status: z.enum(REPORT_STATUSES),
   reply: z
@@ -205,6 +208,20 @@ function StatusForm({ report }: { report: AdminReport }) {
         <Button type="submit" disabled={save.isPending}>
           Save answer
         </Button>
+        {report.type === 'sync_access' && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={save.isPending}
+            onClick={() => {
+              // Add the account in Google Cloud first (google-drive-setup.md, "Invite someone").
+              const reply = form.getValues('reply').trim() || ADDED_REPLY;
+              save.mutate({ status: 'added', reply });
+            }}
+          >
+            Mark as added
+          </Button>
+        )}
         <p role="status" className="text-sm text-muted-foreground">
           {save.isSuccess && !form.formState.isDirty ? 'Saved. The user sees it next time they open My reports.' : ''}
         </p>

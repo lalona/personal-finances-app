@@ -113,7 +113,7 @@ These change existing screens. Their images are screenshots of the built app, ta
 | [EditGroup](./mockups/EditGroup.png) | sheet over `/accounts/:id` | M12 | Rename, or **Remove group** (its subsections are listed on their own again) |
 | Settings (no new mockup) | `/settings` | — | **Download a backup**: saves the `.sqlite` file straight to downloads, next to "Save a backup" (share sheet) |
 
-## Help and feedback (M17)
+## Help and feedback (M17–M19)
 
 These screens work without the database (they sit outside the database gate). Hidden when the build has no Firebase configuration.
 
@@ -125,4 +125,9 @@ These screens work without the database (they sit outside the database gate). Hi
 | [AdminReports](./mockups/AdminReports.png) | `/admin` | M18 | Not linked from the app. **Sign in with Google**, then the reports: filters by type and status, title search; each row has title, status, type, date and "Has email" |
 | [AdminReport](./mockups/AdminReport.png) | `/admin/:id` | M18 | Everything sent; **Email** (a `mailto:` reply "Re: {title}"); diagnostic info with **Copy**; **Answer**: status and the reply shown in My reports; **Notes** only the admin sees |
 | [AdminNotAllowed](./mockups/AdminNotAllowed.png) | `/admin` | M18 | A signed-in account without an `admins/{uid}` entry: "Not allowed" and **Sign out** |
+| [SyncAccessRequest](./mockups/SyncAccessRequest.png) | `/feedback/new?type=sync_access` | M19 | **Request sync access**: Google email (required), note (optional), no diagnostic info |
+| [SettingsSyncInvite](./mockups/SettingsSyncInvite.png) | `/settings` | M19 | Sync, not connected: "Sync is invite-only for now." and **Request access** (or "Access requested" once asked) |
+| [SettingsSyncConnectFailed](./mockups/SettingsSyncConnectFailed.png) | `/settings` | M19 | Connect failed: "Couldn't connect to Google Drive. If you haven't been invited yet, request access." and Google's message |
+| [SettingsSyncAdded](./mockups/SettingsSyncAdded.png) | `/settings` | M19 | "You've been added. Connect Google Drive to start syncing." above Connect |
+| AdminReport (no new mockup) | `/admin/:id` | M19 | **Mark as added** on a sync access request |
 | [CrashScreen](./mockups/CrashScreen.png) | any route that throws; the database gate's error | M17 | "Something went wrong" (or "Your data couldn't be opened"), the redacted error, **Report this problem**, **Copy diagnostic info**, **Restart the app** |

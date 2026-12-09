@@ -4,11 +4,12 @@
  * these limits and must be kept in step.
  */
 
-export const REPORT_TYPES = ['problem', 'idea'] as const;
+/** `sync_access` (M19): asks to be added as a Google Drive sync test user. */
+export const REPORT_TYPES = ['problem', 'idea', 'sync_access'] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
-/** `reportStatus/{id}.status`. No status document means `received`. */
-export const REPORT_STATUSES = ['received', 'in_progress', 'resolved', 'wont_do'] as const;
+/** `reportStatus/{id}.status`. No status document means `received`. `added` (M19): a sync access request was granted. */
+export const REPORT_STATUSES = ['received', 'in_progress', 'resolved', 'wont_do', 'added'] as const;
 export type ReportStatusValue = (typeof REPORT_STATUSES)[number];
 
 /** Maximum lengths, in characters. */
@@ -62,8 +63,12 @@ export function validateReport(report: ReportPayload): string[] {
   };
   if (!UUID_PATTERN.test(report.id)) problems.push('id must be a UUID');
   if (!REPORT_TYPES.includes(report.type)) problems.push(`unknown type ${report.type}`);
+  const access = report.type === 'sync_access';
   text(report.title, 'title', true);
-  text(report.body, 'body', true);
+  // A sync access request's note is optional.
+  text(report.body, 'body', !access);
+  if (access && report.contactEmail === null) problems.push('a sync access request needs the Google email');
+  if (access && report.diagnostics !== null) problems.push('a sync access request has no diagnostic info');
   if (report.contactEmail !== null) {
     text(report.contactEmail, 'contactEmail', true);
     if (!EMAIL_PATTERN.test(report.contactEmail)) problems.push('contactEmail is not an email address');
