@@ -9,13 +9,14 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | Milestone | What | Code |
 | --- | --- | --- |
 | M20 | The rules: movement checks, rates from two amounts, reversals, live movements, balances, a location's composition, bucket plans and weekly amounts, planned movements with exceptions, loans | `packages/core-v2` |
+| M22c | History (all, or one location's or bucket's), the movement screen, Undo and Edit | `apps/web/src/routes/v2/history.tsx`, `getMovementDetail` |
 | M22b | Location and bucket screens: composition by group and bucket, groups, edit and archive; bucket plans (by date, repeats, items) with the weekly amount | `apps/web/src/routes/v2/location.tsx`, `bucket.tsx`, `apps/web/src/db-v2/repo/details.ts` |
 | M22a | Routes under `#/v2/`, the version switch, Midnight and Sage themes, and the screens Setup, Home, Add movement, Locations, New location, Buckets, New bucket and Settings | `apps/web/src/routes/v2`, `apps/web/src/lib/app-version.ts`, `apps/web/src/lib/v2-queries.ts`, `index.css` |
 | M21 | Its own database (separate worker, pool and file), the v2 schema and first migration, append-only triggers, and repositories for setup, locations, buckets, movements, balances, plans, planned movements, loans, counts and groups | `apps/web/src/db-v2`, `apps/web/drizzle-v2` |
 
 ## Not built yet
 
-- **No history, undo or edit on screen** (M22c), and no ahead or behind, Coming up, Plan a movement, loans or Count (M23–M24). v2's worker starts only when a v2 screen opens, so v1 users are unaffected.
+- **No ahead or behind, Coming up, Plan a movement, loans or Count (M23–M24). v2's worker starts only when a v2 screen opens, so v1 users are unaffected.
 - **No backup, restore or sync** for the v2 file (M25). The v2 worker refuses `replace`.
 - **Planning rates** aren't used yet: a bucket's weekly amount counts only money in the plan's currency.
 - **No v1 import.**
@@ -26,6 +27,8 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | --- | --- | --- |
 | `/v2/setup` | Setup | Currency, first account, weekly spending, first day of the week; creates Weekly spending and Spent |
 | `/v2` | Home | Weekly spending card (left, spent this week, days left), Add movement, latest five movements |
+| `/v2/history` | History | Every movement, newest first, 50 at a time; `?location=` or `?bucket=` for one |
+| `/v2/movements/:id`, `/v2/movements/:id/edit` | Movement, Edit movement | Amounts, sides, date, note, tags, undone or undo; Undo and Edit (the Add movement form) |
 | `/v2/move` | Add movement | Amount, from and to (location and bucket), swap, amount arriving between currencies, date, note |
 | `/v2/locations`, `/v2/locations/new` | Locations, New location | Yours with balances, then outside ones (Spent is built in); new: name, mine or outside, type, currency |
 | `/v2/locations/:id`, `/v2/locations/:id/edit` | Location, Edit location | Balance; what's in it by group, then bucket, with shares; New group and Edit group sheets; edit name (kind and currency while unused) and archive |
@@ -42,4 +45,5 @@ From v1: Settings → New version → Try the new version.
 - `apps/web/src/db-v2/repo/home.test.ts`: setup and the weekly spending card.
 - `apps/web/src/db-v2/repo/details.test.ts`: a location's breakdown by group and a bucket's places and weekly amount.
 - `apps/web/e2e/v2-details.spec.ts`: a bucket with items and its weekly amount, a location with a group, editing and archiving a location.
+- `apps/web/src/db-v2/repo/history.test.ts` and `apps/web/e2e/v2-history.spec.ts`: undo and edit state, paging, and the flow on screen.
 - `apps/web/e2e/v2.spec.ts`: switching to v2, setup, movements and the card, a movement between currencies, the theme and going back to v1.

@@ -202,7 +202,9 @@ export async function replaceMovement(id: string, input: MovementInput, occurred
 }
 
 /** Movements, newest first, optionally only those touching one location or bucket. */
-export async function listMovements(filter: { locationId?: string; bucketId?: string; limit?: number } = {}) {
+export async function listMovements(
+  filter: { locationId?: string; bucketId?: string; limit?: number; offset?: number } = {},
+) {
   const ctx = await requireContext();
   const conditions = [eq(movement.householdId, ctx.householdId)];
   if (filter.locationId) {
@@ -219,6 +221,7 @@ export async function listMovements(filter: { locationId?: string; bucketId?: st
     .where(and(...conditions))
     .orderBy(desc(movement.occurredOn), desc(movement.id))
     .limit(filter.limit ?? 200)
+    .offset(filter.offset ?? 0)
     .all();
 }
 
@@ -250,4 +253,28 @@ export async function loadLinkedMovements(ids: { plannedIds?: string[]; loanIds?
           .all();
   const seen = new Set<string>();
   return [...rows, ...reversals].filter((r) => !seen.has(r.id) && seen.add(r.id)).map(toCore);
+}
+
+export interface MovementDetail {
+  movement: Row;
+  /** The movement that undid this one, if any. */
+  undoneBy: Row | null;
+  /** The movement this one undoes, when it is a reversal. */
+  undoes: Row | null;
+  /** Whether it can still be undone or edited: an original movement that hasn't been undone. */
+  canChange: boolean;
+}
+
+/** One movement, with what undid it or what it undoes. Only a live, original movement can be undone or edited. */
+export async function getMovementDetail(id: string): Promise<MovementDetail> {
+  const ctx = await requireContext();
+  const row = await db.select().from(movement).where(eq(movement.id, id)).get();
+  if (!row || row.householdId !== ctx.householdId) throw new RepoError('Unknown movement');
+  const [undoneBy, undoes] = await Promise.all([
+    db.select().from(movement).where(eq(movement.reversesId, id)).get(),
+    row.reversesId
+      ? db.select().from(movement).where(eq(movement.id, row.reversesId)).get()
+      : Promise.resolve(undefined),
+  ]);
+  return { movement: row, undoneBy: undoneBy ?? null, undoes: undoes ?? null, canChange: !row.reversesId && !undoneBy };
 }

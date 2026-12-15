@@ -10,6 +10,7 @@ import {
   getHousehold,
   getLocationBalances,
   getLocationDetail,
+  getMovementDetail,
   getSpendingCard,
   listBuckets,
   listLocations,
@@ -31,3 +32,12 @@ export const useV2LocationDetail = (id: string) =>
   useQuery({ queryKey: ['v2', 'location', id], queryFn: () => getLocationDetail(id) });
 export const useV2BucketDetail = (id: string) =>
   useQuery({ queryKey: ['v2', 'bucket', id, today()], queryFn: () => getBucketDetail(id, today()) });
+export const useV2Movements = (filter: { locationId?: string; bucketId?: string; limit?: number }) =>
+  useQuery({ queryKey: ['v2', 'movements', filter], queryFn: () => listMovements(filter) });
+export const useV2MovementDetail = (id: string) =>
+  useQuery({ queryKey: ['v2', 'movement', id], queryFn: () => getMovementDetail(id) });
+/** Every location and bucket, archived ones too: history still names them. */
+export const useV2AllLocations = () =>
+  useQuery({ queryKey: ['v2', 'locations', 'all'], queryFn: () => listLocations({ includeArchived: true }) });
+export const useV2AllBuckets = () =>
+  useQuery({ queryKey: ['v2', 'buckets', 'all'], queryFn: () => listBuckets({ includeArchived: true }) });

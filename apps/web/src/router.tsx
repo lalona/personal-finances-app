@@ -46,6 +46,7 @@ import { UnassignedPage } from './routes/unassigned';
 import { V2AddMovementPage } from './routes/v2/add-movement';
 import { V2BucketFormPage, V2BucketPage } from './routes/v2/bucket';
 import { V2BucketsPage } from './routes/v2/buckets';
+import { V2EditMovementPage, V2HistoryPage, V2MovementPage } from './routes/v2/history';
 import { V2HomePage } from './routes/v2/home';
 import { RequireV2Household, V2Layout } from './routes/v2/layout';
 import { V2EditLocationPage, V2LocationPage } from './routes/v2/location';
@@ -95,6 +96,9 @@ export const router = createHashRouter([
             children: [
               { index: true, element: <V2HomePage /> },
               { path: 'move', element: <V2AddMovementPage /> },
+              { path: 'history', element: <V2HistoryPage /> },
+              { path: 'movements/:id', element: <V2MovementPage /> },
+              { path: 'movements/:id/edit', element: <V2EditMovementPage /> },
               { path: 'locations', element: <V2LocationsPage /> },
               { path: 'locations/new', element: <V2NewLocationPage /> },
               { path: 'locations/:id', element: <V2LocationPage /> },

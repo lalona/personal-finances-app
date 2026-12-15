@@ -12,7 +12,7 @@ import { Field, MoneyInput, SaveError } from '@/components/form';
 import { BottomBar, FormHeader, LoadError, Loading, Page } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { recordMovement } from '@/db-v2/repo';
+import { type MovementInput, recordMovement } from '@/db-v2/repo';
 import { useSave } from '@/lib/queries';
 import { useV2Buckets, useV2Household, useV2Locations } from '@/lib/v2-queries';
 import { BucketSelect, LocationSelect } from './pickers';
@@ -32,10 +32,39 @@ type Values = z.infer<typeof schema>;
 
 export function V2AddMovementPage() {
   const navigate = useNavigate();
+  const save = useSave(recordMovement);
+  return (
+    <MovementForm
+      title="New movement"
+      cancelTo="/v2"
+      submitLabel="Save movement"
+      save={save}
+      onSubmit={(input) => save.mutate(input, { onSuccess: () => navigate('/v2') })}
+    />
+  );
+}
+
+export type MovementFormValues = Values;
+
+/** The movement form, shared by Add movement and Edit movement. */
+export function MovementForm({
+  title,
+  cancelTo,
+  submitLabel,
+  initial,
+  save,
+  onSubmit,
+}: {
+  title: string;
+  cancelTo: string;
+  submitLabel: string;
+  initial?: Partial<Values>;
+  save: { error: Error | null; isPending: boolean };
+  onSubmit: (input: MovementInput) => void;
+}) {
   const household = useV2Household();
   const locations = useV2Locations();
   const buckets = useV2Buckets();
-  const save = useSave(recordMovement);
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -47,6 +76,7 @@ export function V2AddMovementPage() {
       toBucket: '',
       occurredOn: today(),
       note: '',
+      ...initial,
     },
   });
   const error = household.error ?? locations.error ?? buckets.error;
@@ -83,23 +113,20 @@ export function V2AddMovementPage() {
       }
       amountIn = parsed;
     }
-    save.mutate(
-      {
-        occurredOn: v.occurredOn,
-        from: { locationId: v.fromLocation, bucketId: v.fromBucket },
-        to: { locationId: v.toLocation, bucketId: v.toBucket },
-        amountOut: out,
-        ...(amountIn === undefined ? {} : { amountIn }),
-        note: v.note,
-      },
-      { onSuccess: () => navigate('/v2') },
-    );
+    onSubmit({
+      occurredOn: v.occurredOn,
+      from: { locationId: v.fromLocation, bucketId: v.fromBucket },
+      to: { locationId: v.toLocation, bucketId: v.toBucket },
+      amountOut: out,
+      ...(amountIn === undefined ? {} : { amountIn }),
+      note: v.note,
+    });
   };
 
   return (
     <>
       <Page>
-        <FormHeader title="New movement" cancelTo="/v2" />
+        <FormHeader title={title} cancelTo={cancelTo} />
         <form id="v2-movement" className="flex flex-col gap-5" onSubmit={form.handleSubmit(submit)}>
           <Field label={`Amount · ${fromCurrency}`} htmlFor="amount-out" error={errors.amountOut?.message}>
             <MoneyInput
@@ -176,7 +203,7 @@ export function V2AddMovementPage() {
       </Page>
       <BottomBar>
         <Button type="submit" form="v2-movement" className="flex-1" disabled={save.isPending}>
-          Save movement
+          {submitLabel}
         </Button>
       </BottomBar>
     </>
