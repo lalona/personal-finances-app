@@ -1,0 +1,446 @@
+/**
+ * Planned movements: Plan a movement (a bill or a transfer, once or repeating), editing a plan, and one
+ * occurrence from Coming up with record, move to another date, skip, and stop the plan.
+ * A plan is only a reminder: nothing moves until an occurrence is recorded, with the real amount.
+ */
+import { zodResolver } from '@hookform/resolvers/zod';
+import { dayNumber, parseMoney, today } from '@sfa/core';
+import { type ReactNode, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
+import { Link, useNavigate, useParams } from 'react-router';
+import { z } from 'zod';
+import { Field, MoneyInput, SaveError, Segmented } from '@/components/form';
+import { BackHeader, BottomBar, Card, FormHeader, LoadError, Loading, Page } from '@/components/screen';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  archivePlanned,
+  changeOccurrence,
+  createPlanned,
+  type PlannedInput,
+  recordOccurrence,
+  skipOccurrence,
+  updatePlanned,
+} from '@/db-v2/repo';
+import { centsToInput, formatDate } from '@/lib/format';
+import { useSave } from '@/lib/queries';
+import { useV2Buckets, useV2Household, useV2Locations, useV2Occurrence, useV2Planned } from '@/lib/v2-queries';
+import { MovementForm } from './add-movement';
+import { v2Amount } from './layout';
+import { BucketSelect, LocationSelect } from './pickers';
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** "Thu, Dec 17". */
+export function dayLabel(date: string): string {
+  // Day 0 (1970-01-01) was a Thursday.
+  const weekday = WEEKDAYS[(((dayNumber(date) + 4) % 7) + 7) % 7];
+  return `${weekday}, ${formatDate(date)}`;
+}
+
+/** "Every month", "Every 2 weeks", "Once". */
+export function repeatLabel(repeat: PlannedInput['repeat'], interval: number): string {
+  if (repeat === 'once') return 'Once';
+  return interval === 1 ? `Every ${repeat}` : `Every ${interval} ${repeat}s`;
+}
+
+const schema = z
+  .object({
+    amount: z.string(),
+    fromLocation: z.string().min(1, 'Choose where the money comes from'),
+    fromBucket: z.string().min(1, 'Choose a bucket'),
+    toLocation: z.string().min(1, 'Choose where the money goes'),
+    toBucket: z.string().min(1, 'Choose a bucket'),
+    firstOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date'),
+    repeat: z.enum(['once', 'week', 'month', 'year']),
+    interval: z.string().regex(/^[1-9]\d*$/, 'Enter 1 or more'),
+    ends: z.enum(['never', 'after']),
+    count: z.string(),
+    note: z.string(),
+  })
+  .refine((v) => v.repeat === 'once' || v.ends === 'never' || /^[1-9]\d*$/.test(v.count), {
+    path: ['count'],
+    message: 'Enter how many times',
+  });
+
+type Values = z.infer<typeof schema>;
+
+function PlanForm({
+  title,
+  cancelTo,
+  submitLabel,
+  initial,
+  save,
+  onSubmit,
+  extra,
+}: {
+  title: string;
+  cancelTo: string;
+  submitLabel: string;
+  initial?: Partial<Values>;
+  save: { error: Error | null; isPending: boolean };
+  onSubmit: (input: PlannedInput) => void;
+  extra?: ReactNode;
+}) {
+  const household = useV2Household();
+  const locations = useV2Locations();
+  const buckets = useV2Buckets();
+  const form = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      amount: '',
+      fromLocation: '',
+      fromBucket: '',
+      toLocation: '',
+      toBucket: '',
+      firstOn: today(),
+      repeat: 'month',
+      interval: '1',
+      ends: 'never',
+      count: '',
+      note: '',
+      ...initial,
+    },
+  });
+  const error = household.error ?? locations.error ?? buckets.error;
+  if (error) return <LoadError error={error} />;
+  if (!household.data || !locations.data || !buckets.data) return <Loading />;
+  const home = household.data.homeCurrency;
+  const byId = new Map(locations.data.map((l) => [l.id, l]));
+  const [fromId, repeat, ends] = form.watch(['fromLocation', 'repeat', 'ends']);
+  const currency = byId.get(fromId)?.currency ?? home;
+  const errors = form.formState.errors;
+
+  const submit = (v: Values) => {
+    const amount = parseMoney(v.amount, currency);
+    if (amount === null || amount <= 0) {
+      form.setError('amount', { message: 'Enter an amount, like 60.00' });
+      return;
+    }
+    onSubmit({
+      from: { locationId: v.fromLocation, bucketId: v.fromBucket },
+      to: { locationId: v.toLocation, bucketId: v.toBucket },
+      expectedAmount: amount,
+      firstOn: v.firstOn,
+      repeat: v.repeat,
+      interval: v.repeat === 'once' ? 1 : Number(v.interval),
+      countLimit: v.repeat !== 'once' && v.ends === 'after' ? Number(v.count) : null,
+      note: v.note,
+    });
+  };
+
+  return (
+    <>
+      <Page>
+        <FormHeader title={title} cancelTo={cancelTo} />
+        <form id="v2-plan" className="flex flex-col gap-5" onSubmit={form.handleSubmit(submit)}>
+          <Field
+            label="Name"
+            htmlFor="note"
+            hint="Shown in Coming up, like Phone or Rent. Optional: the bucket's name is used otherwise."
+          >
+            <Input id="note" placeholder="Phone" {...form.register('note')} />
+          </Field>
+          <Field
+            label={`About how much · ${currency}`}
+            htmlFor="amount"
+            hint="You correct it when you record it."
+            error={errors.amount?.message}
+          >
+            <MoneyInput id="amount" placeholder="0.00" {...form.register('amount')} />
+          </Field>
+
+          <fieldset className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+            <legend className="px-1 text-sm font-semibold">From</legend>
+            <Field label="Location" htmlFor="from-location" error={errors.fromLocation?.message}>
+              <LocationSelect
+                id="from-location"
+                locations={locations.data}
+                home={home}
+                {...form.register('fromLocation')}
+              />
+            </Field>
+            <Field label="Bucket" htmlFor="from-bucket" error={errors.fromBucket?.message}>
+              <BucketSelect id="from-bucket" buckets={buckets.data} {...form.register('fromBucket')} />
+            </Field>
+          </fieldset>
+
+          <fieldset className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+            <legend className="px-1 text-sm font-semibold">To</legend>
+            <Field label="Location" htmlFor="to-location" error={errors.toLocation?.message}>
+              <LocationSelect
+                id="to-location"
+                locations={locations.data}
+                home={home}
+                {...form.register('toLocation')}
+              />
+            </Field>
+            <Field label="Bucket" htmlFor="to-bucket" error={errors.toBucket?.message}>
+              <BucketSelect id="to-bucket" buckets={buckets.data} {...form.register('toBucket')} />
+            </Field>
+          </fieldset>
+
+          <fieldset className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+            <legend className="px-1 text-sm font-semibold">When</legend>
+            <Field label="First" htmlFor="first-on" error={errors.firstOn?.message}>
+              <Input id="first-on" type="date" {...form.register('firstOn')} />
+            </Field>
+            <Field label="Repeats">
+              <Controller
+                control={form.control}
+                name="repeat"
+                render={({ field }) => (
+                  <Segmented
+                    label="Repeats"
+                    value={field.value}
+                    onChange={field.onChange}
+                    options={[
+                      { value: 'once', label: 'Once' },
+                      { value: 'week', label: 'Weekly' },
+                      { value: 'month', label: 'Monthly' },
+                      { value: 'year', label: 'Yearly' },
+                    ]}
+                  />
+                )}
+              />
+            </Field>
+            {repeat !== 'once' && (
+              <>
+                <Field label={`Every how many ${repeat}s`} htmlFor="interval" error={errors.interval?.message}>
+                  <Input id="interval" inputMode="numeric" {...form.register('interval')} />
+                </Field>
+                <Field label="Ends">
+                  <Controller
+                    control={form.control}
+                    name="ends"
+                    render={({ field }) => (
+                      <Segmented
+                        label="Ends"
+                        value={field.value}
+                        onChange={field.onChange}
+                        options={[
+                          { value: 'never', label: 'Never' },
+                          { value: 'after', label: 'After' },
+                        ]}
+                      />
+                    )}
+                  />
+                </Field>
+                {ends === 'after' && (
+                  <Field label="How many times" htmlFor="count" error={errors.count?.message}>
+                    <Input id="count" inputMode="numeric" {...form.register('count')} />
+                  </Field>
+                )}
+              </>
+            )}
+          </fieldset>
+          <p className="text-sm text-muted-foreground">
+            Only a reminder: nothing moves until you record it from Coming up, with the real amount.
+          </p>
+        </form>
+        <SaveError error={save.error} />
+        {extra}
+      </Page>
+      <BottomBar>
+        <Button type="submit" form="v2-plan" className="flex-1" disabled={save.isPending}>
+          {submitLabel}
+        </Button>
+      </BottomBar>
+    </>
+  );
+}
+
+export function V2PlanPage() {
+  const navigate = useNavigate();
+  const save = useSave(createPlanned);
+  return (
+    <PlanForm
+      title="Plan a movement"
+      cancelTo="/v2"
+      submitLabel="Save plan"
+      save={save}
+      onSubmit={(input) => save.mutate(input, { onSuccess: () => navigate('/v2') })}
+    />
+  );
+}
+
+export function V2EditPlanPage() {
+  const { id = '' } = useParams();
+  const navigate = useNavigate();
+  const plan = useV2Planned(id);
+  const locations = useV2Locations();
+  const save = useSave((input: PlannedInput) => updatePlanned(id, input));
+  const stop = useSave(() => archivePlanned(id));
+  const error = plan.error ?? locations.error;
+  if (error) return <LoadError error={error} />;
+  if (!plan.data || !locations.data) return <Loading />;
+  const p = plan.data;
+  const currency = locations.data.find((l) => l.id === p.fromLocationId)?.currency ?? 'USD';
+  return (
+    <PlanForm
+      title="Edit plan"
+      cancelTo="/v2"
+      submitLabel="Save plan"
+      save={{ error: save.error ?? stop.error, isPending: save.isPending || stop.isPending }}
+      initial={{
+        amount: centsToInput(p.expectedAmount, currency),
+        fromLocation: p.fromLocationId,
+        fromBucket: p.fromBucketId,
+        toLocation: p.toLocationId,
+        toBucket: p.toBucketId,
+        firstOn: p.firstOn,
+        repeat: p.repeat,
+        interval: String(p.interval),
+        ends: p.countLimit ? 'after' : 'never',
+        count: p.countLimit ? String(p.countLimit) : '',
+        note: p.note ?? '',
+      }}
+      onSubmit={(input) => save.mutate(input, { onSuccess: () => navigate('/v2') })}
+      extra={
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full text-destructive"
+          disabled={stop.isPending}
+          onClick={() => stop.mutate(undefined, { onSuccess: () => navigate('/v2') })}
+        >
+          Stop this plan
+        </Button>
+      }
+    />
+  );
+}
+
+/** One occurrence from Coming up: what's expected, and record, move or skip it. */
+export function V2OccurrencePage() {
+  const { id = '', dueOn = '' } = useParams();
+  const navigate = useNavigate();
+  const occurrence = useV2Occurrence(id, dueOn);
+  const household = useV2Household();
+  const locations = useV2Locations();
+  const buckets = useV2Buckets();
+  const [newOn, setNewOn] = useState('');
+  const skip = useSave(() => skipOccurrence(id, dueOn));
+  const move = useSave((on: string) => changeOccurrence(id, dueOn, { newOn: on }));
+  const error = occurrence.error ?? household.error ?? locations.error ?? buckets.error;
+  if (error) return <LoadError error={error} />;
+  if (occurrence.isPending || !household.data || !locations.data || !buckets.data) return <Loading />;
+  if (!occurrence.data) {
+    return (
+      <Page className="pt-2">
+        <BackHeader to="/v2" backLabel="Home" title="Not found" />
+        <p className="text-base text-muted-foreground">This reminder isn't planned any more.</p>
+      </Page>
+    );
+  }
+  const o = occurrence.data;
+  const home = household.data.homeCurrency;
+  const loc = new Map(locations.data.map((l) => [l.id, l]));
+  const bucket = new Map(buckets.data.map((b) => [b.id, b.name]));
+  const currency = loc.get(o.plan.fromLocationId)?.currency ?? home;
+  const title = o.plan.note ?? bucket.get(o.plan.toBucketId) ?? 'Planned movement';
+  const overdue = dayNumber(o.showOn) < dayNumber(today());
+
+  return (
+    <Page className="pt-2">
+      <BackHeader to="/v2" backLabel="Home" title={title} description={repeatLabel(o.plan.repeat, o.plan.interval)} />
+      <Card className="flex flex-col gap-3">
+        <p className="text-4xl font-semibold tracking-tight">{v2Amount(o.expectedAmount, currency, home)}</p>
+        <p className={overdue ? 'text-base font-semibold text-warning' : 'text-base text-muted-foreground'}>
+          {overdue ? 'Was due ' : 'Due '}
+          {dayLabel(o.showOn)}
+          {o.showOn !== o.dueOn && ` (moved from ${formatDate(o.dueOn)})`}
+        </p>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-base">
+          <dt className="text-muted-foreground">From</dt>
+          <dd>
+            {loc.get(o.plan.fromLocationId)?.name} / {bucket.get(o.plan.fromBucketId)}
+          </dd>
+          <dt className="text-muted-foreground">To</dt>
+          <dd>
+            {loc.get(o.plan.toLocationId)?.name} / {bucket.get(o.plan.toBucketId)}
+          </dd>
+        </dl>
+      </Card>
+
+      {o.status === 'due' ? (
+        <>
+          <Link
+            to={`/v2/coming/${id}/${dueOn}/record`}
+            className="flex h-13 items-center justify-center rounded-xl bg-primary text-base font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            Record it
+          </Link>
+          <form
+            className="flex items-end gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (newOn) move.mutate(newOn, { onSuccess: () => navigate('/v2') });
+            }}
+          >
+            <Field label="Move to" htmlFor="new-on" className="flex-1">
+              <Input id="new-on" type="date" value={newOn} onChange={(e) => setNewOn(e.target.value)} />
+            </Field>
+            <Button type="submit" variant="outline" disabled={!newOn || move.isPending}>
+              Move
+            </Button>
+          </form>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={skip.isPending}
+            onClick={() => skip.mutate(undefined, { onSuccess: () => navigate('/v2') })}
+          >
+            Skip this time
+          </Button>
+        </>
+      ) : (
+        <p className="text-base text-muted-foreground">
+          {o.status === 'done' ? 'Already recorded.' : 'Skipped this time.'}
+        </p>
+      )}
+      <SaveError error={skip.error ?? move.error} />
+      <Link
+        to={`/v2/plans/${id}/edit`}
+        className="flex min-h-11 items-center justify-center font-semibold text-primary"
+      >
+        Edit plan
+      </Link>
+    </Page>
+  );
+}
+
+/** Record an occurrence: the movement form, filled in from the plan; the amount can be corrected. */
+export function V2RecordOccurrencePage() {
+  const { id = '', dueOn = '' } = useParams();
+  const navigate = useNavigate();
+  const occurrence = useV2Occurrence(id, dueOn);
+  const locations = useV2Locations();
+  const save = useSave((input: Parameters<typeof recordOccurrence>[2]) => recordOccurrence(id, dueOn, input));
+  const error = occurrence.error ?? locations.error;
+  if (error) return <LoadError error={error} />;
+  if (occurrence.isPending || !locations.data) return <Loading />;
+  const o = occurrence.data;
+  if (!o) return <LoadError error={new Error('This reminder isn’t planned any more.')} />;
+  const currency = locations.data.find((l) => l.id === o.plan.fromLocationId)?.currency ?? 'USD';
+  // Record on the day it shows, unless that's still ahead: then today.
+  const on = dayNumber(o.showOn) > dayNumber(today()) ? today() : o.showOn;
+  return (
+    <MovementForm
+      title={`Record ${o.plan.note ?? 'movement'}`}
+      cancelTo={`/v2/coming/${id}/${dueOn}`}
+      submitLabel="Save movement"
+      save={save}
+      initial={{
+        amountOut: centsToInput(o.expectedAmount, currency),
+        fromLocation: o.plan.fromLocationId,
+        fromBucket: o.plan.fromBucketId,
+        toLocation: o.plan.toLocationId,
+        toBucket: o.plan.toBucketId,
+        occurredOn: on,
+        note: o.plan.note ?? '',
+      }}
+      onSubmit={(input) => save.mutate(input, { onSuccess: () => navigate('/v2') })}
+    />
+  );
+}

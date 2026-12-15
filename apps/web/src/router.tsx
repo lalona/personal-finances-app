@@ -51,6 +51,7 @@ import { V2HomePage } from './routes/v2/home';
 import { RequireV2Household, V2Layout } from './routes/v2/layout';
 import { V2EditLocationPage, V2LocationPage } from './routes/v2/location';
 import { V2LocationsPage, V2NewLocationPage } from './routes/v2/locations';
+import { V2EditPlanPage, V2OccurrencePage, V2PlanPage, V2RecordOccurrencePage } from './routes/v2/plan';
 import { V2SettingsPage } from './routes/v2/settings';
 import { V2SetupPage } from './routes/v2/setup';
 
@@ -96,6 +97,10 @@ export const router = createHashRouter([
             children: [
               { index: true, element: <V2HomePage /> },
               { path: 'move', element: <V2AddMovementPage /> },
+              { path: 'plan', element: <V2PlanPage /> },
+              { path: 'plans/:id/edit', element: <V2EditPlanPage /> },
+              { path: 'coming/:id/:dueOn', element: <V2OccurrencePage /> },
+              { path: 'coming/:id/:dueOn/record', element: <V2RecordOccurrencePage /> },
               { path: 'history', element: <V2HistoryPage /> },
               { path: 'movements/:id', element: <V2MovementPage /> },
               { path: 'movements/:id/edit', element: <V2EditMovementPage /> },

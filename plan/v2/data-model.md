@@ -171,7 +171,7 @@ A count: `id`, `household_id`, `location_id`, `counted_on`, `expected_amount` (b
 | The location screen | `getLocationDetail`: total, groups (in order, each with its buckets and total), buckets in no group, shares in basis points; buckets at zero left out |
 | The bucket screen | `getBucketDetail`: plan items, where its money is (your own locations), totals per currency, this week's amount and status |
 | A movement's screen | `getMovementDetail`: the movement, the one that undid it, the one it undoes, and whether it can still change |
-| Occurrences of plans and Coming up | `getOccurrences`, `getComingUp` (`occurrences`) |
+| Occurrences of plans and Coming up | `getOccurrences`, `getComingUp` (`occurrences`): Home asks for the next two weeks, overdue included; `getOccurrence` for one |
 | What's owed on a loan | `getLoans`, `getLoanRemaining` (`loanRemaining`, live movements only) |
 
 Raw SQL through the proxy driver returns rows as arrays in `SELECT` order, not objects; `getPairBalances` reads them that way.

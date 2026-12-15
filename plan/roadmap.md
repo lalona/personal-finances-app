@@ -532,9 +532,21 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **Ahead or behind is per week** (see "Ahead or behind" in `plan/v2/spec.md`). This week's amount is fixed from the balance at the start of the week; what you put in since is compared with it. Paying out to an outside location doesn't count, so paying a bill never puts it behind; lending money out of the bucket does.
 - **Repeating dates roll forward by themselves** once passed (`currentDue`), counted from the stored date; nothing is written.
 
-## M23b. Plan a movement and Coming up
+## M23b. Plan a movement and Coming up ✅
 
-- Plan a movement (a bill or transfer, once or repeating); Coming up on Home with record (the pre-filled form, correcting the amount), move to another date and skip.
+**Goal:** plan bills and transfers, see them coming, and record them with the real amount.
+
+- Plan a movement (`/v2/plan`, from Home's Coming up and Add movement's "Plan for later"): name, about how much, from, to, first date, once or every N weeks, months or years, ending never or after a number of times.
+- Coming up on Home: what's due in the next two weeks, overdue ones marked "Was due".
+- An occurrence (`/v2/coming/:id/:dueOn`): Record it (the movement form, filled in, amount editable), move to another date, skip this time, edit the plan or stop it (`/v2/plans/:id/edit`).
+
+**Done when:** Playwright plans a monthly bill, records it with another amount, and skips a weekly one; `npm run check` passes.
+
+**Decided while building:**
+- **Coming up looks two weeks ahead,** with everything overdue.
+- **The name is the plan's note,** shown in Coming up; without one, the destination bucket's name.
+- **Recording uses the day it shows on,** or today if that's still ahead.
+- **Stopping a plan archives it**; occurrences already recorded stay.
 
 ## M23c. Loans
 

@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { parseMoney, today } from '@sfa/core';
 import { ArrowDownUp } from 'lucide-react';
 import { useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { z } from 'zod';
 import { Field, MoneyInput, SaveError } from '@/components/form';
 import { BottomBar, FormHeader, LoadError, Loading, Page } from '@/components/screen';
@@ -39,6 +39,7 @@ export function V2AddMovementPage() {
       cancelTo="/v2"
       submitLabel="Save movement"
       save={save}
+      planLink
       onSubmit={(input) => save.mutate(input, { onSuccess: () => navigate('/v2') })}
     />
   );
@@ -54,6 +55,7 @@ export function MovementForm({
   initial,
   save,
   onSubmit,
+  planLink = false,
 }: {
   title: string;
   cancelTo: string;
@@ -61,6 +63,8 @@ export function MovementForm({
   initial?: Partial<Values>;
   save: { error: Error | null; isPending: boolean };
   onSubmit: (input: MovementInput) => void;
+  /** Add movement offers "Plan for later" instead, for a movement that hasn't happened yet. */
+  planLink?: boolean;
 }) {
   const household = useV2Household();
   const locations = useV2Locations();
@@ -193,6 +197,11 @@ export function MovementForm({
           <div className="grid grid-cols-2 gap-3">
             <Field label="Date" htmlFor="occurred-on" error={errors.occurredOn?.message}>
               <Input id="occurred-on" type="date" {...form.register('occurredOn')} />
+              {planLink && (
+                <Link to="/v2/plan" className="flex min-h-11 items-center font-semibold text-primary">
+                  Plan for later
+                </Link>
+              )}
             </Field>
             <Field label="Note" htmlFor="note">
               <Input id="note" placeholder="Optional" {...form.register('note')} />
