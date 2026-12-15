@@ -23,10 +23,10 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 
 | Route | Screen | Notes |
 | --- | --- | --- |
-| `/v2/setup` | Setup | Currency, first account, weekly spending, first day of the week |
+| `/v2/setup` | Setup | Currency, first account, weekly spending, first day of the week; creates Weekly spending and Spent |
 | `/v2` | Home | Weekly spending card (left, spent this week, days left), Add movement, latest five movements |
 | `/v2/move` | Add movement | Amount, from and to (location and bucket), swap, amount arriving between currencies, date, note |
-| `/v2/locations`, `/v2/locations/new` | Locations, New location | Yours with balances, then outside ones; new: name, mine or outside, type, currency |
+| `/v2/locations`, `/v2/locations/new` | Locations, New location | Yours with balances, then outside ones (Spent is built in); new: name, mine or outside, type, currency |
 | `/v2/buckets`, `/v2/buckets/new` | Buckets, New bucket | Unassigned first, then bills, goals and others with balances per currency; new: name and kind |
 | `/v2/settings` | Settings | Theme, weekly spending bucket, week start, weeks per month, help, back to v1 |
 

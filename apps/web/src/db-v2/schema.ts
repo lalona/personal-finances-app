@@ -39,6 +39,7 @@ export const REPEATS = ['once', 'week', 'month', 'year'] as const;
 export const LOAN_ROLES = ['taken', 'repayment'] as const;
 export const EXCEPTION_ACTIONS = ['skip', 'change'] as const;
 export const THEMES = ['dark', 'light', 'system'] as const;
+export const LOCATION_SYSTEM_ROLES = ['spent'] as const;
 
 const nowIso = () => new Date().toISOString();
 
@@ -95,6 +96,8 @@ export const location = sqliteTable(
     owner: text('owner', { enum: LOCATION_OWNERS }).notNull(),
     /** ISO 4217. Locked once a movement uses the location. */
     currency: text('currency').notNull(),
+    /** `spent`: the built-in outside location everything you spend goes to. One per household and currency. */
+    systemRole: text('system_role', { enum: LOCATION_SYSTEM_ROLES }),
     sortOrder: integer('sort_order').notNull().default(0),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -102,6 +105,13 @@ export const location = sqliteTable(
   },
   (t) => [
     check('location_kind', oneOf(t.kind, LOCATION_KINDS)),
+    check(
+      'location_system_role',
+      sql`${t.systemRole} IS NULL OR (${t.systemRole} = 'spent' AND ${t.owner} = 'outside')`,
+    ),
+    uniqueIndex('location_one_spent')
+      .on(t.householdId, t.systemRole, t.currency)
+      .where(sql`${t.systemRole} IS NOT NULL`),
     check('location_owner', oneOf(t.owner, LOCATION_OWNERS)),
     check('location_outside_kind', sql`(${t.owner} = 'outside') = (${t.kind} = 'outside')`),
     check('location_currency', sql`length(${t.currency}) = 3`),

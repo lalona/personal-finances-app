@@ -45,8 +45,8 @@ export interface SetUpInput extends HouseholdInput {
 }
 
 /**
- * First run: the household, Unassigned, a Weekly spending bucket (shown on Home) and your first
- * location, in one transaction. Returns the ids Home and the next screens need.
+ * First run: the household, Unassigned, a Weekly spending bucket (shown on Home), the built-in Spent
+ * location (where everything you spend goes) and your first location, in one transaction. Returns the ids Home and the next screens need.
  */
 export async function setUp(
   input: SetUpInput,
@@ -77,6 +77,15 @@ export async function setUp(
         : {}),
     }),
     db.update(household).set({ spendingBucketId }).where(eq(household.id, householdId)),
+    db.insert(location).values({
+      id: newId(),
+      householdId,
+      name: 'Spent',
+      kind: 'outside',
+      owner: 'outside',
+      currency,
+      systemRole: 'spent',
+    }),
     db.insert(location).values({
       id: locationId,
       householdId,
@@ -128,5 +137,32 @@ export async function systemBucketId(ctx: HouseholdContext, role: 'unassigned' |
   if (role === 'unassigned') throw new RepoError('The Unassigned bucket is missing');
   const id = newId();
   await db.insert(bucket).values({ id, householdId: ctx.householdId, name: 'Corrections', systemRole: 'correction' });
+  return id;
+}
+
+/**
+ * The built-in Spent location for a currency: everything you spend goes there, and Home counts what
+ * reaches it as spent. Created the first time a currency needs one.
+ */
+export async function spentLocationId(ctx: HouseholdContext, currency: string): Promise<string> {
+  const row = await db
+    .select({ id: location.id })
+    .from(location)
+    .where(
+      and(eq(location.householdId, ctx.householdId), eq(location.systemRole, 'spent'), eq(location.currency, currency)),
+    )
+    .get();
+  if (row) return row.id;
+  const id = newId();
+  const h = await getHousehold();
+  await db.insert(location).values({
+    id,
+    householdId: ctx.householdId,
+    name: currency === h?.homeCurrency ? 'Spent' : `Spent ${currency}`,
+    kind: 'outside',
+    owner: 'outside',
+    currency,
+    systemRole: 'spent',
+  });
   return id;
 }

@@ -17,7 +17,7 @@ Money always sits at a **location** and in a **bucket**. A **movement** takes an
 - A bucket isn't tied to one location: Unassigned can hold money in Checking, in Cash and at Dad's account at once.
 - Each location has one currency, so a bucket's total is shown per currency.
 - Outside locations (Work, Spending, a payer) are where money comes from and goes to. Their balances exist but never count as your money.
-- Spending is a movement to an outside location: `Credit card BOF / Weekly spending → Spending / Eating outside`. The outside side's bucket is the category.
+- Spending is a movement to the built-in outside location **Spent**: `Credit card BOF / Weekly spending → Spent / Eating outside`. The Spent side's bucket is the category. Only what goes to Spent counts as spent; money to any other location (Dad's account, a transfer) doesn't.
 
 ## Rules
 

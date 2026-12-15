@@ -46,7 +46,7 @@ Device-local keys, never synced. `key` (primary key), `value`. Holds `schema = v
 | `spending_bucket_id` | text | The bucket Home's weekly spending card shows; NULL for none (migration `0001`) |
 | `created_at`, `updated_at` | text | |
 
-Created once per device by `setUp` (or `createHousehold` in tests), together with the built-in Unassigned bucket. `setUp` also creates a Weekly spending bucket (with a weekly plan when an amount is given), makes it the spending bucket, and creates the first location.
+Created once per device by `setUp` (or `createHousehold` in tests), together with the built-in Unassigned bucket. `setUp` also creates a Weekly spending bucket (with a weekly plan when an amount is given) and makes it the spending bucket, and creates the Spent location and the first location.
 
 ### `location`
 
@@ -57,10 +57,12 @@ Created once per device by `setUp` (or `createHousehold` in tests), together wit
 | `kind` | text | `checking`, `savings`, `cash`, `credit_card`, `someone_else`, `other`, `outside` |
 | `owner` | text | `mine` or `outside`; set from the kind (`outside` ⇔ owner `outside`, a CHECK) |
 | `currency` | text | ISO 4217, 3 letters, upper case |
+| `system_role` | text | `spent` for the built-in Spent location (outside only); NULL otherwise. One per household and currency (migration `0002`) |
 | `sort_order` | integer | |
 | `created_at`, `updated_at`, `archived_at` | text | |
 
 - Kind and currency lock once a movement uses the location (`updateLocation`).
+- **Spent** is created by `setUp` in the home currency, and by `spentLocationId` for another currency the first time it's needed. It is never archived and its kind and currency never change. Everything you spend goes there.
 - Your own location is archived only when every bucket in it is at zero; an outside one can always be archived.
 
 ### `bucket`
@@ -165,7 +167,7 @@ A count: `id`, `household_id`, `location_id`, `counted_on`, `expected_amount` (b
 | Bucket balances per currency, your own locations only | `getBucketBalances` (`bucketBalances`) |
 | A location's composition, with shares in basis points | `getLocationComposition`, `getCountView` (`locationComposition`) |
 | A bucket's weekly amount | `getWeeklyAmounts` (`weeklyNeed`); for now only money in the plan's currency counts |
-| Home's weekly spending card | `getSpendingCard`: the spending bucket's balance in the home currency; spent this week = movements from it in your locations to outside ones, less their reversals; days left (`weekContaining`, `daysLeftInWeek`) |
+| Home's weekly spending card | `getSpendingCard`: the spending bucket's balance in the home currency; spent this week = movements from it to the Spent location, less their reversals; days left (`weekContaining`, `daysLeftInWeek`) |
 | Occurrences of plans and Coming up | `getOccurrences`, `getComingUp` (`occurrences`) |
 | What's owed on a loan | `getLoans`, `getLoanRemaining` (`loanRemaining`, live movements only) |
 

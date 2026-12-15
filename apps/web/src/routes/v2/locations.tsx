@@ -68,14 +68,19 @@ export function V2LocationsPage() {
         </SectionTitle>
         {outside.length === 0 ? (
           <p className="text-base text-muted-foreground">
-            Where money comes from and goes, like Work or Spending. Add one with New.
+            Where money comes from and goes, like Work. Add one with New.
           </p>
         ) : (
           <List label="Outside locations">
             {outside.map((l) => (
-              <li key={l.id} className="flex min-h-12 items-center px-4 text-base">
-                {l.name}
-                {l.currency !== home && <span className="ml-2 text-sm text-muted-foreground">{l.currency}</span>}
+              <li key={l.id} className="flex min-h-12 flex-col justify-center px-4 py-2">
+                <span className="text-base">
+                  {l.name}
+                  {l.currency !== home && <span className="ml-2 text-sm text-muted-foreground">{l.currency}</span>}
+                </span>
+                {l.systemRole === 'spent' && (
+                  <span className="text-sm text-muted-foreground">Everything you spend goes here</span>
+                )}
               </li>
             ))}
           </List>
@@ -142,7 +147,7 @@ export function V2NewLocationPage() {
             hint={
               owner === 'mine'
                 ? "Counted in your balances, even if it's someone else's account."
-                : 'Where money comes from or goes, like Work or Spending.'
+                : 'Where money comes from or goes, like Work or a person you pay.'
             }
           >
             <Controller

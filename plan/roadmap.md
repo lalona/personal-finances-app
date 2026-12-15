@@ -478,7 +478,7 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - Routes under `#/v2/` with their own layout and database gate; a version switch (v1 Settings → New version → Try the new version; v2 Settings → Go back to the current version), remembered on the device. Opening the app goes straight to v2 once chosen.
 - Midnight (default) and Sage themes, applied only while a v2 screen is open; Dark, Light or Follow phone in v2 Settings.
 - Screens: Setup, Home (weekly spending card, Add movement, latest movements), Add movement (with the amount arriving between currencies), Locations and New location, Buckets and New bucket (name and kind), Settings.
-- Migration `0001`: the household's home currency and weekly spending bucket.
+- Migrations `0001` (the household's home currency and weekly spending bucket) and `0002` (the built-in Spent location).
 
 **Done when:** Playwright switches to v2, sets it up, adds locations, a bucket and movements, sees the weekly spending card, adds a movement between currencies, switches the theme and goes back to v1; the whole suite and `npm run check` pass.
 
@@ -486,7 +486,7 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **The theme is an attribute on `<html>`** (`data-v2-theme`) set by the v2 layout and removed when you leave, so v1's tokens in `index.css` never change. The v1 tokens stay the defaults in `:root`.
 - **The version choice lives in `localStorage`** (`sfa2:app-version`), outside both databases; v1's layout redirects `/` to `/v2` when it's set.
 - **Setup is one screen**: currency, first account, weekly spending (optional) and the week's first day. It creates a "Weekly spending" bucket with a weekly plan and makes it Home's bucket; Settings can choose another.
-- **"Spent" on Home counts only spending and its undos**: money from your own locations to outside ones, less reversals. Money coming in from outside (a paycheck, a refund) raises what's left instead.
+- **"Spent" means going to the built-in Spent location** (decided Dec 15, 2026). Setup creates an outside location called Spent (one per currency, `location.system_role = 'spent'`, migration `0002`); it can't be archived or change kind or currency. Home counts what goes from the spending bucket to Spent this week, less undos. Money going anywhere else (a transfer, Dad's account, another outside location) isn't spending; money coming in raises what's left.
 - **Bucket targets wait for M22b;** New bucket asks only for a name and a kind.
 
 ## M22b. Location and bucket screens

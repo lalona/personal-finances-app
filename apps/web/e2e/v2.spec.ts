@@ -43,7 +43,6 @@ test('switches to v2, sets it up, and shows weekly spending after movements', as
   await expect(page.locator('html')).toHaveAttribute('data-v2-theme', 'dark');
 
   await newLocation(page, 'Work', true);
-  await newLocation(page, 'Spending', true);
   await page.getByRole('link', { name: 'Buckets' }).click();
   await page.getByRole('link', { name: 'New' }).click();
   await page.getByLabel('Name').fill('Eating outside');
@@ -56,7 +55,7 @@ test('switches to v2, sets it up, and shows weekly spending after movements', as
   await addMovement(page, {
     amount: '57.50',
     from: ['Checking FCB', 'Weekly spending'],
-    to: ['Spending', 'Eating outside'],
+    to: ['Spent', 'Eating outside'],
   });
   await expect(card.getByText('$142.50', { exact: true })).toBeVisible();
   await expect(card.getByText('$57.50 spent of $200.00')).toBeVisible();
@@ -65,6 +64,9 @@ test('switches to v2, sets it up, and shows weekly spending after movements', as
   // Your own location shows its balance; outside ones aren't counted as yours.
   await page.getByRole('link', { name: 'Locations' }).click();
   await expect(page.getByRole('list', { name: 'Your locations' })).toContainText('$142.50');
+  await expect(page.getByRole('list', { name: 'Outside locations' })).toContainText(
+    'SpentEverything you spend goes here',
+  );
 
   // The choice sticks: opening the app goes straight to v2.
   await page.goto('/');
