@@ -75,7 +75,7 @@ export function weeklyNeed(
     }
     case 'repeats': {
       const missing = Math.max(0, t.amount - balance);
-      return Math.ceil(missing / weeksUntil(today, t.nextDue));
+      return Math.ceil(missing / weeksUntil(today, currentDue(t, today)));
     }
     case 'items':
       return t.items.reduce((sum, item) => sum + steadyWeekly(item, weeksPerMonth), 0);
@@ -92,4 +92,27 @@ export function nextDueAfter(item: Repeating): IsoDate {
     case 'year':
       return addMonths(item.nextDue, 12 * item.interval);
   }
+}
+
+/**
+ * The due date that is next from `today`: the stored next due date, moved forward a cycle at a time while
+ * it is in the past. The stored date is configuration and never changes by itself; the app works this out.
+ */
+export function currentDue(item: Repeating, today: IsoDate): IsoDate {
+  const start = item.nextDue;
+  const day = Number(start.slice(8, 10));
+  // Count cycles from the stored date (not one after another) so a 31st stays the 31st after February.
+  const at = (n: number): IsoDate => {
+    switch (item.every) {
+      case 'week':
+        return addDays(start, 7 * item.interval * n);
+      case 'month':
+        return addMonths(start, item.interval * n, day);
+      case 'year':
+        return addMonths(start, 12 * item.interval * n, day);
+    }
+  };
+  let n = 0;
+  while (dayNumber(at(n)) < dayNumber(today)) n++;
+  return at(n);
 }

@@ -2,9 +2,10 @@
 import { Link } from 'react-router';
 import { List, LoadError, Loading, SectionTitle } from '@/components/screen';
 import { cn } from '@/lib/utils';
-import { useV2BucketBalances, useV2Buckets, useV2Household } from '@/lib/v2-queries';
+import { useV2BucketBalances, useV2BucketProgress, useV2Buckets, useV2Household } from '@/lib/v2-queries';
 import { TabPage, v2Amount } from './layout';
 import { NewLink } from './locations';
+import { PlanStatus } from './progress';
 
 /** "$640.00 · MXN 4,800.00": a bucket's balance in each currency, home first. */
 function Balances({ perCurrency, home }: { perCurrency: Map<string, number> | undefined; home: string }) {
@@ -33,9 +34,10 @@ export function V2BucketsPage() {
   const household = useV2Household();
   const buckets = useV2Buckets();
   const balances = useV2BucketBalances();
-  const error = household.error ?? buckets.error ?? balances.error;
+  const progress = useV2BucketProgress();
+  const error = household.error ?? buckets.error ?? balances.error ?? progress.error;
   if (error) return <LoadError error={error} />;
-  if (!household.data || !buckets.data || !balances.data) return <Loading />;
+  if (!household.data || !buckets.data || !balances.data || !progress.data) return <Loading />;
   const home = household.data.homeCurrency;
   const unassigned = buckets.data.find((b) => b.systemRole === 'unassigned');
   return (
@@ -63,14 +65,25 @@ export function V2BucketsPage() {
           <section key={kind} className="flex flex-col gap-2" aria-labelledby={`bucket-${kind}`}>
             <SectionTitle id={`bucket-${kind}`}>{title}</SectionTitle>
             <List label={title}>
-              {rows.map((b) => (
-                <li key={b.id}>
-                  <Link to={`/v2/buckets/${b.id}`} className="flex items-center gap-3 px-4 py-3">
-                    <span className="flex-1 text-base font-medium">{b.name}</span>
-                    <Balances perCurrency={balances.data.get(b.id)} home={home} />
-                  </Link>
-                </li>
-              ))}
+              {rows.map((b) => {
+                const p = progress.data.get(b.id);
+                return (
+                  <li key={b.id}>
+                    <Link to={`/v2/buckets/${b.id}`} className="flex items-center gap-3 px-4 py-3">
+                      <span className="flex flex-1 flex-col">
+                        <span className="text-base font-medium">{b.name}</span>
+                        <span className="text-sm text-muted-foreground">
+                          {p ? `Save ${v2Amount(p.weekly, p.currency, home)} a week` : 'No plan'}
+                        </span>
+                      </span>
+                      <span className="flex flex-col items-end">
+                        <Balances perCurrency={balances.data.get(b.id)} home={home} />
+                        {p && <PlanStatus progress={p} home={home} className="text-sm" />}
+                      </span>
+                    </Link>
+                  </li>
+                );
+              })}
             </List>
           </section>
         );

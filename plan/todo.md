@@ -22,10 +22,12 @@ Add new items here, not in other docs or code comments. When one is done, tick i
 
 ### v2
 
-- [ ] **Planning rates in v2.** A bucket's weekly amount counts only money in the plan's currency (`getWeeklyAmounts`); count other currencies at a planning rate once v2 has rates.
+- [ ] **Planning rates in v2.** A bucket's weekly amount and ahead or behind count only money in the plan's currency (`getBucketProgress`); count other currencies at a planning rate once v2 has rates.
 - [ ] **Decide whether outside locations need a bucket** (open question in `plan/v2/spec.md`). The schema requires one on both sides today.
 
 ### Chores
+
+- [ ] **Steady the flaky v1 e2e test** `money-locations.spec.ts` "a database from before M8 asks once where the money is": it fails now and then in the full suite with two workers and passes alone.
 
 - [ ] **Update the GitHub Actions that run on Node 20** (`actions/checkout@v4`, `actions/setup-node@v4`, `actions/configure-pages@v5`). GitHub warns they're deprecated and forces them onto Node 24.
 - [ ] **Remove the unused `defaultTransferParts` import** in `apps/web/src/db/repo/allocate.ts` (Biome warning).

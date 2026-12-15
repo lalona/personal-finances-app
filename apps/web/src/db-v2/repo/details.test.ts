@@ -60,7 +60,9 @@ describe('location and bucket details', () => {
       [checking, 20000],
     ]);
     expect(b.totals.get('USD')).toBe(80000);
-    expect(b.weekly).toBe(Math.ceil(520000 / 29));
-    expect((await getBucketDetail(bills)).weekly).toBeNull();
+    // The week started Friday Dec 11, before any of it came in: this week's amount is worked out from $0.
+    const weekly = Math.ceil(600000 / 29);
+    expect(b.progress).toMatchObject({ weekly, putIn: 80000, status: { kind: 'ahead', amount: 80000 - weekly } });
+    expect((await getBucketDetail(bills)).progress).toBeNull();
   });
 });

@@ -43,7 +43,8 @@ test('a bucket with sub-items shows its weekly amount, and a location breaks dow
   }
   await page.getByRole('button', { name: 'Save bucket' }).click();
   await expect(page.getByRole('heading', { name: 'Monthly bills' })).toBeVisible();
-  await expect(page.getByText('$30.24')).toBeVisible();
+  await expect(page.getByText('$30.24', { exact: true })).toBeVisible();
+  await expect(page.getByText('Behind $30.24')).toBeVisible();
   await expect(page.getByRole('list', { name: 'Items' }).getByRole('listitem')).toHaveCount(2);
 
   await page.goto('/#/v2/buckets/new');

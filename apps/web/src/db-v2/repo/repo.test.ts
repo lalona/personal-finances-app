@@ -17,6 +17,7 @@ import {
   createLocation,
   createPlanned,
   getBucketBalances,
+  getBucketProgress,
   getComingUp,
   getCountView,
   getLoanRemaining,
@@ -25,7 +26,6 @@ import {
   getLocationComposition,
   getOccurrences,
   getPairBalances,
-  getWeeklyAmounts,
   listBuckets,
   listGroups,
   listMovements,
@@ -276,9 +276,12 @@ describe('bucket plans', () => {
       amountOut: 100000,
     });
 
-    const weekly = new Map((await getWeeklyAmounts('2026-12-15')).map((w) => [w.bucketId, w.weekly]));
-    expect(weekly.get(bills)).toBe(1396 + 1628 + 2326);
-    expect(weekly.get(mortgage)).toBe(Math.ceil(500000 / 29));
+    const progress = await getBucketProgress('2026-12-15');
+    expect(progress.get(bills)?.weekly).toBe(1396 + 1628 + 2326);
+    // The $1,000 came in on Friday Dec 11, the first day of the week: this week's amount starts from $0.
+    expect(progress.get(mortgage)?.weekly).toBe(Math.ceil(600000 / 29));
+    expect(progress.get(mortgage)?.status).toEqual({ kind: 'ahead', amount: 100000 - Math.ceil(600000 / 29) });
+    expect(progress.get(bills)?.status).toEqual({ kind: 'behind', amount: 1396 + 1628 + 2326 });
   });
 
   it('refuses a target without a currency', async () => {

@@ -7,6 +7,7 @@ import { useQuery } from '@tanstack/react-query';
 import {
   getBucketBalances,
   getBucketDetail,
+  getBucketProgress,
   getHousehold,
   getLocationBalances,
   getLocationDetail,
@@ -41,3 +42,5 @@ export const useV2AllLocations = () =>
   useQuery({ queryKey: ['v2', 'locations', 'all'], queryFn: () => listLocations({ includeArchived: true }) });
 export const useV2AllBuckets = () =>
   useQuery({ queryKey: ['v2', 'buckets', 'all'], queryFn: () => listBuckets({ includeArchived: true }) });
+export const useV2BucketProgress = () =>
+  useQuery({ queryKey: ['v2', 'bucket-progress', today()], queryFn: () => getBucketProgress(today()) });
