@@ -1,0 +1,169 @@
+# v2 data model
+
+Dec 15, 2026 · @lalona
+
+Every v2 table and column, the rules the database and the repositories enforce, and how values are computed. The domain rules are in [`spec.md`](./spec.md); the code is `apps/web/src/db-v2/schema.ts` (tables), `apps/web/drizzle-v2/` (migrations), `apps/web/src/db-v2/repo/` (reads and writes) and `packages/core-v2` (rules).
+
+## Its own database
+
+v2 never shares a file, a worker or a migration list with v1.
+
+| | v1 | v2 |
+| --- | --- | --- |
+| Worker | `src/db/worker.ts`, started when the app loads | `src/db-v2/worker.ts`, started on the first v2 query |
+| OPFS pool and file | `sfa-pool`, `/simple-financial-app.sqlite3` | `sfa2-pool`, `/sfa-v2.sqlite3` |
+| Schema and migrations | `src/db/schema.ts`, `drizzle/` | `src/db-v2/schema.ts`, `drizzle-v2/` |
+| Generate a migration | `npm run db:generate` | `npm run db:generate:v2` |
+| Version | `PRAGMA user_version` of the v1 file | `PRAGMA user_version` of the v2 file |
+| Client for repositories | `@/db/client` | `@/db-v2/client` |
+| Tests | `src/db/test-db.ts` | `src/db-v2/test-db.ts` |
+
+- Both workers reuse the same migration runner (`src/db/migrate.ts`) and query runner (`src/db/sqlite-exec.ts`).
+- A separate pool means each worker holds only its own OPFS handles, so neither can lock or touch the other's file.
+- Every v2 file holds `app_meta` `schema = v2`, written when it opens. Restore and sync (M25) use it to refuse a v1 file as v2 and the other way round.
+- Restoring or replacing the v2 file isn't supported yet (M25); the v2 worker refuses `replace`.
+
+## Conventions
+
+As in v1: TEXT UUIDv7 ids (`newId()`), integer minor units with their currency, `YYYY-MM-DD` business dates, ISO 8601 UTC timestamps, enums as TEXT with a CHECK, `household_id` on every table except `app_meta`, configuration archived (`archived_at`) and never deleted. `movement` is append-only.
+
+## Tables
+
+### `app_meta`
+
+Device-local keys, never synced. `key` (primary key), `value`. Holds `schema = v2`.
+
+### `household`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text | UUIDv7 |
+| `name` | text | |
+| `weeks_per_month_tenths` | integer | 40 (4) or 43 (4.3), default 43 |
+| `week_starts_on` | integer | 0 = Sunday … 6 = Saturday, default 5 (Friday) |
+| `theme` | text | `dark` (default, Midnight), `light` (Sage) or `system` |
+| `created_at`, `updated_at` | text | |
+
+Created once per device by `createHousehold`, together with the built-in Unassigned bucket.
+
+### `location`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id`, `household_id` | text | |
+| `name` | text | |
+| `kind` | text | `checking`, `savings`, `cash`, `credit_card`, `someone_else`, `other`, `outside` |
+| `owner` | text | `mine` or `outside`; set from the kind (`outside` ⇔ owner `outside`, a CHECK) |
+| `currency` | text | ISO 4217, 3 letters, upper case |
+| `sort_order` | integer | |
+| `created_at`, `updated_at`, `archived_at` | text | |
+
+- Kind and currency lock once a movement uses the location (`updateLocation`).
+- Your own location is archived only when every bucket in it is at zero; an outside one can always be archived.
+
+### `bucket`
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id`, `household_id` | text | |
+| `name` | text | |
+| `kind` | text | `bill`, `goal` or `none` |
+| `system_role` | text | `unassigned` or `correction`; NULL for your own buckets. One of each per household |
+| `target_type` | text | `none`, `by_date`, `repeats` or `items` |
+| `target_currency` | text | Required unless the target is `none` |
+| `target_amount` | integer | `by_date` and `repeats` |
+| `target_date` | text | `by_date` |
+| `repeat_every`, `repeat_interval`, `next_due` | text, integer, text | `repeats`: every N weeks, months or years |
+| `sort_order` | integer | |
+| `created_at`, `updated_at`, `archived_at` | text | |
+
+- A CHECK requires the fields each target type needs, and built-in buckets have no plan.
+- Unassigned is created with the household; Corrections the first time it's needed (`systemBucketId`).
+- A bucket is archived only when it holds nothing in any of your own locations. Built-in buckets are never archived.
+
+### `bucket_plan_item`
+
+The repeating items of a bucket whose target is `items`: `id`, `household_id`, `bucket_id`, `name`, `amount` (in the bucket's target currency, > 0), `every` (`week`, `month`, `year`), `interval` (> 0), `next_due`, `sort_order`, timestamps, `archived_at`. Editing a bucket archives its old items and inserts the new list.
+
+### `bucket_group` and `bucket_group_member`
+
+A named set of buckets inside one location, only for display.
+
+- `bucket_group`: `id`, `household_id`, `location_id`, `name`, `sort_order`, timestamps, `archived_at`.
+- `bucket_group_member`: `household_id`, `group_id`, `location_id` (the group's, repeated), `bucket_id`, `sort_order`. Primary key `(location_id, bucket_id)`, so a bucket is in at most one group per location; putting it in another group takes it out of the first. These link rows are replaced, not archived.
+- Archiving a group removes its members; the buckets and their money are untouched.
+
+### `loan`
+
+`id`, `household_id`, `name`, `note`, timestamps, `archived_at`. Ties a loan's movements together; what's owed is computed.
+
+### `planned_movement`
+
+A reminder, not part of the ledger: plans can be edited and archived.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id`, `household_id` | text | |
+| `from_location_id`, `from_bucket_id`, `to_location_id`, `to_bucket_id` | text | Checked like a movement's sides when saved |
+| `expected_amount` | integer | In the from location's currency, > 0 |
+| `first_on` | text | The first occurrence |
+| `repeat` | text | `once`, `week`, `month` or `year` |
+| `interval` | integer | > 0 |
+| `count_limit` | integer | Stop after this many occurrences; NULL = no limit |
+| `loan_id` | text | Set for a loan's repayments |
+| `note` | text | |
+| `created_at`, `updated_at`, `archived_at` | text | |
+
+### `planned_exception`
+
+One occurrence skipped or moved: `household_id`, `planned_id`, `due_on` (the date the rule gives; primary key with `planned_id`), `action` (`skip` or `change`), `new_on`, `new_amount`, timestamps. Saving one again overwrites it; `clearException` deletes it.
+
+### `location_count`
+
+A count: `id`, `household_id`, `location_id`, `counted_on`, `expected_amount` (before the balancing movements), `actual_amount`, `created_at`. The movements saved with it carry its id.
+
+### `movement` (the ledger)
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id` | text | UUIDv7: ledger order |
+| `household_id` | text | |
+| `occurred_on` | text | |
+| `from_location_id`, `from_bucket_id` | text | Where the money leaves |
+| `to_location_id`, `to_bucket_id` | text | Where it arrives |
+| `amount_out` | integer | In the from location's currency, > 0 |
+| `amount_in` | integer | In the to location's currency, > 0; equal to `amount_out` in one currency |
+| `note` | text | |
+| `reverses_id` | text | Set on a reversal; unique, so a movement is undone at most once |
+| `planned_id`, `planned_on` | text | The plan and occurrence this records; both or neither |
+| `loan_id`, `loan_role` | text | `taken` or `repayment`; both or neither |
+| `count_id` | text | The count this movement balanced |
+| `created_at` | text | |
+
+- Triggers refuse `UPDATE` and `DELETE`. CHECKs: positive amounts, not the same pair on both sides, the plan and loan pairs.
+- Indexes on `(from_location_id, from_bucket_id)` and `(to_location_id, to_bucket_id)` serve the balance query; others on the plan, the loan and the date.
+- A reversal keeps the original's loan link (so it counts against the loan) but not its plan link (it's found through `reverses_id`).
+
+## Rules the repositories add
+
+`packages/core-v2` checks every movement (`validateMovement`); the repositories add the checks that need the database. Each write is one transaction (`db.batch`).
+
+- Both buckets exist; neither the locations nor the buckets are archived, except in a reversal.
+- A movement is undone at most once, and a reversal is never undone; an edit is a reversal plus a new movement that keeps the old one's plan, loan and count links (`replaceMovement`).
+- An occurrence is recorded at most once while its movement is live (`recordOccurrence`); a plan tied to a loan writes a `repayment`.
+- `createLoan` writes the loan, the `taken` movement and the repayment plan together.
+- `saveCount` refuses unless its movements bring the location exactly to the counted amount, and only your own locations are counted.
+
+## Computed, never stored
+
+| Value | Where |
+| --- | --- |
+| Balance of each location/bucket pair | `getPairBalances`: one grouped query over `movement` (in minus out), joined to the location's currency |
+| Location balances | `getLocationBalances` (`locationBalances` in core) |
+| Bucket balances per currency, your own locations only | `getBucketBalances` (`bucketBalances`) |
+| A location's composition, with shares in basis points | `getLocationComposition`, `getCountView` (`locationComposition`) |
+| A bucket's weekly amount | `getWeeklyAmounts` (`weeklyNeed`); for now only money in the plan's currency counts |
+| Occurrences of plans and Coming up | `getOccurrences`, `getComingUp` (`occurrences`) |
+| What's owed on a loan | `getLoans`, `getLoanRemaining` (`loanRemaining`, live movements only) |
+
+Raw SQL through the proxy driver returns rows as arrays in `SELECT` order, not objects; `getPairBalances` reads them that way.

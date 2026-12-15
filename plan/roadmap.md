@@ -452,14 +452,26 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 
 **Done when:** unit tests cover the spec's USD and MXN examples to the cent, a currency change, reversals, the weekly amounts from the spec, and a loan repaid weekly; `npm run check` passes.
 
-## M21. v2 database (next)
+## M21. v2 database ✅
 
-- Its own SQLite file in the same pool and worker, its own Drizzle schema and migrations folder (`apps/web/drizzle-v2/`), tracked in its own `user_version`, with an `app_meta` marker.
-- Tables: `household`, `location`, `bucket`, `bucket_plan`, `bucket_plan_item`, `bucket_group`, `bucket_group_member`, `movement`, `planned_movement`, `planned_exception`, `loan`, `count`, `count_balance`. Triggers refuse `UPDATE` and `DELETE` on `movement`.
-- Repository functions that validate with `@sfa/core-v2` and write in one transaction; balances from one grouped query.
-- **Done when:** repo tests replay the spec's examples against an in-memory SQLite.
+**Goal:** v2's own database and repositories, with no screens.
 
-## M22. v2 shell and the Midnight theme
+- Its own SQLite file, worker and OPFS pool, its own Drizzle schema and migrations folder (`apps/web/drizzle-v2/`, `npm run db:generate:v2`), tracked in its own `user_version`, with an `app_meta` marker.
+- Tables: `household`, `location`, `bucket`, `bucket_plan_item`, `bucket_group`, `bucket_group_member`, `loan`, `planned_movement`, `planned_exception`, `location_count`, `movement`, `app_meta`. Triggers refuse `UPDATE` and `DELETE` on `movement`.
+- Repositories in `apps/web/src/db-v2/repo` that check with `@sfa/core-v2` and write in one transaction; balances from one grouped query.
+- Docs: [`v2/data-model.md`](./v2/data-model.md) and [`v2/current-state.md`](./v2/current-state.md).
+
+**Done when:** repo tests replay the spec's examples against an in-memory SQLite; `npm run check` passes.
+
+**Decided while building:**
+- **A separate worker and OPFS pool** (`sfa2-pool`) rather than a second file in v1's pool and worker. v1's worker, client and migrations are untouched, the two can't lock each other's handles, and v2's worker only starts on the first v2 query.
+- **Plans live on the bucket** (target columns, plus `bucket_plan_item` for items) rather than in a separate plan table: a bucket has at most one plan.
+- **A count must balance to be saved.** v1 let a gap stay open; in v2 the Count screen adds movements until nothing is left, so the repository refuses anything else.
+- **Group membership rows are replaced, not archived:** they're links, and a bucket's one group per location is the primary key.
+- **A reversal keeps the loan link but not the plan link,** so loans net to zero with `liveMovements` while a plan's occurrence is found done only through a live movement.
+- **Weekly amounts count only money in the plan's currency** until planning rates exist in v2 (listed in `todo.md`).
+
+## M22. v2 shell and the Midnight theme (next)
 
 - Routes under `#/v2/`, a version switch in Settings, Midnight and Sage tokens with Dark, Light and Follow my phone.
 - Home, Add movement, Locations, New location, Buckets, New bucket.
