@@ -17,7 +17,7 @@ Money always sits at a **location** and in a **bucket**. A **movement** takes an
 - A bucket isn't tied to one location: Unassigned can hold money in Checking, in Cash and at Dad's account at once.
 - Each location has one currency, so a bucket's total is shown per currency.
 - Outside locations (Work, Spending, a payer) are where money comes from and goes to. Their balances exist but never count as your money.
-- Spending is a movement to an outside location: `Credit card BOF / Weekly spending → Spending / Eating outside`. The outside side's bucket is the category.
+- Spending is a movement to the built-in outside location **Spent**: `Credit card BOF / Weekly spending → Spent / Eating outside`. The Spent side's bucket is the category. Only what goes to Spent counts as spent; money to any other location (Dad's account, a transfer) doesn't.
 
 ## Rules
 
@@ -64,7 +64,9 @@ Pick a location, see what it should hold broken down by bucket (`locationComposi
 
 Home (weekly spending, Add movement, Count, Coming up), Add movement, Plan a movement, Count, Buckets, Bucket, New bucket, Locations, Location, New location, Settings. Phone first, few elements per screen.
 
-Theme: **Midnight** (dark) by default: near-black blue-grey ground, mint green accent. Sage (light) is its light mode; Settings will offer Dark, Light or Follow my phone.
+Opening v2: v1 Settings → New version → **Try the new version**; v2 Settings → **Go back to the current version**. The choice is kept on the device, so the app opens in the version last chosen. Each version keeps its own data.
+
+Theme: **Midnight** (dark) by default: near-black blue-grey ground, mint green accent. Sage (light) is its light mode; v2 Settings offers Dark, Light or Follow phone. The theme applies only while a v2 screen is open.
 
 | Token | Midnight | Sage |
 | --- | --- | --- |

@@ -43,6 +43,13 @@ import { MoveBetweenPage } from './routes/subsections/move-between';
 import { SubsectionPage } from './routes/subsections/subsection';
 import { SubsectionsPage } from './routes/subsections/subsections';
 import { UnassignedPage } from './routes/unassigned';
+import { V2AddMovementPage } from './routes/v2/add-movement';
+import { V2BucketsPage, V2NewBucketPage } from './routes/v2/buckets';
+import { V2HomePage } from './routes/v2/home';
+import { RequireV2Household, V2Layout } from './routes/v2/layout';
+import { V2LocationsPage, V2NewLocationPage } from './routes/v2/locations';
+import { V2SettingsPage } from './routes/v2/settings';
+import { V2SetupPage } from './routes/v2/setup';
 
 // The triage page (M18) and its code load only when /admin opens.
 const AdminLayout = lazy(() => import('./routes/admin/admin-layout').then((m) => ({ default: m.AdminLayout })));
@@ -73,6 +80,26 @@ export const router = createHashRouter([
         children: [
           { index: true, element: <AdminRoute page={<AdminListPage />} /> },
           { path: ':id', element: <AdminRoute page={<AdminReportPage />} /> },
+        ],
+      },
+      // v2 (plan/v2/spec.md): its own layout, database and theme, under /v2.
+      {
+        path: 'v2',
+        element: <V2Layout />,
+        children: [
+          { path: 'setup', element: <V2SetupPage /> },
+          {
+            element: <RequireV2Household />,
+            children: [
+              { index: true, element: <V2HomePage /> },
+              { path: 'move', element: <V2AddMovementPage /> },
+              { path: 'locations', element: <V2LocationsPage /> },
+              { path: 'locations/new', element: <V2NewLocationPage /> },
+              { path: 'buckets', element: <V2BucketsPage /> },
+              { path: 'buckets/new', element: <V2NewBucketPage /> },
+              { path: 'settings', element: <V2SettingsPage /> },
+            ],
+          },
         ],
       },
       {

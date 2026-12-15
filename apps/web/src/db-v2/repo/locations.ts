@@ -68,9 +68,12 @@ async function isUsed(locationId: string): Promise<boolean> {
 /** Renames a location, or changes its kind or currency while no movement uses it yet. */
 export async function updateLocation(id: string, changes: Partial<LocationInput>): Promise<void> {
   const ctx = await requireContext();
+  const current = await db.select().from(location).where(eq(location.id, id)).get();
+  if (current?.systemRole && (changes.kind !== undefined || changes.currency !== undefined)) {
+    throw new RepoError(`${current.name} is built in: its kind and currency can't change`);
+  }
   const used = await isUsed(id);
   if (used && (changes.currency !== undefined || changes.kind !== undefined)) {
-    const current = await db.select().from(location).where(eq(location.id, id)).get();
     const currency = changes.currency === undefined ? undefined : assertCurrency(changes.currency);
     if ((currency && currency !== current?.currency) || (changes.kind && changes.kind !== current?.kind)) {
       throw new RepoError('The currency and kind lock once a movement uses this location');
@@ -93,6 +96,7 @@ export async function archiveLocation(id: string): Promise<void> {
   const ctx = await requireContext();
   const row = await db.select().from(location).where(eq(location.id, id)).get();
   if (!row || row.householdId !== ctx.householdId) throw new RepoError('Unknown location');
+  if (row.systemRole) throw new RepoError(`${row.name} is built in and can't be archived`);
   if (row.owner === 'mine') {
     const holding = await db.get(sql`
       SELECT bucket_id FROM (

@@ -1,0 +1,1652 @@
+{
+  "version": "6",
+  "dialect": "sqlite",
+  "id": "d71f5bda-59ed-4d44-b4c1-1d61ffcd3604",
+  "prevId": "9a7a6a12-294f-4d87-b0ac-f696b0ad8659",
+  "tables": {
+    "app_meta": {
+      "name": "app_meta",
+      "columns": {
+        "key": {
+          "name": "key",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "value": {
+          "name": "value",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "bucket": {
+      "name": "bucket",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'none'"
+        },
+        "system_role": {
+          "name": "system_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "target_type": {
+          "name": "target_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'none'"
+        },
+        "target_currency": {
+          "name": "target_currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "target_amount": {
+          "name": "target_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "target_date": {
+          "name": "target_date",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "repeat_every": {
+          "name": "repeat_every",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "repeat_interval": {
+          "name": "repeat_interval",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "next_due": {
+          "name": "next_due",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "bucket_one_system_role": {
+          "name": "bucket_one_system_role",
+          "columns": [
+            "household_id",
+            "system_role"
+          ],
+          "isUnique": true,
+          "where": "\"bucket\".\"system_role\" IS NOT NULL"
+        },
+        "bucket_household": {
+          "name": "bucket_household",
+          "columns": [
+            "household_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "bucket_household_id_household_id_fk": {
+          "name": "bucket_household_id_household_id_fk",
+          "tableFrom": "bucket",
+          "tableTo": "household",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "bucket_kind": {
+          "name": "bucket_kind",
+          "value": "\"bucket\".\"kind\" IN ('bill', 'goal', 'none')"
+        },
+        "bucket_system_role": {
+          "name": "bucket_system_role",
+          "value": "\"bucket\".\"system_role\" IS NULL OR \"bucket\".\"system_role\" IN ('unassigned', 'correction')"
+        },
+        "bucket_target_type": {
+          "name": "bucket_target_type",
+          "value": "\"bucket\".\"target_type\" IN ('none', 'by_date', 'repeats', 'items')"
+        },
+        "bucket_repeat_every": {
+          "name": "bucket_repeat_every",
+          "value": "\"bucket\".\"repeat_every\" IS NULL OR \"bucket\".\"repeat_every\" IN ('week', 'month', 'year')"
+        },
+        "bucket_system_no_plan": {
+          "name": "bucket_system_no_plan",
+          "value": "\"bucket\".\"system_role\" IS NULL OR \"bucket\".\"target_type\" = 'none'"
+        },
+        "bucket_target_fields": {
+          "name": "bucket_target_fields",
+          "value": "CASE \"bucket\".\"target_type\"\n        WHEN 'none' THEN 1\n        WHEN 'by_date' THEN \"bucket\".\"target_amount\" > 0 AND \"bucket\".\"target_date\" IS NOT NULL AND \"bucket\".\"target_currency\" IS NOT NULL\n        WHEN 'repeats' THEN \"bucket\".\"target_amount\" > 0 AND \"bucket\".\"repeat_every\" IS NOT NULL AND \"bucket\".\"repeat_interval\" > 0\n          AND \"bucket\".\"next_due\" IS NOT NULL AND \"bucket\".\"target_currency\" IS NOT NULL\n        WHEN 'items' THEN \"bucket\".\"target_currency\" IS NOT NULL\n      END"
+        }
+      }
+    },
+    "bucket_group": {
+      "name": "bucket_group",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "location_id": {
+          "name": "location_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "bucket_group_location": {
+          "name": "bucket_group_location",
+          "columns": [
+            "location_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "bucket_group_household_id_household_id_fk": {
+          "name": "bucket_group_household_id_household_id_fk",
+          "tableFrom": "bucket_group",
+          "tableTo": "household",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "bucket_group_location_id_location_id_fk": {
+          "name": "bucket_group_location_id_location_id_fk",
+          "tableFrom": "bucket_group",
+          "tableTo": "location",
+          "columnsFrom": [
+            "location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "bucket_group_member": {
+      "name": "bucket_group_member",
+      "columns": {
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "group_id": {
+          "name": "group_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "location_id": {
+          "name": "location_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bucket_id": {
+          "name": "bucket_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        }
+      },
+      "indexes": {
+        "bucket_group_member_group": {
+          "name": "bucket_group_member_group",
+          "columns": [
+            "group_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "bucket_group_member_household_id_household_id_fk": {
+          "name": "bucket_group_member_household_id_household_id_fk",
+          "tableFrom": "bucket_group_member",
+          "tableTo": "household",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "bucket_group_member_group_id_bucket_group_id_fk": {
+          "name": "bucket_group_member_group_id_bucket_group_id_fk",
+          "tableFrom": "bucket_group_member",
+          "tableTo": "bucket_group",
+          "columnsFrom": [
+            "group_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "bucket_group_member_location_id_location_id_fk": {
+          "name": "bucket_group_member_location_id_location_id_fk",
+          "tableFrom": "bucket_group_member",
+          "tableTo": "location",
+          "columnsFrom": [
+            "location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "bucket_group_member_bucket_id_bucket_id_fk": {
+          "name": "bucket_group_member_bucket_id_bucket_id_fk",
+          "tableFrom": "bucket_group_member",
+          "tableTo": "bucket",
+          "columnsFrom": [
+            "bucket_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "bucket_group_member_location_id_bucket_id_pk": {
+          "columns": [
+            "location_id",
+            "bucket_id"
+          ],
+          "name": "bucket_group_member_location_id_bucket_id_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "bucket_plan_item": {
+      "name": "bucket_plan_item",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "bucket_id": {
+          "name": "bucket_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount": {
+          "name": "amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "every": {
+          "name": "every",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "interval": {
+          "name": "interval",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "next_due": {
+          "name": "next_due",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "bucket_plan_item_bucket": {
+          "name": "bucket_plan_item_bucket",
+          "columns": [
+            "bucket_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "bucket_plan_item_household_id_household_id_fk": {
+          "name": "bucket_plan_item_household_id_household_id_fk",
+          "tableFrom": "bucket_plan_item",
+          "tableTo": "household",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "bucket_plan_item_bucket_id_bucket_id_fk": {
+          "name": "bucket_plan_item_bucket_id_bucket_id_fk",
+          "tableFrom": "bucket_plan_item",
+          "tableTo": "bucket",
+          "columnsFrom": [
+            "bucket_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "bucket_plan_item_amount": {
+          "name": "bucket_plan_item_amount",
+          "value": "\"bucket_plan_item\".\"amount\" > 0"
+        },
+        "bucket_plan_item_every": {
+          "name": "bucket_plan_item_every",
+          "value": "\"bucket_plan_item\".\"every\" IN ('week', 'month', 'year')"
+        },
+        "bucket_plan_item_interval": {
+          "name": "bucket_plan_item_interval",
+          "value": "\"bucket_plan_item\".\"interval\" > 0"
+        }
+      }
+    },
+    "household": {
+      "name": "household",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "weeks_per_month_tenths": {
+          "name": "weeks_per_month_tenths",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 43
+        },
+        "week_starts_on": {
+          "name": "week_starts_on",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 5
+        },
+        "theme": {
+          "name": "theme",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'dark'"
+        },
+        "home_currency": {
+          "name": "home_currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": "'USD'"
+        },
+        "spending_bucket_id": {
+          "name": "spending_bucket_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "household_spending_bucket_id_bucket_id_fk": {
+          "name": "household_spending_bucket_id_bucket_id_fk",
+          "tableFrom": "household",
+          "tableTo": "bucket",
+          "columnsFrom": [
+            "spending_bucket_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "household_weeks_per_month": {
+          "name": "household_weeks_per_month",
+          "value": "\"household\".\"weeks_per_month_tenths\" IN (40, 43)"
+        },
+        "household_week_start": {
+          "name": "household_week_start",
+          "value": "\"household\".\"week_starts_on\" BETWEEN 0 AND 6"
+        },
+        "household_theme": {
+          "name": "household_theme",
+          "value": "\"household\".\"theme\" IN ('dark', 'light', 'system')"
+        }
+      }
+    },
+    "loan": {
+      "name": "loan",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "loan_household_id_household_id_fk": {
+          "name": "loan_household_id_household_id_fk",
+          "tableFrom": "loan",
+          "tableTo": "household",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "location": {
+      "name": "location",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "owner": {
+          "name": "owner",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "system_role": {
+          "name": "system_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 0
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "location_one_spent": {
+          "name": "location_one_spent",
+          "columns": [
+            "household_id",
+            "system_role",
+            "currency"
+          ],
+          "isUnique": true,
+          "where": "\"location\".\"system_role\" IS NOT NULL"
+        },
+        "location_household": {
+          "name": "location_household",
+          "columns": [
+            "household_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "location_household_id_household_id_fk": {
+          "name": "location_household_id_household_id_fk",
+          "tableFrom": "location",
+          "tableTo": "household",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "location_kind": {
+          "name": "location_kind",
+          "value": "\"location\".\"kind\" IN ('checking', 'savings', 'cash', 'credit_card', 'someone_else', 'other', 'outside')"
+        },
+        "location_system_role": {
+          "name": "location_system_role",
+          "value": "\"location\".\"system_role\" IS NULL OR (\"location\".\"system_role\" = 'spent' AND \"location\".\"owner\" = 'outside')"
+        },
+        "location_owner": {
+          "name": "location_owner",
+          "value": "\"location\".\"owner\" IN ('mine', 'outside')"
+        },
+        "location_outside_kind": {
+          "name": "location_outside_kind",
+          "value": "(\"location\".\"owner\" = 'outside') = (\"location\".\"kind\" = 'outside')"
+        },
+        "location_currency": {
+          "name": "location_currency",
+          "value": "length(\"location\".\"currency\") = 3"
+        }
+      }
+    },
+    "location_count": {
+      "name": "location_count",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "location_id": {
+          "name": "location_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "counted_on": {
+          "name": "counted_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expected_amount": {
+          "name": "expected_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "actual_amount": {
+          "name": "actual_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "location_count_location": {
+          "name": "location_count_location",
+          "columns": [
+            "location_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "location_count_household_id_household_id_fk": {
+          "name": "location_count_household_id_household_id_fk",
+          "tableFrom": "location_count",
+          "tableTo": "household",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "location_count_location_id_location_id_fk": {
+          "name": "location_count_location_id_location_id_fk",
+          "tableFrom": "location_count",
+          "tableTo": "location",
+          "columnsFrom": [
+            "location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {}
+    },
+    "movement": {
+      "name": "movement",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "occurred_on": {
+          "name": "occurred_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_location_id": {
+          "name": "from_location_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_bucket_id": {
+          "name": "from_bucket_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_location_id": {
+          "name": "to_location_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_bucket_id": {
+          "name": "to_bucket_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_out": {
+          "name": "amount_out",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "amount_in": {
+          "name": "amount_in",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "reverses_id": {
+          "name": "reverses_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "planned_id": {
+          "name": "planned_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "planned_on": {
+          "name": "planned_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "loan_id": {
+          "name": "loan_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "loan_role": {
+          "name": "loan_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "count_id": {
+          "name": "count_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "movement_reverses": {
+          "name": "movement_reverses",
+          "columns": [
+            "reverses_id"
+          ],
+          "isUnique": true
+        },
+        "movement_from": {
+          "name": "movement_from",
+          "columns": [
+            "from_location_id",
+            "from_bucket_id"
+          ],
+          "isUnique": false
+        },
+        "movement_to": {
+          "name": "movement_to",
+          "columns": [
+            "to_location_id",
+            "to_bucket_id"
+          ],
+          "isUnique": false
+        },
+        "movement_planned": {
+          "name": "movement_planned",
+          "columns": [
+            "planned_id",
+            "planned_on"
+          ],
+          "isUnique": false
+        },
+        "movement_loan": {
+          "name": "movement_loan",
+          "columns": [
+            "loan_id"
+          ],
+          "isUnique": false
+        },
+        "movement_occurred": {
+          "name": "movement_occurred",
+          "columns": [
+            "household_id",
+            "occurred_on"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "movement_household_id_household_id_fk": {
+          "name": "movement_household_id_household_id_fk",
+          "tableFrom": "movement",
+          "tableTo": "household",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "movement_from_location_id_location_id_fk": {
+          "name": "movement_from_location_id_location_id_fk",
+          "tableFrom": "movement",
+          "tableTo": "location",
+          "columnsFrom": [
+            "from_location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "movement_from_bucket_id_bucket_id_fk": {
+          "name": "movement_from_bucket_id_bucket_id_fk",
+          "tableFrom": "movement",
+          "tableTo": "bucket",
+          "columnsFrom": [
+            "from_bucket_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "movement_to_location_id_location_id_fk": {
+          "name": "movement_to_location_id_location_id_fk",
+          "tableFrom": "movement",
+          "tableTo": "location",
+          "columnsFrom": [
+            "to_location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "movement_to_bucket_id_bucket_id_fk": {
+          "name": "movement_to_bucket_id_bucket_id_fk",
+          "tableFrom": "movement",
+          "tableTo": "bucket",
+          "columnsFrom": [
+            "to_bucket_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "movement_reverses_id_movement_id_fk": {
+          "name": "movement_reverses_id_movement_id_fk",
+          "tableFrom": "movement",
+          "tableTo": "movement",
+          "columnsFrom": [
+            "reverses_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "movement_planned_id_planned_movement_id_fk": {
+          "name": "movement_planned_id_planned_movement_id_fk",
+          "tableFrom": "movement",
+          "tableTo": "planned_movement",
+          "columnsFrom": [
+            "planned_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "movement_loan_id_loan_id_fk": {
+          "name": "movement_loan_id_loan_id_fk",
+          "tableFrom": "movement",
+          "tableTo": "loan",
+          "columnsFrom": [
+            "loan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "movement_count_id_location_count_id_fk": {
+          "name": "movement_count_id_location_count_id_fk",
+          "tableFrom": "movement",
+          "tableTo": "location_count",
+          "columnsFrom": [
+            "count_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "movement_amounts": {
+          "name": "movement_amounts",
+          "value": "\"movement\".\"amount_out\" > 0 AND \"movement\".\"amount_in\" > 0"
+        },
+        "movement_not_same_pair": {
+          "name": "movement_not_same_pair",
+          "value": "NOT (\"movement\".\"from_location_id\" = \"movement\".\"to_location_id\" AND \"movement\".\"from_bucket_id\" = \"movement\".\"to_bucket_id\")"
+        },
+        "movement_planned": {
+          "name": "movement_planned",
+          "value": "(\"movement\".\"planned_id\" IS NULL) = (\"movement\".\"planned_on\" IS NULL)"
+        },
+        "movement_loan": {
+          "name": "movement_loan",
+          "value": "(\"movement\".\"loan_id\" IS NULL) = (\"movement\".\"loan_role\" IS NULL)"
+        },
+        "movement_loan_role": {
+          "name": "movement_loan_role",
+          "value": "\"movement\".\"loan_role\" IS NULL OR \"movement\".\"loan_role\" IN ('taken', 'repayment')"
+        }
+      }
+    },
+    "planned_exception": {
+      "name": "planned_exception",
+      "columns": {
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "planned_id": {
+          "name": "planned_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "due_on": {
+          "name": "due_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "action": {
+          "name": "action",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "new_on": {
+          "name": "new_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "new_amount": {
+          "name": "new_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "planned_exception_household_id_household_id_fk": {
+          "name": "planned_exception_household_id_household_id_fk",
+          "tableFrom": "planned_exception",
+          "tableTo": "household",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "planned_exception_planned_id_planned_movement_id_fk": {
+          "name": "planned_exception_planned_id_planned_movement_id_fk",
+          "tableFrom": "planned_exception",
+          "tableTo": "planned_movement",
+          "columnsFrom": [
+            "planned_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "planned_exception_planned_id_due_on_pk": {
+          "columns": [
+            "planned_id",
+            "due_on"
+          ],
+          "name": "planned_exception_planned_id_due_on_pk"
+        }
+      },
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "planned_exception_action": {
+          "name": "planned_exception_action",
+          "value": "\"planned_exception\".\"action\" IN ('skip', 'change')"
+        },
+        "planned_exception_amount": {
+          "name": "planned_exception_amount",
+          "value": "\"planned_exception\".\"new_amount\" IS NULL OR \"planned_exception\".\"new_amount\" > 0"
+        }
+      }
+    },
+    "planned_movement": {
+      "name": "planned_movement",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "household_id": {
+          "name": "household_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_location_id": {
+          "name": "from_location_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "from_bucket_id": {
+          "name": "from_bucket_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_location_id": {
+          "name": "to_location_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "to_bucket_id": {
+          "name": "to_bucket_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "expected_amount": {
+          "name": "expected_amount",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "first_on": {
+          "name": "first_on",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "repeat": {
+          "name": "repeat",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "interval": {
+          "name": "interval",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false,
+          "default": 1
+        },
+        "count_limit": {
+          "name": "count_limit",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "loan_id": {
+          "name": "loan_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "autoincrement": false
+        },
+        "archived_at": {
+          "name": "archived_at",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false,
+          "autoincrement": false
+        }
+      },
+      "indexes": {
+        "planned_movement_household": {
+          "name": "planned_movement_household",
+          "columns": [
+            "household_id"
+          ],
+          "isUnique": false
+        }
+      },
+      "foreignKeys": {
+        "planned_movement_household_id_household_id_fk": {
+          "name": "planned_movement_household_id_household_id_fk",
+          "tableFrom": "planned_movement",
+          "tableTo": "household",
+          "columnsFrom": [
+            "household_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "planned_movement_from_location_id_location_id_fk": {
+          "name": "planned_movement_from_location_id_location_id_fk",
+          "tableFrom": "planned_movement",
+          "tableTo": "location",
+          "columnsFrom": [
+            "from_location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "planned_movement_from_bucket_id_bucket_id_fk": {
+          "name": "planned_movement_from_bucket_id_bucket_id_fk",
+          "tableFrom": "planned_movement",
+          "tableTo": "bucket",
+          "columnsFrom": [
+            "from_bucket_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "planned_movement_to_location_id_location_id_fk": {
+          "name": "planned_movement_to_location_id_location_id_fk",
+          "tableFrom": "planned_movement",
+          "tableTo": "location",
+          "columnsFrom": [
+            "to_location_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "planned_movement_to_bucket_id_bucket_id_fk": {
+          "name": "planned_movement_to_bucket_id_bucket_id_fk",
+          "tableFrom": "planned_movement",
+          "tableTo": "bucket",
+          "columnsFrom": [
+            "to_bucket_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "planned_movement_loan_id_loan_id_fk": {
+          "name": "planned_movement_loan_id_loan_id_fk",
+          "tableFrom": "planned_movement",
+          "tableTo": "loan",
+          "columnsFrom": [
+            "loan_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "checkConstraints": {
+        "planned_amount": {
+          "name": "planned_amount",
+          "value": "\"planned_movement\".\"expected_amount\" > 0"
+        },
+        "planned_repeat": {
+          "name": "planned_repeat",
+          "value": "\"planned_movement\".\"repeat\" IN ('once', 'week', 'month', 'year')"
+        },
+        "planned_interval": {
+          "name": "planned_interval",
+          "value": "\"planned_movement\".\"interval\" > 0"
+        },
+        "planned_count_limit": {
+          "name": "planned_count_limit",
+          "value": "\"planned_movement\".\"count_limit\" IS NULL OR \"planned_movement\".\"count_limit\" > 0"
+        },
+        "planned_not_same_pair": {
+          "name": "planned_not_same_pair",
+          "value": "NOT (\"planned_movement\".\"from_location_id\" = \"planned_movement\".\"to_location_id\" AND \"planned_movement\".\"from_bucket_id\" = \"planned_movement\".\"to_bucket_id\")"
+        }
+      }
+    }
+  },
+  "views": {},
+  "enums": {},
+  "_meta": {
+    "schemas": {},
+    "tables": {},
+    "columns": {}
+  },
+  "internal": {
+    "indexes": {}
+  }
+}

@@ -26,6 +26,7 @@ import {
   updateHousehold,
 } from '@/db/repo';
 import { feedbackEnabled } from '@/feedback';
+import { setAppVersion } from '@/lib/app-version';
 import { downloadBackup, exportCalendar, restoreBackup, saveBackup } from '@/lib/backup';
 import { CURRENCIES, fileSize, syncedAgo, WEEKDAYS } from '@/lib/format';
 import { useAccounts, useCategories, useHousehold, usePlanningRates, usePoolMains, useSave } from '@/lib/queries';
@@ -53,6 +54,7 @@ export function SettingsPage() {
       {h && <CategoriesSection />}
       <DataSection home={h?.homeCurrency ?? 'USD'} hasHousehold={!!h} />
       {feedbackEnabled && <HelpSection />}
+      <NewVersionSection />
       <AboutSection />
     </Page>
   );
@@ -781,6 +783,29 @@ function HelpSection() {
 
 // ---------------------------------------------------------------------------
 // About
+
+/** The way into v2 (plan/v2/spec.md). Its data is kept apart, so trying it changes nothing here. */
+function NewVersionSection() {
+  const navigate = useNavigate();
+  return (
+    <section aria-labelledby="new-version" className="flex flex-col gap-3">
+      <SectionTitle id="new-version">New version</SectionTitle>
+      <p className="text-base text-muted-foreground">
+        A simpler version built on locations, buckets and movements. It keeps its own data, so trying it doesn't change
+        anything here, and you can come back any time from its Settings.
+      </p>
+      <Button
+        variant="outline"
+        onClick={() => {
+          setAppVersion('v2');
+          navigate('/v2');
+        }}
+      >
+        Try the new version
+      </Button>
+    </section>
+  );
+}
 
 function AboutSection() {
   const database = useDatabase();
