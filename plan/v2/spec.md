@@ -41,7 +41,17 @@ A bucket can have a plan: kind **bill**, **goal** or neither, and a target.
 | Items | A list of repeating items (phone, internet, insurance) | Sum of each item's amount ÷ weeks in its cycle |
 | None | Nothing | 0 |
 
-Weeks per month is a household setting (4 or 4.3, stored in tenths). Weekly amounts round up so the plan never falls short. Each bucket shows ahead or behind as an amount.
+Weeks per month is a household setting (4 or 4.3, stored in tenths). Weekly amounts round up so the plan never falls short. A repeating date that has passed moves forward by whole cycles on its own (counted from the stored date, so the 31st stays the 31st after February); the stored date never changes.
+
+### Ahead or behind
+
+Each bucket with a target shows how it is doing **this week**, as an amount:
+
+- **This week's amount** is the weekly amount worked out from the balance at the start of the week, so it stays the same all week however much you add.
+- **Put in this week** counts every change to the bucket in your own locations since the week started, except paying out: money going to an outside location (Spent, a phone company), or the undo of money that came in from one. Paying a bill is what the bucket is for, so it never puts it behind. Taking money out to another bucket or lending it does.
+- **Behind** by what's still missing from this week's amount; **ahead** by what was put in beyond it; otherwise **on track**.
+- A by-date or repeating target already reached at the start of the week compares the balance with the target instead: above it is ahead, below it is behind.
+- Only money in the plan's currency counts until v2 has planning rates.
 
 ## Planned movements and loans
 

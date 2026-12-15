@@ -519,9 +519,26 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **Undo and edit are dated today,** not on the original date: the record shows when the fix happened, while the new movement in an edit keeps the date you set.
 - **History names archived locations and buckets,** so past movements always read in full.
 
-## M23. Plans, Coming up and loans
+## M23a. Ahead or behind ✅
 
-- Bucket plans with weekly amounts and ahead or behind; Plan a movement; Coming up with record, move and skip; loans.
+**Goal:** every bucket with a target says how much to save this week and whether it's ahead or behind.
+
+- Buckets list: "Save $X a week" under each planned bucket, its status under the balance ("No plan" otherwise).
+- Bucket screen: Save each week, Status, and what was put in this week.
+
+**Done when:** Playwright creates a weekly bill, sees it behind, puts money in, sees it ahead, spends it and is still ahead; `npm run check` passes.
+
+**Decided while building:**
+- **Ahead or behind is per week** (see "Ahead or behind" in `plan/v2/spec.md`). This week's amount is fixed from the balance at the start of the week; what you put in since is compared with it. Paying out to an outside location doesn't count, so paying a bill never puts it behind; lending money out of the bucket does.
+- **Repeating dates roll forward by themselves** once passed (`currentDue`), counted from the stored date; nothing is written.
+
+## M23b. Plan a movement and Coming up
+
+- Plan a movement (a bill or transfer, once or repeating); Coming up on Home with record (the pre-filled form, correcting the amount), move to another date and skip.
+
+## M23c. Loans
+
+- Plan a movement as a loan: taken today, paid back all at once or in payments; the loan on the bucket screen and in Coming up.
 
 ## M24. Count, groups and the location screen
 

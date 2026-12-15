@@ -1,13 +1,12 @@
 /** What the location and bucket screens show, read in one call each. */
 import { today as todayOn } from '@sfa/core';
-import { weeklyNeed } from '@sfa/core-v2';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { db } from '@/db-v2/client';
 import { bucket, bucketPlanItem, location } from '@/db-v2/schema';
 import { getPairBalances } from './balances';
-import { loadBucketPlans } from './buckets';
 import { RepoError, requireContext } from './context';
 import { listGroups } from './groups';
+import { type BucketProgress, getOneBucketProgress } from './plans';
 
 export async function getLocation(id: string) {
   const ctx = await requireContext();
@@ -66,15 +65,15 @@ export interface BucketDetail {
   places: { locationId: string; currency: string; balance: number }[];
   /** Total per currency, your own locations only. */
   totals: Map<string, number>;
-  /** Cents a week from its plan, in the plan's currency; null without a target. */
-  weekly: number | null;
+  /** This week's amount and whether it is ahead or behind; null without a target. */
+  progress: BucketProgress | null;
 }
 
 export async function getBucketDetail(id: string, today: string = todayOn()): Promise<BucketDetail> {
   const ctx = await requireContext();
   const row = await db.select().from(bucket).where(eq(bucket.id, id)).get();
   if (!row || row.householdId !== ctx.householdId) throw new RepoError('Unknown bucket');
-  const [items, pairs, locations, plans] = await Promise.all([
+  const [items, pairs, locations, progress] = await Promise.all([
     db
       .select()
       .from(bucketPlanItem)
@@ -87,7 +86,7 @@ export async function getBucketDetail(id: string, today: string = todayOn()): Pr
       .from(location)
       .where(eq(location.householdId, ctx.householdId))
       .all(),
-    loadBucketPlans([id]),
+    getOneBucketProgress(id, today),
   ]);
   const mine = new Set(locations.filter((l) => l.owner === 'mine').map((l) => l.id));
   const places = pairs
@@ -96,10 +95,5 @@ export async function getBucketDetail(id: string, today: string = todayOn()): Pr
     .sort((a, b) => b.balance - a.balance);
   const totals = new Map<string, number>();
   for (const p of places) totals.set(p.currency, (totals.get(p.currency) ?? 0) + p.balance);
-  const entry = plans.get(id);
-  const weekly =
-    entry && entry.plan.target.type !== 'none' && entry.currency
-      ? weeklyNeed(entry.plan, totals.get(entry.currency) ?? 0, today, ctx.weeksPerMonthTenths)
-      : null;
-  return { bucket: row, items, places, totals, weekly };
+  return { bucket: row, items, places, totals, progress };
 }

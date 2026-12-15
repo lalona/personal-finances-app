@@ -1,6 +1,7 @@
 /** v2 Bucket: its balance, plan and weekly amount, and where its money is; plus the bucket form. */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { parseMoney, today } from '@sfa/core';
+import { currentDue } from '@sfa/core-v2';
 import { Trash2 } from 'lucide-react';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
@@ -26,11 +27,17 @@ import { useSave } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { useV2BucketDetail, useV2Household, useV2Locations } from '@/lib/v2-queries';
 import { v2Amount } from './layout';
+import { PlanStatus } from './progress';
 
 const EVERY_LABEL = { week: 'week', month: 'month', year: 'year' } as const;
 
 function every(interval: number, unit: 'week' | 'month' | 'year'): string {
   return interval === 1 ? `every ${EVERY_LABEL[unit]}` : `every ${interval} ${EVERY_LABEL[unit]}s`;
+}
+
+/** The next due date from today: a stored date that has passed moves forward by whole cycles. */
+function nextOf(unit: 'week' | 'month' | 'year', interval: number, nextDue: string): string {
+  return nextDue ? currentDue({ amount: 0, every: unit, interval, nextDue }, today()) : nextDue;
 }
 
 /** "Goal: $6,000.00 by Jun 30, 2027" and similar. */
@@ -40,7 +47,7 @@ function planSummary(b: BucketDetail['bucket'], home: string): string | null {
     case 'by_date':
       return `${v2Amount(b.targetAmount ?? 0, cur, home)} by ${formatDate(b.targetDate ?? '', true)}`;
     case 'repeats':
-      return `${v2Amount(b.targetAmount ?? 0, cur, home)} ${every(b.repeatInterval ?? 1, b.repeatEvery ?? 'month')}, next ${formatDate(b.nextDue ?? '')}`;
+      return `${v2Amount(b.targetAmount ?? 0, cur, home)} ${every(b.repeatInterval ?? 1, b.repeatEvery ?? 'month')}, next ${formatDate(nextOf(b.repeatEvery ?? 'month', b.repeatInterval ?? 1, b.nextDue ?? ''))}`;
     case 'items':
       return 'A list of repeating items';
     default:
@@ -57,7 +64,7 @@ export function V2BucketPage() {
   if (error) return <LoadError error={error} />;
   if (!household.data || !detail.data || !locations.data) return <Loading />;
   const home = household.data.homeCurrency;
-  const { bucket: b, items, places, totals, weekly } = detail.data;
+  const { bucket: b, items, places, totals, progress } = detail.data;
   const locationName = new Map(locations.data.map((l) => [l.id, l.name]));
   const summary = planSummary(b, home);
   const totalsList = [...totals.entries()].sort(([a], [c]) => (a === home ? -1 : c === home ? 1 : a.localeCompare(c)));
@@ -91,10 +98,20 @@ export function V2BucketPage() {
         )}
       </section>
 
-      {weekly !== null && (
-        <Card className="flex items-center justify-between p-4">
-          <span className="text-base text-muted-foreground">Put in each week</span>
-          <span className="text-xl font-semibold">{v2Amount(weekly, b.targetCurrency ?? home, home)}</span>
+      {progress && (
+        <Card className="flex flex-col divide-y divide-border">
+          <div className="flex items-center justify-between p-4">
+            <span className="text-base text-muted-foreground">Save each week</span>
+            <span className="text-xl font-semibold">{v2Amount(progress.weekly, progress.currency, home)}</span>
+          </div>
+          <div className="flex items-center justify-between p-4">
+            <span className="text-base text-muted-foreground">Status</span>
+            <PlanStatus progress={progress} home={home} className="text-base font-semibold" />
+          </div>
+          <p className="p-4 text-sm text-muted-foreground">
+            Put in this week: {v2Amount(progress.putIn, progress.currency, home)}. Paying out what it's for doesn't
+            count against it.
+          </p>
         </Card>
       )}
 
@@ -107,7 +124,7 @@ export function V2BucketPage() {
                 <div className="flex flex-1 flex-col">
                   <span className="text-base">{i.name}</span>
                   <span className="text-sm text-muted-foreground">
-                    {every(i.interval, i.every)} · next {formatDate(i.nextDue)}
+                    {every(i.interval, i.every)} · next {formatDate(nextOf(i.every, i.interval, i.nextDue))}
                   </span>
                 </div>
                 <span className="text-base font-semibold">{v2Amount(i.amount, b.targetCurrency ?? home, home)}</span>
