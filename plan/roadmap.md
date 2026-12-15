@@ -489,11 +489,25 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **"Spent" means going to the built-in Spent location** (decided Dec 15, 2026). Setup creates an outside location called Spent (one per currency, `location.system_role = 'spent'`, migration `0002`); it can't be archived or change kind or currency. Home counts what goes from the spending bucket to Spent this week, less undos. Money going anywhere else (a transfer, Dad's account, another outside location) isn't spending; money coming in raises what's left.
 - **Bucket targets wait for M22b;** New bucket asks only for a name and a kind.
 
-## M22b. Location and bucket screens
+## M22b. Location and bucket screens ✅
 
-- Location screen: what's in it, by group and bucket, with shares; groups; edit and archive.
-- Bucket screen and its plan (by date, repeats, items) with the weekly amount and ahead or behind; edit and archive.
-- History with undo and edit.
+**Goal:** see what each location and bucket holds, plan buckets, and tidy locations with groups.
+
+- Location screen (`/v2/locations/:id`): balance, what's in it by group then bucket with shares, New group and Edit group (name, buckets, remove), Edit location (name; kind and currency while unused) and Archive.
+- Bucket screen (`/v2/buckets/:id`): balance per currency, plan summary, the weekly amount, its items, and where its money is. The bucket form (new and edit) sets the plan: by date, repeats, items or none, with its currency; Archive.
+- Location and bucket list rows open their screens.
+
+**Done when:** Playwright creates a bucket with items and sees its weekly amount, breaks a location down with a group, and edits and archives a location; `npm run check` and the whole suite pass.
+
+**Decided while building:**
+- **Groups are edited in a sheet** on the location screen (no separate route); removing a group keeps its buckets and money.
+- **Shares are whole percents** on screen (97%); the data keeps basis points.
+- **Saving a bucket opens its screen**, so you see the weekly amount straight away.
+- **History, undo and edit move to M22c,** to keep this pull request reviewable.
+
+## M22c. History, undo and edit
+
+- A history list (all, or for one location or bucket), a movement's detail, Undo and Edit (a reversal plus a new movement).
 
 ## M23. Plans, Coming up and loans
 

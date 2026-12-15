@@ -44,9 +44,11 @@ import { SubsectionPage } from './routes/subsections/subsection';
 import { SubsectionsPage } from './routes/subsections/subsections';
 import { UnassignedPage } from './routes/unassigned';
 import { V2AddMovementPage } from './routes/v2/add-movement';
-import { V2BucketsPage, V2NewBucketPage } from './routes/v2/buckets';
+import { V2BucketFormPage, V2BucketPage } from './routes/v2/bucket';
+import { V2BucketsPage } from './routes/v2/buckets';
 import { V2HomePage } from './routes/v2/home';
 import { RequireV2Household, V2Layout } from './routes/v2/layout';
+import { V2EditLocationPage, V2LocationPage } from './routes/v2/location';
 import { V2LocationsPage, V2NewLocationPage } from './routes/v2/locations';
 import { V2SettingsPage } from './routes/v2/settings';
 import { V2SetupPage } from './routes/v2/setup';
@@ -95,8 +97,12 @@ export const router = createHashRouter([
               { path: 'move', element: <V2AddMovementPage /> },
               { path: 'locations', element: <V2LocationsPage /> },
               { path: 'locations/new', element: <V2NewLocationPage /> },
+              { path: 'locations/:id', element: <V2LocationPage /> },
+              { path: 'locations/:id/edit', element: <V2EditLocationPage /> },
               { path: 'buckets', element: <V2BucketsPage /> },
-              { path: 'buckets/new', element: <V2NewBucketPage /> },
+              { path: 'buckets/new', element: <V2BucketFormPage /> },
+              { path: 'buckets/:id', element: <V2BucketPage /> },
+              { path: 'buckets/:id/edit', element: <V2BucketFormPage /> },
               { path: 'settings', element: <V2SettingsPage /> },
             ],
           },

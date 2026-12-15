@@ -2,6 +2,7 @@ export * from './balances';
 export * from './buckets';
 export * from './context';
 export * from './counts';
+export * from './details';
 export * from './groups';
 export * from './home';
 export * from './loans';

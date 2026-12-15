@@ -26,7 +26,7 @@ async function addMovement(
   page: Page,
   m: { amount: string; from: [string, string]; to: [string, string]; arriving?: string },
 ) {
-  await page.getByRole('link', { name: 'Home' }).click();
+  await page.goto('/#/v2');
   await page.getByRole('link', { name: 'Add movement' }).click();
   await page.getByLabel(/^Amount ·/).fill(m.amount);
   await page.locator('#from-location').selectOption({ label: m.from[0] });
@@ -47,7 +47,7 @@ test('switches to v2, sets it up, and shows weekly spending after movements', as
   await page.getByRole('link', { name: 'New' }).click();
   await page.getByLabel('Name').fill('Eating outside');
   await page.getByRole('button', { name: 'Save bucket' }).click();
-  await expect(page.getByText('Eating outside')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Eating outside' })).toBeVisible();
 
   await addMovement(page, { amount: '200', from: ['Work', 'Unassigned'], to: ['Checking FCB', 'Weekly spending'] });
   const card = page.getByRole('region', { name: 'Weekly spending' });
