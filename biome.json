@@ -3,7 +3,7 @@
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/drizzle/meta", "!**/dist", "!**/dev-dist", "!plan", "!**/*.md"]
+    "includes": ["**", "!**/drizzle/meta", "!**/drizzle-v2/meta", "!**/dist", "!**/dev-dist", "!plan", "!**/*.md"]
   },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
   "linter": { "enabled": true, "rules": { "preset": "recommended" } },

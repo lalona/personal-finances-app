@@ -6,5 +6,5 @@
     "types": ["vite/client", "vite-plugin-pwa/react", "node"],
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "e2e", "vite.config.ts", "drizzle.config.ts", "playwright.config.ts"]
+  "include": ["src", "e2e", "vite.config.ts", "drizzle.config.ts", "drizzle.v2.config.ts", "playwright.config.ts"]
 }

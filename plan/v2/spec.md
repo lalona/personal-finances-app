@@ -58,7 +58,7 @@ Inside a location, buckets can sit in named groups (Long term, Bills), only to m
 
 ## Counting
 
-Pick a location, see what it should hold broken down by bucket (`locationComposition`), type what's really there, then add movements until the difference is zero. Untracked spending goes to an outside location; an unexplained difference goes to a Corrections bucket.
+Pick a location, see what it should hold broken down by bucket (`locationComposition`), type what's really there, then add movements until the difference is zero. A count is saved only when its movements bring the location exactly to the counted amount; they're saved with it in one transaction. Untracked spending goes to an outside location; an unexplained difference goes to a Corrections bucket.
 
 ## Screens and look
 
@@ -82,14 +82,18 @@ Integer money in minor units, rates × 10⁸, UUIDv7 IDs, an append-only ledger,
 
 ## Running beside v1
 
+v2 has its own worker, OPFS pool and database file, its own schema and migrations, and an `app_meta` marker, so it never opens or changes v1's data. The details are in [`data-model.md`](./data-model.md), "Its own database".
+
 | Area | v2 |
 | --- | --- |
 | Domain rules | `packages/core-v2` (`@sfa/core-v2`), importing only the shared helpers from `@sfa/core` |
-| Database | Its own file in the same OPFS pool and worker; its own Drizzle migrations folder and `user_version` |
-| Telling files apart | An `app_meta` marker plus the v2 tables; restore refuses the wrong kind |
-| Sync | Same Drive folder, its own file and `appProperties` role |
+| Database | `apps/web/src/db-v2`: worker `sfa2-pool` / `sfa-v2.sqlite3`, migrations in `apps/web/drizzle-v2`, its own `user_version` |
+| Telling files apart | `app_meta` `schema = v2`; restore will refuse the wrong kind (M25) |
+| Sync | Same Drive folder, its own file and `appProperties` role (M25) |
 | Browser storage | Keys prefixed `sfa2` |
-| Routes | Under `#/v2/` until v2 becomes the default |
+| Routes | Under `#/v2/` until v2 becomes the default (M22) |
+
+What's built so far is in [`current-state.md`](./current-state.md).
 
 ## Open questions
 
