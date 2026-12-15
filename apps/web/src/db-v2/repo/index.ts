@@ -3,6 +3,7 @@ export * from './buckets';
 export * from './context';
 export * from './counts';
 export * from './groups';
+export * from './home';
 export * from './loans';
 export * from './locations';
 export * from './movements';

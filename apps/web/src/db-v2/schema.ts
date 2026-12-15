@@ -71,6 +71,10 @@ export const household = sqliteTable(
     /** 0 = Sunday … 6 = Saturday. */
     weekStartsOn: integer('week_starts_on').notNull().default(5),
     theme: text('theme', { enum: THEMES }).notNull().default('dark'),
+    /** The currency Home shows amounts in, and new locations default to. */
+    homeCurrency: text('home_currency').notNull().default('USD'),
+    /** The bucket Home's weekly spending card shows. */
+    spendingBucketId: text('spending_bucket_id').references((): AnySQLiteColumn => bucket.id),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

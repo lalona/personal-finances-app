@@ -1,12 +1,13 @@
-import { newId } from '@sfa/core';
-import type { WeeksPerMonthTenths } from '@sfa/core-v2';
+import { newId, today } from '@sfa/core';
+import { type LocationKind, type WeeksPerMonthTenths, weekContaining } from '@sfa/core-v2';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/db-v2/client';
-import { bucket, household } from '@/db-v2/schema';
-import { assertName, type HouseholdContext, RepoError, requireContext, transaction } from './context';
+import { bucket, household, location } from '@/db-v2/schema';
+import { assertName, type HouseholdContext, type Query, RepoError, requireContext, transaction } from './context';
 
 export interface HouseholdInput {
   name: string;
+  homeCurrency?: string;
   weeksPerMonthTenths?: WeeksPerMonthTenths;
   /** 0 = Sunday … 6 = Saturday. */
   weekStartsOn?: number;
@@ -14,6 +15,10 @@ export interface HouseholdInput {
 
 /** Creates the v2 household and its built-in Unassigned bucket. Runs once per device. */
 export async function createHousehold(input: HouseholdInput): Promise<string> {
+  return (await householdQueries(input)).id;
+}
+
+async function householdQueries(input: HouseholdInput, extra: (id: string) => Query[] = () => []) {
   const existing = await db.select({ id: household.id }).from(household).limit(1).get();
   if (existing) throw new RepoError('This device already has a v2 household');
   const id = newId();
@@ -23,10 +28,65 @@ export async function createHousehold(input: HouseholdInput): Promise<string> {
       name: assertName(input.name, 'The household'),
       weeksPerMonthTenths: input.weeksPerMonthTenths ?? 43,
       weekStartsOn: input.weekStartsOn ?? 5,
+      homeCurrency: input.homeCurrency ?? 'USD',
     }),
     db.insert(bucket).values({ id: newId(), householdId: id, name: 'Unassigned', systemRole: 'unassigned' }),
+    ...extra(id),
   ]);
-  return id;
+  return { id };
+}
+
+export interface SetUpInput extends HouseholdInput {
+  homeCurrency: string;
+  /** The first location of your own, such as a checking account. */
+  firstLocation: { name: string; kind: Exclude<LocationKind, 'outside'> };
+  /** What you plan to spend each week, in cents; leave out for no plan. */
+  weeklySpending?: number | null;
+}
+
+/**
+ * First run: the household, Unassigned, a Weekly spending bucket (shown on Home) and your first
+ * location, in one transaction. Returns the ids Home and the next screens need.
+ */
+export async function setUp(
+  input: SetUpInput,
+): Promise<{ householdId: string; spendingBucketId: string; locationId: string }> {
+  const currency = input.homeCurrency.trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(currency))
+    throw new RepoError(`"${input.homeCurrency}" isn't a currency code like USD or MXN`);
+  if (input.weeklySpending !== undefined && input.weeklySpending !== null && input.weeklySpending <= 0) {
+    throw new RepoError('Weekly spending must be more than zero');
+  }
+  const spendingBucketId = newId();
+  const locationId = newId();
+  const weekStartsOn = input.weekStartsOn ?? 5;
+  const { id } = await householdQueries({ ...input, homeCurrency: currency, weekStartsOn }, (householdId) => [
+    db.insert(bucket).values({
+      id: spendingBucketId,
+      householdId,
+      name: 'Weekly spending',
+      ...(input.weeklySpending
+        ? {
+            targetType: 'repeats' as const,
+            targetCurrency: currency,
+            targetAmount: input.weeklySpending,
+            repeatEvery: 'week' as const,
+            repeatInterval: 1,
+            nextDue: weekContaining(today(), weekStartsOn).end,
+          }
+        : {}),
+    }),
+    db.update(household).set({ spendingBucketId }).where(eq(household.id, householdId)),
+    db.insert(location).values({
+      id: locationId,
+      householdId,
+      name: assertName(input.firstLocation.name, 'The location'),
+      kind: input.firstLocation.kind,
+      owner: 'mine',
+      currency,
+    }),
+  ]);
+  return { householdId: id, spendingBucketId, locationId };
 }
 
 export async function getHousehold() {
@@ -40,9 +100,17 @@ export async function updateHousehold(changes: {
   weeksPerMonthTenths?: WeeksPerMonthTenths;
   weekStartsOn?: number;
   theme?: Theme;
+  homeCurrency?: string;
+  spendingBucketId?: string | null;
 }): Promise<void> {
   const ctx = await requireContext();
   const name = changes.name === undefined ? undefined : assertName(changes.name, 'The household');
+  if (changes.weekStartsOn !== undefined && !(changes.weekStartsOn >= 0 && changes.weekStartsOn <= 6)) {
+    throw new RepoError('The week starts on a day from 0 (Sunday) to 6 (Saturday)');
+  }
+  if (changes.homeCurrency !== undefined && !/^[A-Z]{3}$/.test(changes.homeCurrency)) {
+    throw new RepoError(`"${changes.homeCurrency}" isn't a currency code like USD or MXN`);
+  }
   await db
     .update(household)
     .set({ ...changes, ...(name === undefined ? {} : { name }) })

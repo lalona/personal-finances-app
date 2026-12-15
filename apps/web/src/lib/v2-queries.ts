@@ -1,0 +1,27 @@
+/**
+ * TanStack Query hooks around the v2 repositories. Keys start with 'v2' so they never mix with v1's.
+ * `useSave` (lib/queries.ts) invalidates every query after a write, v1's and v2's alike.
+ */
+import { today } from '@sfa/core';
+import { useQuery } from '@tanstack/react-query';
+import {
+  getBucketBalances,
+  getHousehold,
+  getLocationBalances,
+  getSpendingCard,
+  listBuckets,
+  listLocations,
+  listMovements,
+} from '@/db-v2/repo';
+
+export const useV2Household = () =>
+  useQuery({ queryKey: ['v2', 'household'], queryFn: async () => (await getHousehold()) ?? null });
+export const useV2Locations = () => useQuery({ queryKey: ['v2', 'locations'], queryFn: () => listLocations() });
+export const useV2Buckets = () => useQuery({ queryKey: ['v2', 'buckets'], queryFn: () => listBuckets() });
+export const useV2LocationBalances = () =>
+  useQuery({ queryKey: ['v2', 'location-balances'], queryFn: getLocationBalances });
+export const useV2BucketBalances = () => useQuery({ queryKey: ['v2', 'bucket-balances'], queryFn: getBucketBalances });
+export const useV2SpendingCard = () =>
+  useQuery({ queryKey: ['v2', 'spending-card', today()], queryFn: () => getSpendingCard(today()) });
+export const useV2RecentMovements = (limit = 5) =>
+  useQuery({ queryKey: ['v2', 'movements', limit], queryFn: () => listMovements({ limit }) });

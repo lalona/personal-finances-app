@@ -64,7 +64,9 @@ Pick a location, see what it should hold broken down by bucket (`locationComposi
 
 Home (weekly spending, Add movement, Count, Coming up), Add movement, Plan a movement, Count, Buckets, Bucket, New bucket, Locations, Location, New location, Settings. Phone first, few elements per screen.
 
-Theme: **Midnight** (dark) by default: near-black blue-grey ground, mint green accent. Sage (light) is its light mode; Settings will offer Dark, Light or Follow my phone.
+Opening v2: v1 Settings → New version → **Try the new version**; v2 Settings → **Go back to the current version**. The choice is kept on the device, so the app opens in the version last chosen. Each version keeps its own data.
+
+Theme: **Midnight** (dark) by default: near-black blue-grey ground, mint green accent. Sage (light) is its light mode; v2 Settings offers Dark, Light or Follow phone. The theme applies only while a v2 screen is open.
 
 | Token | Midnight | Sage |
 | --- | --- | --- |

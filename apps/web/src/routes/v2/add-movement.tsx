@@ -1,0 +1,184 @@
+/**
+ * Add movement: an amount from one location/bucket to another. When the two locations use different
+ * currencies, the amount that arrives is asked for too, and the rate comes from the two amounts.
+ */
+import { zodResolver } from '@hookform/resolvers/zod';
+import { parseMoney, today } from '@sfa/core';
+import { ArrowDownUp } from 'lucide-react';
+import { useForm } from 'react-hook-form';
+import { useNavigate } from 'react-router';
+import { z } from 'zod';
+import { Field, MoneyInput, SaveError } from '@/components/form';
+import { BottomBar, FormHeader, LoadError, Loading, Page } from '@/components/screen';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { recordMovement } from '@/db-v2/repo';
+import { useSave } from '@/lib/queries';
+import { useV2Buckets, useV2Household, useV2Locations } from '@/lib/v2-queries';
+import { BucketSelect, LocationSelect } from './pickers';
+
+const schema = z.object({
+  amountOut: z.string(),
+  amountIn: z.string(),
+  fromLocation: z.string().min(1, 'Choose where the money comes from'),
+  fromBucket: z.string().min(1, 'Choose a bucket'),
+  toLocation: z.string().min(1, 'Choose where the money goes'),
+  toBucket: z.string().min(1, 'Choose a bucket'),
+  occurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date'),
+  note: z.string(),
+});
+
+type Values = z.infer<typeof schema>;
+
+export function V2AddMovementPage() {
+  const navigate = useNavigate();
+  const household = useV2Household();
+  const locations = useV2Locations();
+  const buckets = useV2Buckets();
+  const save = useSave(recordMovement);
+  const form = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      amountOut: '',
+      amountIn: '',
+      fromLocation: '',
+      fromBucket: '',
+      toLocation: '',
+      toBucket: '',
+      occurredOn: today(),
+      note: '',
+    },
+  });
+  const error = household.error ?? locations.error ?? buckets.error;
+  if (error) return <LoadError error={error} />;
+  if (!household.data || !locations.data || !buckets.data) return <Loading />;
+  const home = household.data.homeCurrency;
+  const byId = new Map(locations.data.map((l) => [l.id, l]));
+  const [fromId, toId] = form.watch(['fromLocation', 'toLocation']);
+  const fromCurrency = byId.get(fromId)?.currency ?? home;
+  const toCurrency = byId.get(toId)?.currency ?? fromCurrency;
+  const exchange = fromCurrency !== toCurrency;
+  const errors = form.formState.errors;
+
+  const swap = () => {
+    const v = form.getValues();
+    form.setValue('fromLocation', v.toLocation);
+    form.setValue('fromBucket', v.toBucket);
+    form.setValue('toLocation', v.fromLocation);
+    form.setValue('toBucket', v.fromBucket);
+  };
+
+  const submit = (v: Values) => {
+    const out = parseMoney(v.amountOut, fromCurrency);
+    if (out === null || out <= 0) {
+      form.setError('amountOut', { message: 'Enter an amount, like 24.80' });
+      return;
+    }
+    let amountIn: number | undefined;
+    if (exchange) {
+      const parsed = parseMoney(v.amountIn, toCurrency);
+      if (parsed === null || parsed <= 0) {
+        form.setError('amountIn', { message: `Enter what arrived in ${toCurrency}` });
+        return;
+      }
+      amountIn = parsed;
+    }
+    save.mutate(
+      {
+        occurredOn: v.occurredOn,
+        from: { locationId: v.fromLocation, bucketId: v.fromBucket },
+        to: { locationId: v.toLocation, bucketId: v.toBucket },
+        amountOut: out,
+        ...(amountIn === undefined ? {} : { amountIn }),
+        note: v.note,
+      },
+      { onSuccess: () => navigate('/v2') },
+    );
+  };
+
+  return (
+    <>
+      <Page>
+        <FormHeader title="New movement" cancelTo="/v2" />
+        <form id="v2-movement" className="flex flex-col gap-5" onSubmit={form.handleSubmit(submit)}>
+          <Field label={`Amount · ${fromCurrency}`} htmlFor="amount-out" error={errors.amountOut?.message}>
+            <MoneyInput
+              id="amount-out"
+              placeholder="0.00"
+              className="h-14 text-2xl font-semibold"
+              {...form.register('amountOut')}
+            />
+          </Field>
+
+          <fieldset className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+            <legend className="px-1 text-sm font-semibold">From</legend>
+            <Field label="Location" htmlFor="from-location" error={errors.fromLocation?.message}>
+              <LocationSelect
+                id="from-location"
+                locations={locations.data}
+                home={home}
+                {...form.register('fromLocation')}
+              />
+            </Field>
+            <Field label="Bucket" htmlFor="from-bucket" error={errors.fromBucket?.message}>
+              <BucketSelect id="from-bucket" buckets={buckets.data} {...form.register('fromBucket')} />
+            </Field>
+          </fieldset>
+
+          <div className="-my-2 flex justify-center">
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              className="rounded-full"
+              aria-label="Swap from and to"
+              onClick={swap}
+            >
+              <ArrowDownUp className="size-5" aria-hidden />
+            </Button>
+          </div>
+
+          <fieldset className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+            <legend className="px-1 text-sm font-semibold">To</legend>
+            <Field label="Location" htmlFor="to-location" error={errors.toLocation?.message}>
+              <LocationSelect
+                id="to-location"
+                locations={locations.data}
+                home={home}
+                {...form.register('toLocation')}
+              />
+            </Field>
+            <Field label="Bucket" htmlFor="to-bucket" error={errors.toBucket?.message}>
+              <BucketSelect id="to-bucket" buckets={buckets.data} {...form.register('toBucket')} />
+            </Field>
+            {exchange && (
+              <Field
+                label={`Amount arriving · ${toCurrency}`}
+                htmlFor="amount-in"
+                hint="What reached the destination. The rate is worked out from the two amounts."
+                error={errors.amountIn?.message}
+              >
+                <MoneyInput id="amount-in" placeholder="0.00" {...form.register('amountIn')} />
+              </Field>
+            )}
+          </fieldset>
+
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Date" htmlFor="occurred-on" error={errors.occurredOn?.message}>
+              <Input id="occurred-on" type="date" {...form.register('occurredOn')} />
+            </Field>
+            <Field label="Note" htmlFor="note">
+              <Input id="note" placeholder="Optional" {...form.register('note')} />
+            </Field>
+          </div>
+        </form>
+        <SaveError error={save.error} />
+      </Page>
+      <BottomBar>
+        <Button type="submit" form="v2-movement" className="flex-1" disabled={save.isPending}>
+          Save movement
+        </Button>
+      </BottomBar>
+    </>
+  );
+}
