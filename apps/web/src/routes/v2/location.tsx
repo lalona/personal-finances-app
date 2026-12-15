@@ -83,6 +83,12 @@ export function V2LocationPage() {
       >
         Add movement
       </Link>
+      <Link
+        to={`/v2/history?location=${loc.id}`}
+        className="-mt-2 flex min-h-11 items-center justify-center text-base font-semibold text-primary"
+      >
+        History
+      </Link>
 
       {loc.owner === 'mine' && (
         <section className="flex flex-col gap-2" aria-labelledby="whats-in-it">

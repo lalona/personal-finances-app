@@ -505,9 +505,19 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **Saving a bucket opens its screen**, so you see the weekly amount straight away.
 - **History, undo and edit move to M22c,** to keep this pull request reviewable.
 
-## M22c. History, undo and edit
+## M22c. History, undo and edit ✅
 
-- A history list (all, or for one location or bucket), a movement's detail, Undo and Edit (a reversal plus a new movement).
+**Goal:** see every movement and fix mistakes, without ever changing the record.
+
+- History (`/v2/history`): every movement, newest first, 50 at a time; or one location's (`?location=`) or bucket's (`?bucket=`), linked from their screens. Home's latest movements open their screens and link to See all.
+- Movement screen (`/v2/movements/:id`): amounts (and what arrived, between currencies), from, to, date, note, loan, planned and count tags; whether it was undone or is an undo, linking to the other.
+- **Undo** writes the same amounts going back. **Edit** (`/v2/movements/:id/edit`) reuses the Add movement form and saves a reversal plus the new movement. Only an original movement that hasn't been undone can be undone or edited.
+
+**Done when:** Playwright edits a movement, undoes it, and sees both kept in history while Home's weekly card goes back to zero; `npm run check` and the suite pass.
+
+**Decided while building:**
+- **Undo and edit are dated today,** not on the original date: the record shows when the fix happened, while the new movement in an edit keeps the date you set.
+- **History names archived locations and buckets,** so past movements always read in full.
 
 ## M23. Plans, Coming up and loans
 

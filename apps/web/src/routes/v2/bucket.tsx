@@ -117,6 +117,13 @@ export function V2BucketPage() {
         </section>
       )}
 
+      <Link
+        to={`/v2/history?bucket=${b.id}`}
+        className="flex min-h-11 items-center justify-center text-base font-semibold text-primary"
+      >
+        History
+      </Link>
+
       <section className="flex flex-col gap-2" aria-labelledby="where">
         <SectionTitle id="where">Where it is</SectionTitle>
         {places.length === 0 ? (

@@ -97,7 +97,16 @@ export function V2HomePage() {
       </Link>
 
       <section className="flex flex-col gap-2" aria-labelledby="recent">
-        <SectionTitle id="recent">Latest movements</SectionTitle>
+        <SectionTitle
+          id="recent"
+          right={
+            <Link to="/v2/history" className="font-semibold text-primary">
+              See all
+            </Link>
+          }
+        >
+          Latest movements
+        </SectionTitle>
         {recent.data.length === 0 ? (
           <p className="text-base text-muted-foreground">Nothing yet. Add your first movement above.</p>
         ) : (
@@ -105,17 +114,21 @@ export function V2HomePage() {
             {recent.data.map((m) => {
               const from = locationName.get(m.fromLocationId);
               return (
-                <li key={m.id} className="flex items-center gap-3 px-4 py-3">
-                  <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="truncate text-base">
-                      {m.reversesId ? 'Undo: ' : ''}
-                      {pairLabel(m.fromLocationId, m.fromBucketId)}
+                <li key={m.id}>
+                  <Link to={`/v2/movements/${m.id}`} className="flex items-center gap-3 px-4 py-3">
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-base">
+                        {m.reversesId ? 'Undo: ' : ''}
+                        {pairLabel(m.fromLocationId, m.fromBucketId)}
+                      </span>
+                      <span className="truncate text-sm text-muted-foreground">
+                        → {pairLabel(m.toLocationId, m.toBucketId)} · {formatDate(m.occurredOn)}
+                      </span>
+                    </div>
+                    <span className="text-base font-semibold">
+                      {v2Amount(m.amountOut, from?.currency ?? home, home)}
                     </span>
-                    <span className="truncate text-sm text-muted-foreground">
-                      → {pairLabel(m.toLocationId, m.toBucketId)} · {formatDate(m.occurredOn)}
-                    </span>
-                  </div>
-                  <span className="text-base font-semibold">{v2Amount(m.amountOut, from?.currency ?? home, home)}</span>
+                  </Link>
                 </li>
               );
             })}
