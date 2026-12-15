@@ -56,7 +56,10 @@ test('a bucket with sub-items shows its weekly amount, and a location breaks dow
   await move(page, '20', ['Work', 'Unassigned'], ['Savings FCB', 'Monthly bills']);
 
   await page.getByRole('link', { name: 'Locations' }).click();
-  await page.getByRole('link', { name: /Savings FCB/ }).click();
+  await page
+    .getByRole('list', { name: 'Your locations' })
+    .getByRole('link', { name: /Savings FCB/ })
+    .click();
   await expect(page.getByRole('heading', { name: 'Savings FCB' })).toBeVisible();
   await expect(page.getByText('$620.00').first()).toBeVisible();
   await expect(page.getByText('97%')).toBeVisible();
