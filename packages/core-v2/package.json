@@ -1,0 +1,15 @@
+{
+  "name": "@sfa/core-v2",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@sfa/core": "*"
+  }
+}

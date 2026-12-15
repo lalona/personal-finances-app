@@ -1,0 +1,98 @@
+# v2: locations, buckets and movements
+
+Dec 15, 2026 · @lalona
+
+v2 is a simpler, more general version of the app, built beside v1 in the same app with its own SQLite database. v1 keeps working unchanged until v2 runs the owner's weekly loop. This file is the source of truth for v2; `roadmap.md` lists its milestones from M20.
+
+## The three objects
+
+Money always sits at a **location** and in a **bucket**. A **movement** takes an amount from one location/bucket pair and puts it in another. That one action covers income, transfers, allocations, card payments and spending.
+
+| Object | What it is | Fields |
+| --- | --- | --- |
+| Location | Where money is: an account, cash, a card, someone else's account, or an outside party such as an employer | name, currency, mine or outside, kind |
+| Bucket | What the money is for: Unassigned, Monthly bills, Mortgage savings, Weekly spending, Orvi | name, optional plan |
+| Movement | Money going from one location/bucket to another | date, from location and bucket, to location and bucket, amount out, amount in, note |
+
+- A bucket isn't tied to one location: Unassigned can hold money in Checking, in Cash and at Dad's account at once.
+- Each location has one currency, so a bucket's total is shown per currency.
+- Outside locations (Work, Spending, a payer) are where money comes from and goes to. Their balances exist but never count as your money.
+- Spending is a movement to an outside location: `Credit card BOF / Weekly spending → Spending / Eating outside`. The outside side's bucket is the category.
+
+## Rules
+
+1. Every movement has a from pair, a to pair and positive integer amounts. Direction says which way the money goes.
+2. From and to can't be the same location and the same bucket.
+3. Money can't go from one outside location to another.
+4. Every movement records two amounts: what left the origin and what arrived, each in its own location's currency. In one currency they're equal and the app asks for one. Across currencies you enter both and the rate is worked out from them (`movementRate`), never typed.
+5. Movements are never edited or deleted. A fix is a reversal (the same amounts going back, `reversesId` set) plus a new movement.
+6. Nothing stores a balance. A pair's balance is what came in minus what went out; a location is the sum of its pairs; a bucket is the sum of its pairs in your own locations, per currency.
+7. A negative balance is allowed but flagged, except on cards, where negative means borrowing.
+8. Sums by role (loans, planned occurrences) count only live movements: neither a reversal nor reversed (`liveMovements`). Sums by direction (balances) don't need that, because a reversal cancels its original.
+
+## Bucket plans
+
+A bucket can have a plan: kind **bill**, **goal** or neither, and a target.
+
+| Target | What it holds | Weekly amount |
+| --- | --- | --- |
+| By date | An amount by a date | What's missing ÷ weeks left |
+| Repeats | An amount every N weeks, months or years, with the next due date | What's missing for the next due date ÷ weeks left |
+| Items | A list of repeating items (phone, internet, insurance) | Sum of each item's amount ÷ weeks in its cycle |
+| None | Nothing | 0 |
+
+Weeks per month is a household setting (4 or 4.3, stored in tenths). Weekly amounts round up so the plan never falls short. Each bucket shows ahead or behind as an amount.
+
+## Planned movements and loans
+
+A planned movement is a reminder of a movement you intend to make. It never moves money. On its date it shows in Coming up; you record the real movement from a pre-filled form (correcting the amount), move it to another date, or skip it. The recorded movement carries `plannedId` and `plannedOn`; undoing it makes the occurrence due again.
+
+- **Repeat:** once, or every N weeks, months or years, optionally a set number of times. Monthly dates keep the first day and clamp to short months.
+- **Loan:** the real movement taken today plus planned repayments, tied by `loanId` (roles `taken` and `repayment`). What's owed is what was taken minus what was repaid, in the lender's currency. Reminders expect no more than what's left and stop once it's repaid.
+- While a loan is open, the money is gone from the lending bucket until it's repaid; the bucket only shows a note that it's owed back.
+- A repayment can come from any location and bucket, not only where the money went.
+
+## Bucket groups
+
+Inside a location, buckets can sit in named groups (Long term, Bills), only to make screens easier to read. A group never takes part in a movement. The location screen folds groups and shows their totals; the Count screen breaks the location down by group, then bucket.
+
+## Counting
+
+Pick a location, see what it should hold broken down by bucket (`locationComposition`), type what's really there, then add movements until the difference is zero. Untracked spending goes to an outside location; an unexplained difference goes to a Corrections bucket.
+
+## Screens and look
+
+Home (weekly spending, Add movement, Count, Coming up), Add movement, Plan a movement, Count, Buckets, Bucket, New bucket, Locations, Location, New location, Settings. Phone first, few elements per screen.
+
+Theme: **Midnight** (dark) by default: near-black blue-grey ground, mint green accent. Sage (light) is its light mode; Settings will offer Dark, Light or Follow my phone.
+
+| Token | Midnight | Sage |
+| --- | --- | --- |
+| Background | `#0E1113` | `#F6F6F3` |
+| Card | `#171B1E` | `#FFFFFF` |
+| Border | `#252B30` | `#E4E4DF` |
+| Text | `#ECEFF1` | `#1B1B19` |
+| Muted text | `#9BA5AB` | `#62625C` |
+| Accent (buttons, bars) | `#4FC08D` on `#0B1A12` text | `#1E6B52` on white text |
+| Links, active tab | `#6FD3A4` | `#1E6B52` |
+
+## Kept from v1
+
+Integer money in minor units, rates × 10⁸, UUIDv7 IDs, an append-only ledger, `household_id` on every table, archiving instead of deleting, suggestions only (the app never moves money on its own), manual entry only, and the shared helpers in `@sfa/core` (`money`, `rate`, `id`, `date`).
+
+## Running beside v1
+
+| Area | v2 |
+| --- | --- |
+| Domain rules | `packages/core-v2` (`@sfa/core-v2`), importing only the shared helpers from `@sfa/core` |
+| Database | Its own file in the same OPFS pool and worker; its own Drizzle migrations folder and `user_version` |
+| Telling files apart | An `app_meta` marker plus the v2 tables; restore refuses the wrong kind |
+| Sync | Same Drive folder, its own file and `appProperties` role |
+| Browser storage | Keys prefixed `sfa2` |
+| Routes | Under `#/v2/` until v2 becomes the default |
+
+## Open questions
+
+- Should outside locations require a bucket, or can that side be empty?
+- Cleared or pending status per movement, or is counting enough?
+- Auto-post for fixed planned movements: opt-in, or never?

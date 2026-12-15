@@ -28,6 +28,7 @@ Playwright needs a browser: `npx playwright install chromium` once (in `apps/web
 ## Layout
 
 ```
+packages/core-v2/     v2 domain rules: locations, buckets, movements, plans, planned movements, loans.
 packages/core/        Domain rules: money, rates, IDs, dates, ledger, income cadence, plan, allocation,
                       spending, loans, cards, placement (where money sits), groups, calendar export.
                       Plain TypeScript. No React, no database, no browser APIs. Fully unit-tested.
@@ -41,6 +42,8 @@ plan/                 Specs, roadmap, mockups
 ```
 
 `apps/web` imports `@sfa/core`; core never imports from the app.
+
+**v2** (from M20) is a simpler model of locations, buckets and movements, built beside v1. Its rules live in `packages/core-v2` (`@sfa/core-v2`, which may import only the shared helpers from `@sfa/core`: money, rate, id, date) and its spec in `plan/v2/spec.md`. The v1 rules below (subsections, the location rule, pools, placement) don't apply to v2 code; v2 keeps integer money, UUIDv7 IDs, the append-only ledger and computed balances.
 
 ## Rules that must not be broken
 

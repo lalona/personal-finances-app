@@ -439,6 +439,39 @@ Vite + React + TypeScript workspace, Tailwind and shadcn/ui tokens, hash router,
 - **The e2e build gets a dummy `VITE_GOOGLE_CLIENT_ID`,** so the Sync section shows in tests. Playwright stubs Google's sign-in script (`accounts.google.com/gsi/client`), whose sign-in window closes without a token. No test calls Google.
 - **`added` is a valid status for any report,** not only sync access; the triage page offers it as a button only on sync access requests.
 
-## What's next
+## What's next: v2
 
-New milestones go here, starting with M20.
+From M20 the work is **v2**, a simpler model of locations, buckets and movements built beside v1 in the same app. Its rules are in [`v2/spec.md`](./v2/spec.md). v1 stays as it is until v2 runs the owner's weekly loop.
+
+## M20. v2 core rules ✅
+
+**Goal:** the v2 model as pure, tested TypeScript, with no database and no screens.
+
+- `packages/core-v2` (`@sfa/core-v2`): locations, buckets and movements; movement checks (`validateMovement`), rates from two amounts, reversals, live movements; balances per pair, location and bucket; a location's composition; bucket plans and the weekly amount; planned movements with exceptions; loans.
+- `plan/v2/spec.md`: the model, rules, plans, planned movements and loans, groups, counting, screens and the Midnight theme.
+
+**Done when:** unit tests cover the spec's USD and MXN examples to the cent, a currency change, reversals, the weekly amounts from the spec, and a loan repaid weekly; `npm run check` passes.
+
+## M21. v2 database (next)
+
+- Its own SQLite file in the same pool and worker, its own Drizzle schema and migrations folder (`apps/web/drizzle-v2/`), tracked in its own `user_version`, with an `app_meta` marker.
+- Tables: `household`, `location`, `bucket`, `bucket_plan`, `bucket_plan_item`, `bucket_group`, `bucket_group_member`, `movement`, `planned_movement`, `planned_exception`, `loan`, `count`, `count_balance`. Triggers refuse `UPDATE` and `DELETE` on `movement`.
+- Repository functions that validate with `@sfa/core-v2` and write in one transaction; balances from one grouped query.
+- **Done when:** repo tests replay the spec's examples against an in-memory SQLite.
+
+## M22. v2 shell and the Midnight theme
+
+- Routes under `#/v2/`, a version switch in Settings, Midnight and Sage tokens with Dark, Light and Follow my phone.
+- Home, Add movement, Locations, New location, Buckets, New bucket.
+
+## M23. Plans, Coming up and loans
+
+- Bucket plans with weekly amounts and ahead or behind; Plan a movement; Coming up with record, move and skip; loans.
+
+## M24. Count, groups and the location screen
+
+- Count with the composition by group and bucket; bucket groups; the location and bucket screens.
+
+## M25. Backup, sync and making v2 the default
+
+- v2 backups and Drive sync kept apart from v1; v2 opens by default; v1 stays readable.
