@@ -471,10 +471,29 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **A reversal keeps the loan link but not the plan link,** so loans net to zero with `liveMovements` while a plan's occurrence is found done only through a live movement.
 - **Weekly amounts count only money in the plan's currency** until planning rates exist in v2 (listed in `todo.md`).
 
-## M22. v2 shell and the Midnight theme (next)
+## M22a. v2 shell, theme and first screens ✅
 
-- Routes under `#/v2/`, a version switch in Settings, Midnight and Sage tokens with Dark, Light and Follow my phone.
-- Home, Add movement, Locations, New location, Buckets, New bucket.
+**Goal:** v2 can be opened, set up and used for everyday movements.
+
+- Routes under `#/v2/` with their own layout and database gate; a version switch (v1 Settings → New version → Try the new version; v2 Settings → Go back to the current version), remembered on the device. Opening the app goes straight to v2 once chosen.
+- Midnight (default) and Sage themes, applied only while a v2 screen is open; Dark, Light or Follow phone in v2 Settings.
+- Screens: Setup, Home (weekly spending card, Add movement, latest movements), Add movement (with the amount arriving between currencies), Locations and New location, Buckets and New bucket (name and kind), Settings.
+- Migration `0001`: the household's home currency and weekly spending bucket.
+
+**Done when:** Playwright switches to v2, sets it up, adds locations, a bucket and movements, sees the weekly spending card, adds a movement between currencies, switches the theme and goes back to v1; the whole suite and `npm run check` pass.
+
+**Decided while building:**
+- **The theme is an attribute on `<html>`** (`data-v2-theme`) set by the v2 layout and removed when you leave, so v1's tokens in `index.css` never change. The v1 tokens stay the defaults in `:root`.
+- **The version choice lives in `localStorage`** (`sfa2:app-version`), outside both databases; v1's layout redirects `/` to `/v2` when it's set.
+- **Setup is one screen**: currency, first account, weekly spending (optional) and the week's first day. It creates a "Weekly spending" bucket with a weekly plan and makes it Home's bucket; Settings can choose another.
+- **"Spent" on Home counts only spending and its undos**: money from your own locations to outside ones, less reversals. Money coming in from outside (a paycheck, a refund) raises what's left instead.
+- **Bucket targets wait for M22b;** New bucket asks only for a name and a kind.
+
+## M22b. Location and bucket screens
+
+- Location screen: what's in it, by group and bucket, with shares; groups; edit and archive.
+- Bucket screen and its plan (by date, repeats, items) with the weekly amount and ahead or behind; edit and archive.
+- History with undo and edit.
 
 ## M23. Plans, Coming up and loans
 

@@ -31,6 +31,115 @@
   --ring: #0f6e64;
 }
 
+/*
+ * v2 themes (plan/v2/spec.md, "Screens and look"). They apply only while a v2 screen is open: the v2
+ * layout sets data-v2-theme on <html> and removes it on the way out, so v1 keeps the tokens above.
+ * Midnight is the default; Sage is its light mode; "system" follows the phone.
+ */
+html[data-v2-theme="light"] {
+  --background: #f6f6f3;
+  --foreground: #1b1b19;
+  --card: #ffffff;
+  --card-foreground: #1b1b19;
+  --popover: #ffffff;
+  --popover-foreground: #1b1b19;
+  --primary: #1e6b52;
+  --primary-foreground: #ffffff;
+  --primary-soft: #e6f0eb;
+  --secondary: #ecece7;
+  --secondary-foreground: #1b1b19;
+  --muted: #ecece7;
+  --muted-foreground: #62625c;
+  --accent: #e8f0fa;
+  --accent-foreground: #1e5aa8;
+  --warning: #8a5a00;
+  --warning-soft: #fbf1dc;
+  --destructive: #a3341f;
+  --border: #e4e4df;
+  --input: #d6d6d0;
+  --ring: #1e6b52;
+  color-scheme: light;
+}
+
+html[data-v2-theme="dark"] {
+  --background: #0e1113;
+  --foreground: #eceff1;
+  --card: #171b1e;
+  --card-foreground: #eceff1;
+  --popover: #171b1e;
+  --popover-foreground: #eceff1;
+  --primary: #4fc08d;
+  --primary-foreground: #0b1a12;
+  --primary-soft: #173327;
+  --secondary: #20262a;
+  --secondary-foreground: #eceff1;
+  --muted: #20262a;
+  --muted-foreground: #9ba5ab;
+  --accent: #1b2a38;
+  --accent-foreground: #8ec1f5;
+  --warning: #f0b45a;
+  --warning-soft: #3a2c14;
+  --destructive: #f08a7e;
+  --border: #252b30;
+  --input: #343b41;
+  --ring: #6fd3a4;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: light) {
+  html[data-v2-theme="system"] {
+    --background: #f6f6f3;
+    --foreground: #1b1b19;
+    --card: #ffffff;
+    --card-foreground: #1b1b19;
+    --popover: #ffffff;
+    --popover-foreground: #1b1b19;
+    --primary: #1e6b52;
+    --primary-foreground: #ffffff;
+    --primary-soft: #e6f0eb;
+    --secondary: #ecece7;
+    --secondary-foreground: #1b1b19;
+    --muted: #ecece7;
+    --muted-foreground: #62625c;
+    --accent: #e8f0fa;
+    --accent-foreground: #1e5aa8;
+    --warning: #8a5a00;
+    --warning-soft: #fbf1dc;
+    --destructive: #a3341f;
+    --border: #e4e4df;
+    --input: #d6d6d0;
+    --ring: #1e6b52;
+    color-scheme: light;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-v2-theme="system"] {
+    --background: #0e1113;
+    --foreground: #eceff1;
+    --card: #171b1e;
+    --card-foreground: #eceff1;
+    --popover: #171b1e;
+    --popover-foreground: #eceff1;
+    --primary: #4fc08d;
+    --primary-foreground: #0b1a12;
+    --primary-soft: #173327;
+    --secondary: #20262a;
+    --secondary-foreground: #eceff1;
+    --muted: #20262a;
+    --muted-foreground: #9ba5ab;
+    --accent: #1b2a38;
+    --accent-foreground: #8ec1f5;
+    --warning: #f0b45a;
+    --warning-soft: #3a2c14;
+    --destructive: #f08a7e;
+    --border: #252b30;
+    --input: #343b41;
+    --ring: #6fd3a4;
+    color-scheme: dark;
+  }
+}
+
 @theme inline {
   --font-sans: "Inter Variable", system-ui, sans-serif;
   --font-display: "Space Grotesk Variable", "Inter Variable", sans-serif;
