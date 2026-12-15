@@ -168,6 +168,8 @@ A count: `id`, `household_id`, `location_id`, `counted_on`, `expected_amount` (b
 | A location's composition, with shares in basis points | `getLocationComposition`, `getCountView` (`locationComposition`) |
 | A bucket's weekly amount | `getWeeklyAmounts` (`weeklyNeed`); for now only money in the plan's currency counts |
 | Home's weekly spending card | `getSpendingCard`: the spending bucket's balance in the home currency; spent this week = movements from it to the Spent location, less their reversals; days left (`weekContaining`, `daysLeftInWeek`) |
+| The location screen | `getLocationDetail`: total, groups (in order, each with its buckets and total), buckets in no group, shares in basis points; buckets at zero left out |
+| The bucket screen | `getBucketDetail`: plan items, where its money is (your own locations), totals per currency, weekly amount |
 | Occurrences of plans and Coming up | `getOccurrences`, `getComingUp` (`occurrences`) |
 | What's owed on a loan | `getLoans`, `getLoanRemaining` (`loanRemaining`, live movements only) |
 

@@ -6,8 +6,10 @@ import { today } from '@sfa/core';
 import { useQuery } from '@tanstack/react-query';
 import {
   getBucketBalances,
+  getBucketDetail,
   getHousehold,
   getLocationBalances,
+  getLocationDetail,
   getSpendingCard,
   listBuckets,
   listLocations,
@@ -25,3 +27,7 @@ export const useV2SpendingCard = () =>
   useQuery({ queryKey: ['v2', 'spending-card', today()], queryFn: () => getSpendingCard(today()) });
 export const useV2RecentMovements = (limit = 5) =>
   useQuery({ queryKey: ['v2', 'movements', limit], queryFn: () => listMovements({ limit }) });
+export const useV2LocationDetail = (id: string) =>
+  useQuery({ queryKey: ['v2', 'location', id], queryFn: () => getLocationDetail(id) });
+export const useV2BucketDetail = (id: string) =>
+  useQuery({ queryKey: ['v2', 'bucket', id, today()], queryFn: () => getBucketDetail(id, today()) });

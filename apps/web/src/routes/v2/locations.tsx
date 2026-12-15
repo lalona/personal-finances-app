@@ -15,7 +15,7 @@ import { cn } from '@/lib/utils';
 import { useV2Household, useV2LocationBalances, useV2Locations } from '@/lib/v2-queries';
 import { TabPage, v2Amount } from './layout';
 
-const KIND_LABELS = {
+export const KIND_LABELS = {
   checking: 'Checking',
   savings: 'Savings',
   cash: 'Cash',
@@ -47,16 +47,18 @@ export function V2LocationsPage() {
           {mine.map((l) => {
             const balance = balances.data.get(l.id) ?? 0;
             return (
-              <li key={l.id} className="flex items-center gap-3 px-4 py-3">
-                <div className="flex flex-1 flex-col">
-                  <span className="text-base font-medium">{l.name}</span>
-                  <span className="text-sm text-muted-foreground">
-                    {KIND_LABELS[l.kind]} · {l.currency}
+              <li key={l.id}>
+                <Link to={`/v2/locations/${l.id}`} className="flex items-center gap-3 px-4 py-3">
+                  <div className="flex flex-1 flex-col">
+                    <span className="text-base font-medium">{l.name}</span>
+                    <span className="text-sm text-muted-foreground">
+                      {KIND_LABELS[l.kind]} · {l.currency}
+                    </span>
+                  </div>
+                  <span className={cn('text-base font-semibold', balance < 0 && 'text-destructive')}>
+                    {v2Amount(balance, l.currency, home)}
                   </span>
-                </div>
-                <span className={cn('text-base font-semibold', balance < 0 && 'text-destructive')}>
-                  {v2Amount(balance, l.currency, home)}
-                </span>
+                </Link>
               </li>
             );
           })}
@@ -73,14 +75,16 @@ export function V2LocationsPage() {
         ) : (
           <List label="Outside locations">
             {outside.map((l) => (
-              <li key={l.id} className="flex min-h-12 flex-col justify-center px-4 py-2">
-                <span className="text-base">
-                  {l.name}
-                  {l.currency !== home && <span className="ml-2 text-sm text-muted-foreground">{l.currency}</span>}
-                </span>
-                {l.systemRole === 'spent' && (
-                  <span className="text-sm text-muted-foreground">Everything you spend goes here</span>
-                )}
+              <li key={l.id}>
+                <Link to={`/v2/locations/${l.id}`} className="flex min-h-12 flex-col justify-center px-4 py-2">
+                  <span className="text-base">
+                    {l.name}
+                    {l.currency !== home && <span className="ml-2 text-sm text-muted-foreground">{l.currency}</span>}
+                  </span>
+                  {l.systemRole === 'spent' && (
+                    <span className="text-sm text-muted-foreground">Everything you spend goes here</span>
+                  )}
+                </Link>
               </li>
             ))}
           </List>
