@@ -21,7 +21,8 @@
     "typecheck": "npm run typecheck --workspaces --if-present",
     "check": "npm run lint && npm run typecheck && npm test",
     "db:generate": "npm run db:generate -w @sfa/web",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-sfa \"vitest run --config vitest.rules.config.ts\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-sfa \"vitest run --config vitest.rules.config.ts\"",
+    "db:generate:v2": "npm run db:generate:v2 -w @sfa/web"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",

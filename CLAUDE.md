@@ -21,6 +21,7 @@ npm run check        # lint + typecheck + unit tests (run before every commit)
 npm run e2e          # Playwright against a production build
 npm run format       # Biome: format and fix
 npm run db:generate  # after changing apps/web/src/db/schema.ts
+npm run db:generate:v2  # after changing apps/web/src/db-v2/schema.ts
 ```
 
 Playwright needs a browser: `npx playwright install chromium` once (in `apps/web`).
@@ -34,16 +35,18 @@ packages/core/        Domain rules: money, rates, IDs, dates, ledger, income cad
                       Plain TypeScript. No React, no database, no browser APIs. Fully unit-tested.
 apps/web/
   src/db/             SQLite worker, Drizzle client, schema, migrations runner, repositories
+  src/db-v2/          v2's own worker, client, schema and repositories (plan/v2/data-model.md)
   src/routes/         One file per screen (see plan/screens.md for routes)
   src/components/     Shared components; src/components/ui = shadcn/ui
   drizzle/            Generated SQL migrations (committed)
+  drizzle-v2/         v2's generated SQL migrations (committed)
   e2e/                Playwright tests
 plan/                 Specs, roadmap, mockups
 ```
 
 `apps/web` imports `@sfa/core`; core never imports from the app.
 
-**v2** (from M20) is a simpler model of locations, buckets and movements, built beside v1. Its rules live in `packages/core-v2` (`@sfa/core-v2`, which may import only the shared helpers from `@sfa/core`: money, rate, id, date) and its spec in `plan/v2/spec.md`. The v1 rules below (subsections, the location rule, pools, placement) don't apply to v2 code; v2 keeps integer money, UUIDv7 IDs, the append-only ledger and computed balances.
+**v2** (from M20) is a simpler model of locations, buckets and movements, built beside v1. Its rules live in `packages/core-v2` (`@sfa/core-v2`, which may import only the shared helpers from `@sfa/core`: money, rate, id, date) and its spec in `plan/v2/spec.md`, its tables in `plan/v2/data-model.md`, and what's built in `plan/v2/current-state.md` (update it in every v2 PR). The v1 rules below (subsections, the location rule, pools, placement) don't apply to v2 code; v2 keeps integer money, UUIDv7 IDs, the append-only ledger and computed balances. v2 has its own database (`src/db-v2`, `drizzle-v2/`): v2 repositories use `@/db-v2/client` only, and never touch v1's database, worker or migrations.
 
 ## Rules that must not be broken
 

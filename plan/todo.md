@@ -20,6 +20,11 @@ Add new items here, not in other docs or code comments. When one is done, tick i
 - [ ] **Redeploy the Firestore rules** once the M19 pull request exists (`firebase deploy --only firestore:rules`). Until then the live rules refuse sync access requests and the Added status.
 - [ ] **Try a request by hand:** from Settings → Sync → Request access with a Gmail that isn't a test user yet, add it in Google Cloud (Audience → Test users), click **Mark as added** on the triage page, then check Settings on the requesting device.
 
+### v2
+
+- [ ] **Planning rates in v2.** A bucket's weekly amount counts only money in the plan's currency (`getWeeklyAmounts`); count other currencies at a planning rate once v2 has rates.
+- [ ] **Decide whether outside locations need a bucket** (open question in `plan/v2/spec.md`). The schema requires one on both sides today.
+
 ### Chores
 
 - [ ] **Update the GitHub Actions that run on Node 20** (`actions/checkout@v4`, `actions/setup-node@v4`, `actions/configure-pages@v5`). GitHub warns they're deprecated and forces them onto Node 24.
