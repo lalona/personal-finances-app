@@ -35,7 +35,7 @@ test('a bucket with sub-items shows its weekly amount, and a location breaks dow
   for (const [name, amount] of [
     ['Phone', '60'],
     ['Internet', '70'],
-  ]) {
+  ] as const) {
     await page.getByRole('button', { name: 'Add item' }).click();
     const n = (await page.getByLabel('Name', { exact: true }).count()) - 2;
     await page.locator(`#item-${n}-name`).fill(name);
