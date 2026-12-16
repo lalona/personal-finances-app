@@ -29,6 +29,13 @@
       "when": 1797395450943,
       "tag": "0003_covers",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "6",
+      "when": 1797397667953,
+      "tag": "0004_location_buckets",
+      "breakpoints": true
     }
   ]
 }

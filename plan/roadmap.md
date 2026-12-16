@@ -649,7 +649,7 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **A cover's amount is in the covered place's currency** (`expected_currency`). Recording one in the same currency fills in the amount leaving; across currencies it fills in the amount arriving and leaves the amount leaving to type.
 - **The pop-up has two rows** (text and ×, then Plan one for later and Cover it later), and says "Saved, with a cover." without the cover button when the switch already covered it.
 
-## M28. Buckets by location
+## M28. Buckets by location ✅
 
 **Goal:** each location lists the buckets kept in it, and Add movement only offers those.
 
@@ -662,6 +662,12 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **Rules:** Unassigned is kept everywhere and can't be removed. A bucket can't stop being kept where it still holds money (move the money first); stopping archives the link.
 
 **Done when:** Playwright keeps two buckets in one location and one in another, sees Add movement offer only the right ones as the location changes, picks "Another bucket…" and sees it kept there afterwards, and is refused when removing a bucket that holds money; the migration test links existing buckets from their history; `npm run check` and the suite pass.
+
+**Decided while building:**
+- **Using a bucket keeps it,** through a database trigger (`movement_keeps_buckets`): any movement on one of your locations keeps its bucket there (again, if it had stopped), whichever screen wrote it. That's how "Another bucket…" sticks, and why the v1 converter's files come with their buckets kept.
+- **Setup keeps Weekly spending in the first account.**
+- **The bucket picker does the filtering** (`BucketSelect` with `locationId`), so every form that picks a bucket for a location gets it: Add movement, Edit movement, Plan a movement, the Loan form, Count and covers. A form opened with a bucket that isn't offered still shows it.
+- **Change, not one at a time:** the location screen edits "Buckets kept here" in one dialog of checkboxes.
 
 ## M29. Loans and plans in any currency
 

@@ -7,13 +7,16 @@ import { useQuery } from '@tanstack/react-query';
 import {
   getBucketBalances,
   getBucketDetail,
+  getBucketLocationIds,
   getBucketProgress,
   getComingUp,
   getCountScreen,
   getHousehold,
+  getKeptBuckets,
   getLoanDetail,
   getLoans,
   getLocationBalances,
+  getLocationBucketIds,
   getLocationDetail,
   getMovementDetail,
   getOccurrence,
@@ -71,4 +74,14 @@ export const useV2OpenCovers = (locationId: string, bucketId: string) =>
     queryKey: ['v2', 'open-covers', locationId, bucketId],
     queryFn: () => getOpenCovers({ locationId, bucketId }),
     enabled: !!locationId && !!bucketId,
+  });
+/** For each of your locations, the buckets its forms offer (kept there, Unassigned, or holding money). */
+export const useV2KeptBuckets = () => useQuery({ queryKey: ['v2', 'kept-buckets'], queryFn: getKeptBuckets });
+export const useV2LocationBucketIds = (locationId: string) =>
+  useQuery({ queryKey: ['v2', 'location-buckets', locationId], queryFn: () => getLocationBucketIds(locationId) });
+export const useV2BucketLocationIds = (bucketId: string) =>
+  useQuery({
+    queryKey: ['v2', 'bucket-locations', bucketId],
+    queryFn: () => getBucketLocationIds(bucketId),
+    enabled: !!bucketId,
   });

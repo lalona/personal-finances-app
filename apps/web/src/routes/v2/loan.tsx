@@ -190,7 +190,7 @@ export function LoanForm({ top }: { top: ReactNode }) {
           <LocationSelect id={`${id}-location`} locations={locations.data} home={home} {...form.register(loc)} />
         </Field>
         <Field label={`${legendWord} bucket`} htmlFor={`${id}-bucket`} error={errors[bucket]?.message}>
-          <BucketSelect id={`${id}-bucket`} buckets={buckets.data} {...form.register(bucket)} />
+          <BucketSelect id={`${id}-bucket`} buckets={buckets.data} locationId={v[loc]} {...form.register(bucket)} />
         </Field>
       </>
     );

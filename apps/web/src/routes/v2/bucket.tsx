@@ -3,6 +3,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { parseMoney, today } from '@sfa/core';
 import { currentDue } from '@sfa/core-v2';
 import { Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import { Link, useNavigate, useParams } from 'react-router';
 import { z } from 'zod';
@@ -21,11 +22,26 @@ import {
 } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { archiveBucket, type BucketDetail, type BucketInput, createBucket, updateBucket } from '@/db-v2/repo';
+import {
+  archiveBucket,
+  type BucketDetail,
+  type BucketInput,
+  createBucket,
+  setBucketLocations,
+  updateBucket,
+} from '@/db-v2/repo';
 import { CURRENCIES, centsToInput, formatDate } from '@/lib/format';
 import { useSave } from '@/lib/queries';
 import { cn } from '@/lib/utils';
-import { useV2BucketDetail, useV2Buckets, useV2Household, useV2Loans, useV2Locations } from '@/lib/v2-queries';
+import {
+  useV2BucketDetail,
+  useV2BucketLocationIds,
+  useV2Buckets,
+  useV2Household,
+  useV2Loans,
+  useV2Locations,
+} from '@/lib/v2-queries';
+import { Checklist } from './kept';
 import { v2Amount } from './layout';
 import { BucketLoans } from './loan';
 import { PlanStatus } from './progress';
@@ -268,10 +284,15 @@ export function V2BucketFormPage() {
   const navigate = useNavigate();
   const household = useV2Household();
   const detail = useV2BucketDetail(id ?? '');
+  const locations = useV2Locations();
+  const keptInNow = useV2BucketLocationIds(id ?? '');
+  // Null until changed: then it replaces where the bucket is kept.
+  const [keptIn, setKeptIn] = useState<Set<string> | null>(null);
   const save = useSave(async (v: Values): Promise<string> => {
-    if (!id) return createBucket(toInput(v));
-    await updateBucket(id, toInput(v));
-    return id;
+    const bucketId = id ?? (await createBucket(toInput(v)));
+    if (id) await updateBucket(id, toInput(v));
+    if (keptIn !== null) await setBucketLocations(bucketId, [...keptIn]);
+    return bucketId;
   });
   const archive = useSave(() => archiveBucket(id ?? ''));
   const home = household.data?.homeCurrency ?? 'USD';
@@ -465,6 +486,15 @@ export function V2BucketFormPage() {
                 Add item
               </AddButton>
             </fieldset>
+          )}
+          {b?.systemRole !== 'unassigned' && locations.data && (
+            <Checklist
+              legend="Kept in"
+              items={locations.data.filter((l) => l.owner === 'mine')}
+              chosen={keptIn ?? new Set(keptInNow.data ?? [])}
+              onChange={setKeptIn}
+              idPrefix="kept-in"
+            />
           )}
         </form>
         <SaveError error={save.error ?? archive.error} />

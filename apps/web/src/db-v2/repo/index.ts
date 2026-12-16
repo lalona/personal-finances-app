@@ -5,6 +5,7 @@ export * from './counts';
 export * from './details';
 export * from './groups';
 export * from './home';
+export * from './kept';
 export * from './loans';
 export * from './locations';
 export * from './movements';

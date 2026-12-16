@@ -297,6 +297,28 @@ export const plannedMovement = sqliteTable(
 );
 
 /** Skips one occurrence of a plan, or moves it to another date or amount. Keyed by the rule's date. */
+/**
+ * Which buckets are kept in which of your locations (M28): Add movement offers only those, plus
+ * Unassigned and any bucket that still has money there. A movement on one of your locations keeps its
+ * bucket there (trigger `movement_keeps_buckets`); stopping archives the row.
+ */
+export const locationBucket = sqliteTable(
+  'location_bucket',
+  {
+    householdId: householdId(),
+    locationId: text('location_id')
+      .notNull()
+      .references(() => location.id),
+    bucketId: text('bucket_id')
+      .notNull()
+      .references(() => bucket.id),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: createdAt(),
+    archivedAt: archivedAt(),
+  },
+  (t) => [primaryKey({ columns: [t.locationId, t.bucketId] }), index('location_bucket_bucket').on(t.bucketId)],
+);
+
 /** The movements a cover puts back: what they took out is what's to cover (M27b). */
 export const plannedCover = sqliteTable(
   'planned_cover',

@@ -1,6 +1,7 @@
 /** v2 Locations: yours with their balances, then outside ones; and the New location form. */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus } from 'lucide-react';
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
 import { z } from 'zod';
@@ -8,11 +9,12 @@ import { Field, NativeSelect, SaveError, Segmented } from '@/components/form';
 import { BottomBar, FormHeader, List, LoadError, Loading, Page, SectionTitle } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { createLocation } from '@/db-v2/repo';
+import { createLocation, setLocationBuckets } from '@/db-v2/repo';
 import { CURRENCIES } from '@/lib/format';
 import { useSave } from '@/lib/queries';
 import { cn } from '@/lib/utils';
-import { useV2Household, useV2LocationBalances, useV2Locations } from '@/lib/v2-queries';
+import { useV2Buckets, useV2Household, useV2LocationBalances, useV2Locations } from '@/lib/v2-queries';
+import { Checklist, keepableBuckets } from './kept';
 import { TabPage, v2Amount } from './layout';
 
 export const KIND_LABELS = {
@@ -118,9 +120,17 @@ type Values = z.infer<typeof schema>;
 export function V2NewLocationPage() {
   const navigate = useNavigate();
   const household = useV2Household();
-  const save = useSave((v: Values) =>
-    createLocation({ name: v.name, kind: v.owner === 'outside' ? 'outside' : v.kind, currency: v.currency }),
-  );
+  const buckets = useV2Buckets();
+  const [kept, setKept] = useState<Set<string>>(new Set());
+  const save = useSave(async (v: Values) => {
+    const id = await createLocation({
+      name: v.name,
+      kind: v.owner === 'outside' ? 'outside' : v.kind,
+      currency: v.currency,
+    });
+    if (v.owner === 'mine' && kept.size > 0) await setLocationBuckets(id, [...kept]);
+    return id;
+  });
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     values: {
@@ -192,6 +202,16 @@ export function V2NewLocationPage() {
               </NativeSelect>
             </Field>
           </div>
+          {owner === 'mine' && buckets.data && (
+            <Checklist
+              legend="Buckets kept here"
+              items={keepableBuckets(buckets.data)}
+              chosen={kept}
+              onChange={setKept}
+              idPrefix="new-kept"
+              empty="No buckets yet. Unassigned is kept everywhere."
+            />
+          )}
         </form>
         <SaveError error={save.error} />
       </Page>

@@ -2,7 +2,7 @@ import { newId, today } from '@sfa/core';
 import { type LocationKind, type WeeksPerMonthTenths, weekContaining } from '@sfa/core-v2';
 import { and, eq } from 'drizzle-orm';
 import { db } from '@/db-v2/client';
-import { bucket, household, location } from '@/db-v2/schema';
+import { bucket, household, location, locationBucket } from '@/db-v2/schema';
 import { assertName, type HouseholdContext, type Query, RepoError, requireContext, transaction } from './context';
 
 export interface HouseholdInput {
@@ -94,6 +94,8 @@ export async function setUp(
       owner: 'mine',
       currency,
     }),
+    // Weekly spending is kept in the first account, so Add movement offers it there from the start.
+    db.insert(locationBucket).values({ householdId, locationId, bucketId: spendingBucketId }),
   ]);
   return { householdId: id, spendingBucketId, locationId };
 }

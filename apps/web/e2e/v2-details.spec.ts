@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { pickBucket } from './v2-helpers';
 
 async function startV2(page: Page) {
   await page.goto('/#/settings');
@@ -13,9 +14,9 @@ async function move(page: Page, amount: string, from: [string, string], to: [str
   await page.goto('/#/v2/move');
   await page.getByLabel(/^Amount ·/).fill(amount);
   await page.locator('#from-location').selectOption({ label: from[0] });
-  await page.locator('#from-bucket').selectOption({ label: from[1] });
+  await pickBucket(page.locator('#from-bucket'), from[1]);
   await page.locator('#to-location').selectOption({ label: to[0] });
-  await page.locator('#to-bucket').selectOption({ label: to[1] });
+  await pickBucket(page.locator('#to-bucket'), to[1]);
   await page.getByRole('button', { name: 'Save movement' }).click();
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
 }

@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { pickBucket } from './v2-helpers';
 
 /** From v1's Settings into v2, then v2's first-run setup. */
 async function startV2(page: Page, weekly = '200') {
@@ -30,9 +31,9 @@ async function addMovement(
   await page.getByRole('link', { name: 'Add movement' }).click();
   await page.getByLabel(/^Amount ·/).fill(m.amount);
   await page.locator('#from-location').selectOption({ label: m.from[0] });
-  await page.locator('#from-bucket').selectOption({ label: m.from[1] });
+  await pickBucket(page.locator('#from-bucket'), m.from[1]);
   await page.locator('#to-location').selectOption({ label: m.to[0] });
-  await page.locator('#to-bucket').selectOption({ label: m.to[1] });
+  await pickBucket(page.locator('#to-bucket'), m.to[1]);
   if (m.arriving) await page.getByLabel(/^Amount arriving/).fill(m.arriving);
   await page.getByRole('button', { name: 'Save movement' }).click();
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();

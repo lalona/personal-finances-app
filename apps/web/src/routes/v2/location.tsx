@@ -16,6 +16,7 @@ import { CURRENCIES, formatDate } from '@/lib/format';
 import { useSave } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { useV2Buckets, useV2Household, useV2LocationDetail } from '@/lib/v2-queries';
+import { KeptBucketsSection } from './kept';
 import { v2Amount } from './layout';
 import { KIND_LABELS } from './locations';
 
@@ -136,6 +137,8 @@ export function V2LocationPage() {
           </Button>
         </section>
       )}
+
+      {loc.owner === 'mine' && <KeptBucketsSection locationId={loc.id} />}
 
       {editing && (
         <GroupDialog

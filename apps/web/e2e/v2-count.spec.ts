@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { pickBucket } from './v2-helpers';
 
 async function startV2(page: Page) {
   await page.goto('/#/settings');
@@ -19,9 +20,9 @@ test('counts a location, explains what is missing in two movements, and notes th
   await page.goto('/#/v2/move');
   await page.getByLabel(/^Amount ·/).fill('770');
   await page.locator('#from-location').selectOption({ label: 'Work' });
-  await page.locator('#from-bucket').selectOption({ label: 'Unassigned' });
+  await pickBucket(page.locator('#from-bucket'), 'Unassigned');
   await page.locator('#to-location').selectOption({ label: 'Savings FCB' });
-  await page.locator('#to-bucket').selectOption({ label: 'Unassigned' });
+  await pickBucket(page.locator('#to-bucket'), 'Unassigned');
   await page.getByRole('button', { name: 'Save movement' }).click();
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
 
@@ -40,8 +41,8 @@ test('counts a location, explains what is missing in two movements, and notes th
 
   // Split it: $30 untracked spending from Weekly spending, the rest a correction.
   await page.getByLabel(/^Amount ·/).fill('30');
-  await page.locator('#row-1-bucket').selectOption({ label: 'Weekly spending' });
-  await page.locator('#row-1-other-bucket').selectOption({ label: 'Weekly spending' });
+  await pickBucket(page.locator('#row-1-bucket'), 'Weekly spending');
+  await pickBucket(page.locator('#row-1-other-bucket'), 'Weekly spending');
   await expect(page.getByText('Left to balance$7.00')).toBeVisible();
   await expect(save).toBeDisabled();
   await page.getByRole('button', { name: 'Add another movement' }).click();

@@ -99,7 +99,7 @@ function PlanForm({
   if (!household.data || !locations.data || !buckets.data) return <Loading />;
   const home = household.data.homeCurrency;
   const byId = new Map(locations.data.map((l) => [l.id, l]));
-  const fromId = form.watch('fromLocation');
+  const [fromId, toId] = form.watch(['fromLocation', 'toLocation']);
   const currency = byId.get(fromId)?.currency ?? home;
   const errors = form.formState.errors;
 
@@ -154,7 +154,12 @@ function PlanForm({
               />
             </Field>
             <Field label="Bucket" htmlFor="from-bucket" error={errors.fromBucket?.message}>
-              <BucketSelect id="from-bucket" buckets={buckets.data} {...form.register('fromBucket')} />
+              <BucketSelect
+                id="from-bucket"
+                buckets={buckets.data}
+                locationId={fromId}
+                {...form.register('fromBucket')}
+              />
             </Field>
           </fieldset>
 
@@ -169,7 +174,7 @@ function PlanForm({
               />
             </Field>
             <Field label="Bucket" htmlFor="to-bucket" error={errors.toBucket?.message}>
-              <BucketSelect id="to-bucket" buckets={buckets.data} {...form.register('toBucket')} />
+              <BucketSelect id="to-bucket" buckets={buckets.data} locationId={toId} {...form.register('toBucket')} />
             </Field>
           </fieldset>
 

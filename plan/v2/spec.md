@@ -92,6 +92,15 @@ Theme: **Midnight** (dark) by default: near-black blue-grey ground, mint green a
 
 v2 keeps its own backups, apart from v1's. v2 Settings → Your data saves the v2 file through the share sheet or downloads it (`simple-financial-app-v2-YYYY-MM-DD.sqlite`), and restores one, replacing v2's data on this device; Setup offers the same restore. A v1 backup is refused in v2, and a v2 backup in v1, each with a message saying where it belongs. Google Drive sync (M30) will keep `finances-v2.sqlite` next to v1's `finances.sqlite`.
 
+## Buckets kept in a location
+
+Each of your locations keeps a list of buckets, and the forms only offer those when you pick a bucket there: the ones kept there, plus Unassigned (kept everywhere) and any bucket that still has money there. "Another bucket…" shows the rest. A bucket can be kept in several locations.
+
+- **Using a bucket keeps it:** a movement on one of your locations keeps its bucket there from then on, so a bucket picked through "Another bucket…" is offered next time.
+- **Setting it by hand:** the location screen's "Buckets kept here" (Change), New location's "Buckets kept here", and the bucket form's "Kept in".
+- **Stopping:** a bucket can't stop being kept where it still holds money; move the money first. Stopping archives the link.
+- Outside locations (Work, Spent) offer every bucket, since that side isn't your money.
+
 ## Covers
 
 A cover marks money that left one of your places (a location and bucket) now as something to put back later, from another source and maybe another currency. It isn't a loan: no bucket owes another. For example: Mexican card spends covered at month end from US Checking, or money taken from Mortgage savings put back next week from Monthly bills.

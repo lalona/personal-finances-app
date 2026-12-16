@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { pickBucket } from './v2-helpers';
 
 test('edits and undoes a movement from history, keeping both in the record', async ({ page }) => {
   await page.goto('/#/settings');
@@ -11,9 +12,9 @@ test('edits and undoes a movement from history, keeping both in the record', asy
   await page.getByRole('link', { name: 'Add movement' }).click();
   await page.getByLabel(/^Amount ·/).fill('40');
   await page.locator('#from-location').selectOption({ label: 'Checking FCB' });
-  await page.locator('#from-bucket').selectOption({ label: 'Weekly spending' });
+  await pickBucket(page.locator('#from-bucket'), 'Weekly spending');
   await page.locator('#to-location').selectOption({ label: 'Spent' });
-  await page.locator('#to-bucket').selectOption({ label: 'Weekly spending' });
+  await pickBucket(page.locator('#to-bucket'), 'Weekly spending');
   await page.getByRole('button', { name: 'Save movement' }).click();
   const card = page.getByRole('region', { name: 'Weekly spending' });
   await expect(card.getByText('$40.00 spent of $200.00')).toBeVisible();

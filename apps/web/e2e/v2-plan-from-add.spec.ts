@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { pickBucket } from './v2-helpers';
 
 async function startV2(page: Page) {
   await page.goto('/#/settings');
@@ -11,9 +12,9 @@ async function startV2(page: Page) {
 async function fillSpend(page: Page, amount: string, note = '') {
   await page.getByLabel(/^(Amount|About how much) ·/).fill(amount);
   await page.locator('#from-location').selectOption({ label: 'Checking' });
-  await page.locator('#from-bucket').selectOption({ label: 'Weekly spending' });
+  await pickBucket(page.locator('#from-bucket'), 'Weekly spending');
   await page.locator('#to-location').selectOption({ label: 'Spent' });
-  await page.locator('#to-bucket').selectOption({ label: 'Weekly spending' });
+  await pickBucket(page.locator('#to-bucket'), 'Weekly spending');
   if (note) await page.locator('#note').fill(note);
 }
 
