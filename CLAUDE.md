@@ -22,6 +22,7 @@ npm run e2e          # Playwright against a production build
 npm run format       # Biome: format and fix
 npm run db:generate  # after changing apps/web/src/db/schema.ts
 npm run db:generate:v2  # after changing apps/web/src/db-v2/schema.ts
+(cd apps/web && npx tsx scripts/v1-to-v2.ts v1.sqlite v2.sqlite)  # a v1 backup as a v2 backup (M26)
 ```
 
 Playwright needs a browser: `npx playwright install chromium` once (in `apps/web`).

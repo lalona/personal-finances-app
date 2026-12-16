@@ -92,6 +92,16 @@ Theme: **Midnight** (dark) by default: near-black blue-grey ground, mint green a
 
 v2 keeps its own backups, apart from v1's. v2 Settings → Your data saves the v2 file through the share sheet or downloads it (`simple-financial-app-v2-YYYY-MM-DD.sqlite`), and restores one, replacing v2's data on this device; Setup offers the same restore. A v1 backup is refused in v2, and a v2 backup in v1, each with a message saying where it belongs. Google Drive sync (M25b) will keep `finances-v2.sqlite` next to v1's `finances.sqlite`.
 
+## Bringing v1's balances
+
+v2 can start from a v1 backup: `scripts/v1-to-v2.ts` turns it into a v2 backup to restore (M26). It brings the setup and today's balances, not the history, which stays in v1.
+
+- **Locations:** each v1 account, with its currency (bank → Savings when the name says so, else Checking; card; cash).
+- **Buckets:** each subsection with the plans v2 can hold (dated → by date; repeating with a due date → repeats; line items → items) and the groups. Spending money in every currency becomes Weekly spending (the spending bucket); Unassigned and Corrections become the built-in ones.
+- **Balances:** one movement per bucket per account, from an outside location "From v1" (one per currency) and its "Migration" bucket, dated the day before the current week. A share below zero, like a card's debt, goes the other way. Both are archived afterwards.
+- **Loans:** each open self-loan becomes a v2 loan for what's still owed, and a planned repayment becomes a reminder.
+- **Checks:** the v1 household must be placed (every share in an account), and nothing is written unless every account and bucket matches v1 to the cent.
+
 ## Kept from v1
 
 Integer money in minor units, rates × 10⁸, UUIDv7 IDs, an append-only ledger, `household_id` on every table, archiving instead of deleting, suggestions only (the app never moves money on its own), manual entry only, and the shared helpers in `@sfa/core` (`money`, `rate`, `id`, `date`).

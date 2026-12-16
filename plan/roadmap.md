@@ -597,9 +597,22 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 
 - v2 syncs its own file, `finances-v2.sqlite`, in the same "Simple Financial App" folder as v1's `finances.sqlite`; each version reads and writes only its own.
 
-## M26. Bring v1's balances into v2
+## M26. Bring v1's balances into v2 ✅
 
-- A script (`scripts/v1-to-v2.ts`, with tests) turns a v1 backup into a v2 backup: locations, buckets (spending money → Weekly spending, Unassigned, Corrections), plans and groups, and one movement per bucket per account from an outside "From v1" location's "Migration" bucket, dated the day before the current week. Every account's total is checked against v1 to the cent. Open loans come with their repayment reminders. The v2 file is restored with M25a's restore.
+**Goal:** start v2 with v1's setup and today's balances, not its history.
+
+- `convertV1ToV2` (`apps/web/src/db-v2/import-v1.ts`) and its command, `npx tsx scripts/v1-to-v2.ts <v1.sqlite> <v2.sqlite> [date]` in `apps/web`, turn a v1 backup into a v2 backup, restored with M25a's restore. See "Bringing v1's balances" in `plan/v2/spec.md`.
+- It refuses a v1 household whose money isn't placed, and writes nothing unless every account and every bucket matches v1 to the cent; it prints a summary with notes.
+
+**Done when:** the converter's test turns a made-up v1 household (three accounts, a goal, bills, a weekly save, a loan half repaid, a group) into a v2 file that v2's repositories read with the same balances, loan and reminder; `npm run check` passes.
+
+**Decided while building:**
+- **Saves with no due date come with no plan** ("save $X a week" has no v2 plan yet); the summary lists each v1 amount.
+- **Bank accounts become Savings when the name says so,** otherwise Checking.
+- **The week starts on the spending paycheck's weekday,** and the balances are dated the day before the current week, so they don't count as this week's saving or spending.
+- **"From v1" and "Migration" are archived** once used: out of lists, still named in history.
+- **A loan drawn before placement** takes its accounts from where the lender's and borrower's money is today.
+- **Not brought:** income sources, suggested moves and past counts. A line item with no due date gets the first of next month.
 
 ## M27. Making v2 the default
 
