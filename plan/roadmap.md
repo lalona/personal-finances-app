@@ -685,9 +685,22 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **Loans default to the lender's currency** when the way back can use it. In another currency, "All at once" asks about how much, and "In payments" repeats until the loan is repaid (no count, since it can't be worked out from the total).
 - **Record a payment on a loan** fills in the side in the loan's currency, so paying from MXN fills in the USD arriving.
 
-## M30. v2 Google Drive sync
+## M30. v2 Google Drive sync ✅
 
-- v2 syncs its own file, `finances-v2.sqlite`, in the same "Simple Financial App" folder as v1's `finances.sqlite`; each version reads and writes only its own.
+**Goal:** sync v2 between devices, apart from v1.
+
+- v2 syncs its own file, `finances-v2.sqlite`, in the same "Simple Financial App" folder as v1's `finances.sqlite`, tagged `sfaRole = database-v2` (v1's is `database`); each version finds, reads and writes only its own.
+- v2 Settings → Sync: connect Google Drive, status, Sync now (or Sign in to sync), Sign out; the conflict dialog (save a backup then use Drive's copy, use Drive's copy, keep this device's, decide later).
+- Setup → "Get my data from Google Drive": a new device connects and takes Drive's copy instead of starting fresh.
+- Same engine and rules as v1 (decisions.md): pull first, never overwrite a newer copy, sync on open, a few seconds after each change and when the app comes back.
+
+**Done when:** unit tests show each version finds, names and creates only its own file in the shared folder, and v2's sync state lives in v2's `app_meta`; Playwright sees v2's Sync section and Setup's Drive option; `npm run check` and the suite pass.
+
+**Decided while building:**
+- **One controller per database** (`sync/create-controller.ts`): v1's in `sync/controller.ts` (same exports as before), v2's in `sync/v2.ts`, each with its own Google sign-in, state and Drive file. The factory loads neither database, so v2's sync never touches v1's.
+- **v2's sync state** uses the same `app_meta` keys as v1's, in v2's own file; restore keeps them, and v2's restore check refuses a v1 file from Drive.
+- **v2 sync starts with the first v2 screen,** so v1-only users don't load it.
+- **Access is the same:** sync is invite-only for both versions (M19); v2 links to the request in v1's feedback.
 
 ## M31. Making v2 the default
 

@@ -14,6 +14,7 @@ import { CURRENCIES } from '@/lib/format';
 import { useSave } from '@/lib/queries';
 import { useV2Household } from '@/lib/v2-queries';
 import { V2RestoreDialog } from './backup';
+import { V2SetupFromDrive } from './sync';
 
 export const DAYS_FROM_SUNDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'] as const;
 
@@ -118,6 +119,7 @@ export function V2SetupPage() {
           </Field>
         </form>
         <SaveError error={save.error} />
+        <V2SetupFromDrive />
         <Button type="button" variant="ghost" className="text-primary" onClick={() => setRestoring(true)}>
           Restore a backup of the new version instead
         </Button>

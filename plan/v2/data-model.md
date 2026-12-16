@@ -20,7 +20,7 @@ v2 never shares a file, a worker or a migration list with v1.
 
 - Both workers reuse the same migration runner (`src/db/migrate.ts`) and query runner (`src/db/sqlite-exec.ts`).
 - A separate pool means each worker holds only its own OPFS handles, so neither can lock or touch the other's file.
-- Every v2 file holds `app_meta` `schema = v2`, written when it opens. Restore (`inspectBackup(…, 'v2')`) uses it, with the `movement` table, to refuse a v1 file as v2; v1's restore refuses a v2 file the same way. Sync (M30) will too.
+- Every v2 file holds `app_meta` `schema = v2`, written when it opens. Restore (`inspectBackup(…, 'v2')`) uses it, with the `movement` table, to refuse a v1 file as v2; v1's restore refuses a v2 file the same way. Sync (M30) downloads through the same check. v2's sync state lives in its own `app_meta` under v1's keys (`sync_account`, `drive_file_id`, `drive_synced_version`, `last_sync_at`, `local_changes`, `synced_changes`).
 - Restoring replaces the v2 file through the v2 worker's `replace`: the file is checked first, this device's `app_meta` is kept, and pending v2 migrations run on it.
 
 ## Conventions

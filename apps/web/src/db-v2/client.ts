@@ -37,6 +37,20 @@ function call<T>(request: Request): Promise<T> {
 
 let opened: Promise<OpenResult> | undefined;
 
+// Writes to the user's data (anything but the device-local app_meta), so v2's sync knows to upload.
+const listeners = new Set<() => void>();
+const isDataWrite = (sql: string) => /^\s*(insert|update|delete|replace)\b/i.test(sql) && !/\bapp_meta\b/.test(sql);
+
+/** Calls `listener` after every write to v2's data. Returns the unsubscribe function. */
+export function onDataChange(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function changed(sqls: string[]) {
+  if (sqls.some(isDataWrite)) for (const listener of listeners) listener();
+}
+
 /** Opens v2's database and applies pending v2 migrations. Safe to call more than once. */
 export function openDatabase(): Promise<OpenResult> {
   opened ??= call<OpenResult>({ type: 'open' }).then(
@@ -58,11 +72,13 @@ export const db = drizzle(
   async (sql, params, method) => {
     await openDatabase();
     const rows = await call<unknown[] | undefined>({ type: 'query', sql, params, method });
+    changed([sql]);
     return { rows: method === 'get' ? (rows as unknown[]) : (rows ?? []) };
   },
   async (queries) => {
     await openDatabase();
     const results = await call<(unknown[] | undefined)[]>({ type: 'batch', queries });
+    changed(queries.map((q) => q.sql));
     return results.map((rows, i) => ({
       rows: queries[i]?.method === 'get' ? (rows as unknown[]) : (rows ?? []),
     }));
