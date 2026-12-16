@@ -25,8 +25,9 @@ import { archiveBucket, type BucketDetail, type BucketInput, createBucket, updat
 import { CURRENCIES, centsToInput, formatDate } from '@/lib/format';
 import { useSave } from '@/lib/queries';
 import { cn } from '@/lib/utils';
-import { useV2BucketDetail, useV2Household, useV2Locations } from '@/lib/v2-queries';
+import { useV2BucketDetail, useV2Buckets, useV2Household, useV2Loans, useV2Locations } from '@/lib/v2-queries';
 import { v2Amount } from './layout';
+import { BucketLoans } from './loan';
 import { PlanStatus } from './progress';
 
 const EVERY_LABEL = { week: 'week', month: 'month', year: 'year' } as const;
@@ -60,9 +61,11 @@ export function V2BucketPage() {
   const household = useV2Household();
   const detail = useV2BucketDetail(id);
   const locations = useV2Locations();
-  const error = household.error ?? detail.error ?? locations.error;
+  const loans = useV2Loans();
+  const allBuckets = useV2Buckets();
+  const error = household.error ?? detail.error ?? locations.error ?? loans.error ?? allBuckets.error;
   if (error) return <LoadError error={error} />;
-  if (!household.data || !detail.data || !locations.data) return <Loading />;
+  if (!household.data || !detail.data || !locations.data || !loans.data || !allBuckets.data) return <Loading />;
   const home = household.data.homeCurrency;
   const { bucket: b, items, places, totals, progress } = detail.data;
   const locationName = new Map(locations.data.map((l) => [l.id, l.name]));
@@ -114,6 +117,13 @@ export function V2BucketPage() {
           </p>
         </Card>
       )}
+
+      <BucketLoans
+        bucketId={b.id}
+        loans={loans.data}
+        bucketName={new Map(allBuckets.data.map((x) => [x.id, x.name]))}
+        home={home}
+      />
 
       {items.length > 0 && (
         <section className="flex flex-col gap-2" aria-labelledby="items">

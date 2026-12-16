@@ -49,6 +49,7 @@ import { V2BucketsPage } from './routes/v2/buckets';
 import { V2EditMovementPage, V2HistoryPage, V2MovementPage } from './routes/v2/history';
 import { V2HomePage } from './routes/v2/home';
 import { RequireV2Household, V2Layout } from './routes/v2/layout';
+import { V2LoanPage, V2PayLoanPage } from './routes/v2/loan';
 import { V2EditLocationPage, V2LocationPage } from './routes/v2/location';
 import { V2LocationsPage, V2NewLocationPage } from './routes/v2/locations';
 import { V2EditPlanPage, V2OccurrencePage, V2PlanPage, V2RecordOccurrencePage } from './routes/v2/plan';
@@ -98,6 +99,8 @@ export const router = createHashRouter([
               { index: true, element: <V2HomePage /> },
               { path: 'move', element: <V2AddMovementPage /> },
               { path: 'plan', element: <V2PlanPage /> },
+              { path: 'loans/:id', element: <V2LoanPage /> },
+              { path: 'loans/:id/pay', element: <V2PayLoanPage /> },
               { path: 'plans/:id/edit', element: <V2EditPlanPage /> },
               { path: 'coming/:id/:dueOn', element: <V2OccurrencePage /> },
               { path: 'coming/:id/:dueOn/record', element: <V2RecordOccurrencePage /> },

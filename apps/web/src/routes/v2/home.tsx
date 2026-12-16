@@ -14,8 +14,8 @@ import {
   useV2RecentMovements,
   useV2SpendingCard,
 } from '@/lib/v2-queries';
+import { dayLabel } from './dates';
 import { TabPage, v2Amount } from './layout';
-import { dayLabel } from './plan';
 
 export function V2HomePage() {
   const household = useV2Household();
@@ -132,7 +132,7 @@ export function V2HomePage() {
                       </span>
                       <span className={cn('truncate text-sm', overdue ? 'text-warning' : 'text-muted-foreground')}>
                         {overdue ? 'Was due ' : ''}
-                        {dayLabel(o.showOn)} · {bucketName.get(o.plan.fromBucketId) ?? '?'}
+                        {dayLabel(o.showOn)} · {o.plan.loanId ? 'Loan' : (bucketName.get(o.plan.fromBucketId) ?? '?')}
                       </span>
                     </div>
                     <span className="text-base font-semibold">{v2Amount(o.expectedAmount, currency, home)}</span>

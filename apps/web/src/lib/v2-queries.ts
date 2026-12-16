@@ -10,6 +10,8 @@ import {
   getBucketProgress,
   getComingUp,
   getHousehold,
+  getLoanDetail,
+  getLoans,
   getLocationBalances,
   getLocationDetail,
   getMovementDetail,
@@ -54,3 +56,8 @@ export const useV2Occurrence = (plannedId: string, dueOn: string) =>
   useQuery({ queryKey: ['v2', 'occurrence', plannedId, dueOn], queryFn: () => getOccurrence(plannedId, dueOn) });
 export const useV2Planned = (id: string) =>
   useQuery({ queryKey: ['v2', 'planned', id], queryFn: () => getPlanned(id) });
+/** Open loans, with what's left and the next repayment. */
+export const useV2Loans = () =>
+  useQuery({ queryKey: ['v2', 'loans', today()], queryFn: () => getLoans({ today: today() }) });
+export const useV2LoanDetail = (id: string) =>
+  useQuery({ queryKey: ['v2', 'loan', id, today()], queryFn: () => getLoanDetail(id, today()) });
