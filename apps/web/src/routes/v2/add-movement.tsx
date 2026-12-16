@@ -26,7 +26,7 @@ import {
 import { useSave } from '@/lib/queries';
 import { useV2Buckets, useV2Household, useV2Locations } from '@/lib/v2-queries';
 import { type CoverChoice, CoverFields, coverErrors, newCoverChoice } from './cover';
-import { BucketSelect, LocationSelect } from './pickers';
+import { BucketSelect, LocationSelect, PlanCurrency } from './pickers';
 import { RepeatFields, repeatErrors, repeatInput, repeatShape } from './repeat-fields';
 
 const schema = z.object({
@@ -39,6 +39,8 @@ const schema = z.object({
   occurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date'),
   note: z.string(),
   when: z.enum(['now', 'later']),
+  /** Later, between two currencies: which one the planned amount is in (empty = the from one's). */
+  planCurrency: z.string(),
   ...repeatShape,
 });
 
@@ -135,6 +137,7 @@ export function MovementForm({
       occurredOn: today(),
       note: '',
       when: 'now',
+      planCurrency: '',
       repeat: 'once',
       interval: '1',
       ends: 'never',
@@ -153,6 +156,7 @@ export function MovementForm({
   const toCurrency = byId.get(toId)?.currency ?? fromCurrency;
   // A plan is in the from location's currency; what arrives is typed when it's recorded.
   const exchange = !later && fromCurrency !== toCurrency;
+  const planCurrency = later && form.watch('planCurrency') === toCurrency ? toCurrency : fromCurrency;
   // Money leaving one of your locations can be covered later (put back from another source).
   const canCover = onPlan !== undefined && !later && byId.get(fromId)?.owner === 'mine' && fromBucketId !== '';
   const place = { locationId: fromId, bucketId: fromBucketId };
@@ -167,7 +171,7 @@ export function MovementForm({
   };
 
   const submit = (v: Values) => {
-    const out = parseMoney(v.amountOut, fromCurrency);
+    const out = parseMoney(v.amountOut, later ? planCurrency : fromCurrency);
     if (out === null || out <= 0) {
       form.setError('amountOut', { message: 'Enter an amount, like 24.80' });
       return;
@@ -180,6 +184,7 @@ export function MovementForm({
         from: { locationId: v.fromLocation, bucketId: v.fromBucket },
         to: { locationId: v.toLocation, bucketId: v.toBucket },
         expectedAmount: out,
+        expectedCurrency: planCurrency,
         firstOn: v.occurredOn,
         ...repeatInput(v),
         note: v.note,
@@ -237,7 +242,7 @@ export function MovementForm({
             />
           )}
           <Field
-            label={`${later ? 'About how much' : 'Amount'} · ${fromCurrency}`}
+            label={`${later ? 'About how much' : 'Amount'} · ${later ? planCurrency : fromCurrency}`}
             htmlFor="amount-out"
             hint={later ? 'You correct it when you record it.' : undefined}
             error={errors.amountOut?.message}
@@ -249,6 +254,14 @@ export function MovementForm({
               {...form.register('amountOut')}
             />
           </Field>
+          {later && (
+            <PlanCurrency
+              from={fromCurrency}
+              to={toCurrency}
+              value={planCurrency}
+              onChange={(c) => form.setValue('planCurrency', c)}
+            />
+          )}
 
           <fieldset className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
             <legend className="px-1 text-sm font-semibold">From</legend>

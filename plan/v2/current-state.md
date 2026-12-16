@@ -9,6 +9,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | Milestone | What | Code |
 | --- | --- | --- |
 | M20 | The rules: movement checks, rates from two amounts, reversals, live movements, balances, a location's composition, bucket plans and weekly amounts, planned movements with exceptions, loans | `packages/core-v2` |
+| M29 | Plans and loan repayments in either currency of the way (Amount in), recorded by typing the other side | `apps/web/src/routes/v2/pickers.tsx` (`PlanCurrency`), `apps/web/src/db-v2/repo/planned.ts`, `apps/web/src/routes/v2/loan.tsx` |
 | M28 | Buckets kept in each location: forms offer only those (plus Unassigned and buckets with money) with Another bucket…; set on the location screen, New location and the bucket form; using a bucket keeps it | `apps/web/src/db-v2/repo/kept.ts`, `apps/web/src/routes/v2/kept.tsx`, `pickers.tsx`, migration `0004_location_buckets` |
 | M27b | Cover it later: a switch on Add movement, a button in the pop-up and Plan a movement's Cover later; covers in Coming up with what's left, recovered in parts and in another currency | `packages/core-v2/src/planned.ts` (`coverProgress`), `apps/web/src/db-v2/repo/planned.ts`, `apps/web/src/routes/v2/cover.tsx` |
 | M27a | Add movement's Now / Later switch (Later saves a plan) and the pop-up after saving that offers Plan one for later | `apps/web/src/routes/v2/add-movement.tsx`, `saved-popup.tsx`, `repeat-fields.tsx` |
@@ -65,6 +66,7 @@ From v1: Settings → New version → Try the new version.
 - `apps/web/e2e/v2-plan-from-add.spec.ts`: Later saving a plan, the pop-up's Plan filling in Plan a movement, and the pop-up closing with × and by itself.
 - `apps/web/src/db-v2/repo/cover.test.ts`, `apps/web/e2e/v2-cover.spec.ts`: card spends in MXN joining one cover and recovered from USD, a cover from the pop-up recovered in parts, undo, and covers that are refused.
 - `apps/web/src/db-v2/repo/kept.test.ts`, `apps/web/src/db-v2/migrations.test.ts`, `apps/web/e2e/v2-kept.spec.ts`: kept buckets from history, use and choice; the filtered lists, Another bucket…, and refusing to stop where there's money. Other v2 e2e tests pick buckets through `e2e/v2-helpers.ts` (`pickBucket`).
+- `apps/web/src/db-v2/repo/any-currency.test.ts`, `apps/web/e2e/v2-any-currency.spec.ts`: a plan in the arriving currency, a third currency refused, and a USD loan repaid from MXN (reminders keep their amount and stop once repaid; recording types the MXN).
 - `apps/web/e2e/v2-details.spec.ts`: a bucket with items and its weekly amount, a location with a group, editing and archiving a location.
 - `apps/web/src/db-v2/repo/history.test.ts` and `apps/web/e2e/v2-history.spec.ts`: undo and edit state, paging, and the flow on screen.
 - `apps/web/e2e/v2.spec.ts`: switching to v2, setup, movements and the card, a movement between currencies, the theme and going back to v1.

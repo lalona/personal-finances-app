@@ -31,7 +31,7 @@ import { useV2Buckets, useV2Household, useV2LoanDetail, useV2Locations } from '@
 import { MovementForm } from './add-movement';
 import { dayLabel } from './dates';
 import { v2Amount } from './layout';
-import { BucketSelect, LocationSelect } from './pickers';
+import { BucketSelect, LocationSelect, PlanCurrency } from './pickers';
 
 const pairFields = {
   fromLocation: z.string().min(1, 'Choose where the money comes from'),
@@ -54,6 +54,10 @@ const schema = z.object({
   payOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date'),
   each: z.string(),
   every: z.enum(['week', 'month']),
+  /** The repayments' currency when paid back between two currencies; empty = the lender's if it can be. */
+  payCurrency: z.string(),
+  /** All at once in another currency than the lender's: about how much. */
+  payAmount: z.string(),
 });
 
 type Values = z.infer<typeof schema>;
@@ -91,6 +95,8 @@ export function LoanForm({ top }: { top: ReactNode }) {
       payOn: addDays(today(), 7),
       each: '',
       every: 'week',
+      payCurrency: '',
+      payAmount: '',
     },
   });
   // Paid back from where the money went, to where it came from, until those are changed by hand.
@@ -121,10 +127,21 @@ export function LoanForm({ top }: { top: ReactNode }) {
   const arrivingCurrency = byId.get(v.toLocation)?.currency ?? currency;
   const exchange = arrivingCurrency !== currency;
   const errors = form.formState.errors;
+  // Repayments can be planned in either currency of the way back (M29). In the lender's currency they're
+  // counted against what's owed; in the other, each keeps its amount until the loan is repaid.
+  const payFromCurrency = byId.get(v.payFromLocation)?.currency ?? currency;
+  const payToCurrency = byId.get(v.payToLocation)?.currency ?? currency;
+  const payCurrency =
+    v.payCurrency === payFromCurrency || v.payCurrency === payToCurrency
+      ? v.payCurrency
+      : payToCurrency === currency || payFromCurrency === currency
+        ? currency
+        : payFromCurrency;
+  const inLender = payCurrency === currency;
   const total = parseMoney(v.amount, currency);
-  const each = parseMoney(v.each, currency);
+  const each = parseMoney(v.each, payCurrency);
   const schedule =
-    v.plan === 'payments' && total && each && each > 0 && /^\d{4}-\d{2}-\d{2}$/.test(v.payOn)
+    inLender && v.plan === 'payments' && total && each && each > 0 && /^\d{4}-\d{2}-\d{2}$/.test(v.payOn)
       ? paymentSchedule(total, each, v.payOn, v.every)
       : null;
 
@@ -142,20 +159,26 @@ export function LoanForm({ top }: { top: ReactNode }) {
       if (parsed === null || parsed <= 0) fail('amountIn', `Enter what arrived in ${arrivingCurrency}`);
       else amountIn = parsed;
     }
-    // Repayments are counted against what's owed in the lender's currency, so they're planned in it.
-    for (const field of ['payFromLocation', 'payToLocation'] as const) {
-      const c = byId.get(values[field])?.currency;
-      if (c && c !== currency) fail(field, `Plan repayments in ${currency}, the currency it was taken in`);
-    }
     let payment = amount ?? 0;
     if (values.plan === 'payments') {
-      const parsed = parseMoney(values.each, currency);
+      const parsed = parseMoney(values.each, payCurrency);
       if (parsed === null || parsed <= 0) fail('each', 'Enter each payment, like 50.00');
-      else payment = Math.min(parsed, amount ?? parsed);
+      else payment = inLender ? Math.min(parsed, amount ?? parsed) : parsed;
+    } else if (!inLender) {
+      const parsed = parseMoney(values.payAmount, payCurrency);
+      if (parsed === null || parsed <= 0) fail('payAmount', `Enter about how much in ${payCurrency}`);
+      else payment = parsed;
     }
     if (!ok || amount === null) return;
     const name = values.name.trim() || bucketName.get(values.fromBucket) || 'Loan';
-    const count = values.plan === 'payments' ? paymentSchedule(amount, payment, values.payOn, values.every).count : 1;
+    // In the lender's currency the number of payments follows from the total; in another, they repeat
+    // until the loan is repaid.
+    const count =
+      values.plan === 'payments'
+        ? inLender
+          ? paymentSchedule(amount, payment, values.payOn, values.every).count
+          : null
+        : 1;
     save.mutate(
       {
         name,
@@ -169,7 +192,8 @@ export function LoanForm({ top }: { top: ReactNode }) {
         repayment: {
           from: { locationId: values.payFromLocation, bucketId: values.payFromBucket },
           to: { locationId: values.payToLocation, bucketId: values.payToBucket },
-          expectedAmount: values.plan === 'once' ? amount : payment,
+          expectedAmount: values.plan === 'once' && inLender ? amount : payment,
+          expectedCurrency: payCurrency,
           firstOn: values.payOn,
           repeat: values.plan === 'once' || count === 1 ? 'once' : values.every,
           countLimit: values.plan === 'once' || count === 1 ? null : count,
@@ -246,9 +270,25 @@ export function LoanForm({ top }: { top: ReactNode }) {
                 />
               )}
             />
+            <PlanCurrency
+              from={payFromCurrency}
+              to={payToCurrency}
+              value={payCurrency}
+              onChange={(c) => form.setValue('payCurrency', c)}
+            />
+            {v.plan === 'once' && !inLender && (
+              <Field
+                label={`About how much · ${payCurrency}`}
+                htmlFor="pay-amount"
+                hint="You type the exact amounts when you record it."
+                error={errors.payAmount?.message}
+              >
+                <MoneyInput id="pay-amount" placeholder="0.00" {...form.register('payAmount')} />
+              </Field>
+            )}
             {v.plan === 'payments' && (
               <div className="grid grid-cols-2 gap-3">
-                <Field label={`Each · ${currency}`} htmlFor="each" error={errors.each?.message}>
+                <Field label={`Each · ${payCurrency}`} htmlFor="each" error={errors.each?.message}>
                   <MoneyInput id="each" placeholder="50.00" {...form.register('each')} />
                 </Field>
                 <Field label="Every" htmlFor="pay-every">
@@ -265,6 +305,11 @@ export function LoanForm({ top }: { top: ReactNode }) {
             {schedule && (
               <p className="text-sm text-muted-foreground">
                 {schedule.count} {schedule.count === 1 ? 'payment' : 'payments'}, the last on {dayLabel(schedule.last)}.
+              </p>
+            )}
+            {v.plan === 'payments' && !inLender && (
+              <p className="text-sm text-muted-foreground">
+                Every {v.every} until it's repaid in {currency}.
               </p>
             )}
           </fieldset>
@@ -336,7 +381,9 @@ export function V2LoanPage() {
                       From {loc.get(o.plan.fromLocationId)?.name} / {bucket.get(o.plan.fromBucketId)}
                     </span>
                   </span>
-                  <span className="text-base font-semibold">{v2Amount(o.expectedAmount, currency, home)}</span>
+                  <span className="text-base font-semibold">
+                    {v2Amount(o.expectedAmount, o.currency || currency, home)}
+                  </span>
                 </Link>
               </li>
             ))}
@@ -373,9 +420,10 @@ export function V2PayLoanPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const loan = useV2LoanDetail(id);
+  const locations = useV2Locations();
   const save = useSave((input: Parameters<typeof repayLoan>[1]) => repayLoan(id, input));
-  if (loan.error) return <LoadError error={loan.error} />;
-  if (!loan.data) return <Loading />;
+  if (loan.error ?? locations.error) return <LoadError error={(loan.error ?? locations.error) as Error} />;
+  if (!loan.data || !locations.data) return <Loading />;
   const l = loan.data;
   const next = l.next;
   const sides = next
@@ -393,13 +441,22 @@ export function V2PayLoanPage() {
           toBucket: l.taken.from.bucketId,
         }
       : {};
+  // What's owed is in the loan's currency: fill in the side in it (paying from another currency, the
+  // amount arriving), and leave the other to type.
+  const currencyOf = (locationId?: string) => locations.data.find((x) => x.id === locationId)?.currency;
+  const owed = () =>
+    currencyOf(sides.fromLocation) === l.currency || !sides.fromLocation
+      ? { amountOut: centsToInput(l.remaining, l.currency) }
+      : currencyOf(sides.toLocation) === l.currency
+        ? { amountOut: '', amountIn: centsToInput(l.remaining, l.currency) }
+        : {};
   return (
     <MovementForm
       title={`Pay back ${l.name}`}
       cancelTo={`/v2/loans/${id}`}
       submitLabel="Save payment"
       save={save}
-      initial={{ amountOut: centsToInput(l.remaining, l.currency), ...sides }}
+      initial={{ ...owed(), ...sides }}
       onSubmit={(input) => save.mutate(input, { onSuccess: () => navigate(`/v2/loans/${id}`) })}
     />
   );
@@ -429,7 +486,8 @@ export function BucketLoans({
         <span className="text-base font-medium">{text}</span>
         {l.next && (
           <span className="text-sm text-muted-foreground">
-            Next payment {dayLabel(l.next.showOn)} · {v2Amount(l.next.expectedAmount, l.currency, home)}
+            Next payment {dayLabel(l.next.showOn)} ·{' '}
+            {v2Amount(l.next.expectedAmount, l.next.currency || l.currency, home)}
           </span>
         )}
       </Link>

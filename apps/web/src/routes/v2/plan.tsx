@@ -30,7 +30,7 @@ import { CoverForm, coverTitle } from './cover';
 import { dayLabel } from './dates';
 import { v2Amount } from './layout';
 import { LoanForm } from './loan';
-import { BucketSelect, LocationSelect } from './pickers';
+import { BucketSelect, LocationSelect, PlanCurrency } from './pickers';
 import { RepeatFields, repeatErrors, repeatInput, repeatShape } from './repeat-fields';
 
 /** "Every month", "Every 2 weeks", "Once". */
@@ -48,6 +48,8 @@ const schema = z.object({
   firstOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date'),
   ...repeatShape,
   note: z.string(),
+  /** The amount's currency when the two locations differ; empty = the from location's. */
+  currency: z.string(),
 });
 
 /** Plan a movement's fields, as text; also what the pop-up after Add movement fills in. */
@@ -91,6 +93,7 @@ function PlanForm({
       ends: 'never',
       count: '',
       note: '',
+      currency: '',
       ...initial,
     },
   });
@@ -99,8 +102,10 @@ function PlanForm({
   if (!household.data || !locations.data || !buckets.data) return <Loading />;
   const home = household.data.homeCurrency;
   const byId = new Map(locations.data.map((l) => [l.id, l]));
-  const [fromId, toId] = form.watch(['fromLocation', 'toLocation']);
-  const currency = byId.get(fromId)?.currency ?? home;
+  const [fromId, toId, chosen] = form.watch(['fromLocation', 'toLocation', 'currency']);
+  const fromCurrency = byId.get(fromId)?.currency ?? home;
+  const toCurrency = byId.get(toId)?.currency ?? fromCurrency;
+  const currency = chosen === toCurrency ? toCurrency : fromCurrency;
   const errors = form.formState.errors;
 
   const submit = (v: Values) => {
@@ -115,6 +120,7 @@ function PlanForm({
       from: { locationId: v.fromLocation, bucketId: v.fromBucket },
       to: { locationId: v.toLocation, bucketId: v.toBucket },
       expectedAmount: amount,
+      expectedCurrency: currency,
       firstOn: v.firstOn,
       ...repeatInput(v),
       note: v.note,
@@ -142,6 +148,12 @@ function PlanForm({
           >
             <MoneyInput id="amount" placeholder="0.00" {...form.register('amount')} />
           </Field>
+          <PlanCurrency
+            from={fromCurrency}
+            to={toCurrency}
+            value={currency}
+            onChange={(c) => form.setValue('currency', c)}
+          />
 
           <fieldset className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
             <legend className="px-1 text-sm font-semibold">From</legend>
@@ -250,7 +262,7 @@ export function V2EditPlanPage() {
   if (error) return <LoadError error={error} />;
   if (!plan.data || !locations.data) return <Loading />;
   const p = plan.data;
-  const currency = locations.data.find((l) => l.id === p.fromLocationId)?.currency ?? 'USD';
+  const currency = p.expectedCurrency ?? locations.data.find((l) => l.id === p.fromLocationId)?.currency ?? 'USD';
   return (
     <PlanForm
       title="Edit plan"
@@ -269,6 +281,7 @@ export function V2EditPlanPage() {
         ends: p.countLimit ? 'after' : 'never',
         count: p.countLimit ? String(p.countLimit) : '',
         note: p.note ?? '',
+        currency: p.expectedCurrency ?? '',
       }}
       onSubmit={(input) => save.mutate(input, { onSuccess: () => navigate('/v2') })}
       extra={
@@ -454,8 +467,8 @@ export function V2RecordOccurrencePage() {
   const toCurrency = locations.data.find((l) => l.id === o.plan.toLocationId)?.currency ?? fromCurrency;
   // Record on the day it shows, unless that's still ahead: then today.
   const on = dayNumber(o.showOn) > dayNumber(today()) ? today() : o.showOn;
-  // A cover expects an amount arriving; from another currency, what leaves is typed on the day.
-  const coverAcross = o.plan.kind === 'cover' && fromCurrency !== toCurrency;
+  // The side in the plan's currency is filled in; across currencies, the other is typed on the day.
+  const arriving = fromCurrency !== toCurrency && o.currency === toCurrency;
   return (
     <MovementForm
       title={o.plan.kind === 'cover' ? `Cover ${o.plan.note ?? 'it'}` : `Record ${o.plan.note ?? 'movement'}`}
@@ -463,7 +476,7 @@ export function V2RecordOccurrencePage() {
       submitLabel="Save movement"
       save={save}
       initial={{
-        ...(coverAcross
+        ...(arriving
           ? { amountOut: '', amountIn: centsToInput(o.expectedAmount, toCurrency) }
           : { amountOut: centsToInput(o.expectedAmount, fromCurrency) }),
         fromLocation: o.plan.fromLocationId,
