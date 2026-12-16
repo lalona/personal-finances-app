@@ -12,6 +12,7 @@ import { V2DataSection } from './backup';
 import { TabPage } from './layout';
 import { BucketSelect } from './pickers';
 import { DAYS_FROM_SUNDAY } from './setup';
+import { V2SyncSection } from './sync';
 
 export function V2SettingsPage() {
   const navigate = useNavigate();
@@ -79,6 +80,8 @@ export function V2SettingsPage() {
         </div>
         <SaveError error={save.error} />
       </section>
+
+      <V2SyncSection />
 
       <V2DataSection onRestored={() => navigate('/v2')} />
 

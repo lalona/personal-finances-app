@@ -9,6 +9,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | Milestone | What | Code |
 | --- | --- | --- |
 | M20 | The rules: movement checks, rates from two amounts, reversals, live movements, balances, a location's composition, bucket plans and weekly amounts, planned movements with exceptions, loans | `packages/core-v2` |
+| M30 | Google Drive sync for v2: its own file (finances-v2.sqlite) in the shared folder; Settings' Sync section, the conflict dialog, Setup's Get my data from Google Drive | `apps/web/src/sync/create-controller.ts`, `sync/v2.ts`, `sync/google-drive.ts`, `apps/web/src/routes/v2/sync.tsx` |
 | M29 | Plans and loan repayments in either currency of the way (Amount in), recorded by typing the other side | `apps/web/src/routes/v2/pickers.tsx` (`PlanCurrency`), `apps/web/src/db-v2/repo/planned.ts`, `apps/web/src/routes/v2/loan.tsx` |
 | M28 | Buckets kept in each location: forms offer only those (plus Unassigned and buckets with money) with Another bucket…; set on the location screen, New location and the bucket form; using a bucket keeps it | `apps/web/src/db-v2/repo/kept.ts`, `apps/web/src/routes/v2/kept.tsx`, `pickers.tsx`, migration `0004_location_buckets` |
 | M27b | Cover it later: a switch on Add movement, a button in the pop-up and Plan a movement's Cover later; covers in Coming up with what's left, recovered in parts and in another currency | `packages/core-v2/src/planned.ts` (`coverProgress`), `apps/web/src/db-v2/repo/planned.ts`, `apps/web/src/routes/v2/cover.tsx` |
@@ -27,14 +28,14 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 ## Not built yet
 
 - **v2 opens only when chosen.** Its worker starts only when a v2 screen opens, so v1 users are unaffected.
-- **No Google Drive sync** for the v2 file yet (M30). v1's data comes over with the converter (M26), run outside the app.
+- v1's data comes over with the converter (M26), run outside the app.
 - **Planning rates** aren't used yet: a bucket's weekly amount counts only money in the plan's currency.
 
 ## Screens
 
 | Route | Screen | Notes |
 | --- | --- | --- |
-| `/v2/setup` | Setup | Currency, first account, weekly spending, first day of the week; creates Weekly spending and Spent; or restore a v2 backup |
+| `/v2/setup` | Setup | Currency, first account, weekly spending, first day of the week; creates Weekly spending and Spent; or get the data from Google Drive, or restore a v2 backup |
 | `/v2` | Home | Weekly spending card (left, spent this week, days left), Add movement, Count, Coming up (next two weeks and overdue, with Plan), latest five movements |
 | `/v2/history` | History | Every movement, newest first, 50 at a time; `?location=` or `?bucket=` for one |
 | `/v2/movements/:id`, `/v2/movements/:id/edit` | Movement, Edit movement | Amounts, sides, date, note, tags, undone or undo; Undo and Edit (the Add movement form) |
@@ -47,7 +48,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | `/v2/locations/:id`, `/v2/locations/:id/edit` | Location, Edit location | Balance; what's in it by group, then bucket, with shares; New group and Edit group sheets; edit name (kind and currency while unused) and archive |
 | `/v2/buckets/:id`, `/v2/buckets/:id/edit` | Bucket, Edit bucket | Balance per currency, plan summary, Save each week and Status (ahead or behind), items, where it is; the form below, plus archive |
 | `/v2/buckets`, `/v2/buckets/new` | Buckets, New bucket | Unassigned first, then bills, goals and others with balances per currency, "Save $X a week" and ahead or behind, then open loans (with New loan); new: name, kind, and target (by date, repeats, items or none) with its currency |
-| `/v2/settings` | Settings | Theme, weekly spending bucket, week start, weeks per month, Your data (save, download, restore a v2 backup), help, back to v1 |
+| `/v2/settings` | Settings | Theme, weekly spending bucket, week start, weeks per month, Sync (Google Drive, finances-v2.sqlite), Your data (save, download, restore a v2 backup), help, back to v1 |
 
 From v1: Settings → New version → Try the new version.
 
@@ -67,6 +68,7 @@ From v1: Settings → New version → Try the new version.
 - `apps/web/src/db-v2/repo/cover.test.ts`, `apps/web/e2e/v2-cover.spec.ts`: card spends in MXN joining one cover and recovered from USD, a cover from the pop-up recovered in parts, undo, and covers that are refused.
 - `apps/web/src/db-v2/repo/kept.test.ts`, `apps/web/src/db-v2/migrations.test.ts`, `apps/web/e2e/v2-kept.spec.ts`: kept buckets from history, use and choice; the filtered lists, Another bucket…, and refusing to stop where there's money. Other v2 e2e tests pick buckets through `e2e/v2-helpers.ts` (`pickBucket`).
 - `apps/web/src/db-v2/repo/any-currency.test.ts`, `apps/web/e2e/v2-any-currency.spec.ts`: a plan in the arriving currency, a third currency refused, and a USD loan repaid from MXN (reminders keep their amount and stop once repaid; recording types the MXN).
+- `apps/web/src/sync/google-drive.test.ts`, `apps/web/src/sync/v2.test.ts`, `apps/web/e2e/v2-sync.spec.ts`: each version's own Drive file and tag, v2's sync state, and the Sync section and Setup option.
 - `apps/web/e2e/v2-details.spec.ts`: a bucket with items and its weekly amount, a location with a group, editing and archiving a location.
 - `apps/web/src/db-v2/repo/history.test.ts` and `apps/web/e2e/v2-history.spec.ts`: undo and edit state, paging, and the flow on screen.
 - `apps/web/e2e/v2.spec.ts`: switching to v2, setup, movements and the card, a movement between currencies, the theme and going back to v1.

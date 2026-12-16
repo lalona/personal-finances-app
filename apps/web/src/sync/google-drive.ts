@@ -1,8 +1,9 @@
 /**
  * Google Drive as a sync provider: Google Identity Services for the access token (kept in memory
  * only; it lasts about an hour), Drive REST v3 through `fetch`. Scope `drive.file`: the app sees
- * only the files it created. The database is `finances.sqlite` in a "Simple Financial App" folder
- * in My Drive; both are tagged with `appProperties` so another device finds them.
+ * only the files it created. v1's database is `finances.sqlite` and v2's `finances-v2.sqlite`, in one
+ * "Simple Financial App" folder in My Drive; each is tagged with its own `appProperties` role so a
+ * device finds its version's file and never the other's.
  */
 import { AuthExpiredError, type RemoteFile, type SyncAccount, type SyncProvider } from './provider';
 
@@ -10,8 +11,15 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.file';
 const API = 'https://www.googleapis.com/drive/v3';
 const UPLOAD = 'https://www.googleapis.com/upload/drive/v3';
 const FOLDER_NAME = 'Simple Financial App';
-const FILE_NAME = 'finances.sqlite';
 const ROLE = 'sfaRole';
+
+/** Which database file a provider syncs: its name and its `sfaRole` tag. */
+export interface DriveFileKind {
+  name: string;
+  role: string;
+}
+export const V1_FILE: DriveFileKind = { name: 'finances.sqlite', role: 'database' };
+export const V2_FILE: DriveFileKind = { name: 'finances-v2.sqlite', role: 'database-v2' };
 const FILE_FIELDS = 'id,version,modifiedTime,size,trashed,appProperties';
 
 // The parts of Google Identity Services this file uses.
@@ -80,10 +88,15 @@ const toRemote = (f: DriveFile): RemoteFile => ({
 
 export class GoogleDriveProvider implements SyncProvider {
   readonly name = 'Google Drive';
-  readonly location = `My Drive / ${FOLDER_NAME} / ${FILE_NAME}`;
+  readonly location: string;
   private token: { value: string; expiresAt: number } | null = null;
 
-  constructor(private clientId: string) {}
+  constructor(
+    private clientId: string,
+    private file: DriveFileKind = V1_FILE,
+  ) {
+    this.location = `My Drive / ${FOLDER_NAME} / ${file.name}`;
+  }
 
   hasToken(): boolean {
     return this.token !== null && Date.now() < this.token.expiresAt;
@@ -135,7 +148,7 @@ export class GoogleDriveProvider implements SyncProvider {
   }
 
   async find(): Promise<RemoteFile | null> {
-    const file = await this.findTagged('database');
+    const file = await this.findTagged(this.file.role);
     return file ? toRemote(file) : null;
   }
 
@@ -157,10 +170,10 @@ export class GoogleDriveProvider implements SyncProvider {
       `${UPLOAD}/files?uploadType=multipart&fields=${FILE_FIELDS}`,
       'POST',
       {
-        name: FILE_NAME,
+        name: this.file.name,
         parents: [folder.id],
         mimeType: 'application/x-sqlite3',
-        appProperties: { [ROLE]: 'database', savedFrom },
+        appProperties: { [ROLE]: this.file.role, savedFrom },
       },
       bytes,
     );
@@ -176,7 +189,7 @@ export class GoogleDriveProvider implements SyncProvider {
     );
   }
 
-  private async findTagged(role: 'folder' | 'database'): Promise<DriveFile | null> {
+  private async findTagged(role: string): Promise<DriveFile | null> {
     const q = encodeURIComponent(`appProperties has { key='${ROLE}' and value='${role}' } and trashed = false`);
     const result = await this.json<{ files?: DriveFile[] }>(
       `${API}/files?q=${q}&spaces=drive&orderBy=modifiedTime desc&pageSize=1&fields=files(${FILE_FIELDS})`,

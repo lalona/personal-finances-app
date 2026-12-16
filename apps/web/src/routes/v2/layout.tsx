@@ -13,6 +13,8 @@ import { openDatabase } from '@/db-v2/client';
 import { formatAmount } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { useV2Household } from '@/lib/v2-queries';
+import { v2Sync } from '@/sync/v2';
+import { V2SyncConflictDialog } from './sync';
 
 /** Sets the v2 theme on <html> while mounted; v1's look comes back as soon as you leave v2. */
 function useV2Theme(theme: 'dark' | 'light' | 'system') {
@@ -53,10 +55,13 @@ function V2DatabaseGate({ children }: { children: ReactNode }) {
 function ThemedColumn() {
   const household = useV2Household();
   useV2Theme(household.data?.theme ?? 'dark');
+  // v2's Drive sync starts with the first v2 screen (once); v1-only users never load it.
+  useEffect(() => v2Sync.startSync(), []);
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">
       <Outlet />
       <UpdatePrompt />
+      <V2SyncConflictDialog />
     </div>
   );
 }
