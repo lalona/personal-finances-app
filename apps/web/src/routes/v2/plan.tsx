@@ -6,8 +6,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { dayNumber, parseMoney, today } from '@sfa/core';
 import { type ReactNode, useState } from 'react';
-import { Controller, useForm } from 'react-hook-form';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { useForm } from 'react-hook-form';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { Field, MoneyInput, SaveError, Segmented } from '@/components/form';
 import { BackHeader, BottomBar, Card, FormHeader, LoadError, Loading, Page } from '@/components/screen';
@@ -30,6 +30,7 @@ import { dayLabel } from './dates';
 import { v2Amount } from './layout';
 import { LoanForm } from './loan';
 import { BucketSelect, LocationSelect } from './pickers';
+import { RepeatFields, repeatErrors, repeatInput, repeatShape } from './repeat-fields';
 
 /** "Every month", "Every 2 weeks", "Once". */
 export function repeatLabel(repeat: PlannedInput['repeat'], interval: number): string {
@@ -37,26 +38,20 @@ export function repeatLabel(repeat: PlannedInput['repeat'], interval: number): s
   return interval === 1 ? `Every ${repeat}` : `Every ${interval} ${repeat}s`;
 }
 
-const schema = z
-  .object({
-    amount: z.string(),
-    fromLocation: z.string().min(1, 'Choose where the money comes from'),
-    fromBucket: z.string().min(1, 'Choose a bucket'),
-    toLocation: z.string().min(1, 'Choose where the money goes'),
-    toBucket: z.string().min(1, 'Choose a bucket'),
-    firstOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date'),
-    repeat: z.enum(['once', 'week', 'month', 'year']),
-    interval: z.string().regex(/^[1-9]\d*$/, 'Enter 1 or more'),
-    ends: z.enum(['never', 'after']),
-    count: z.string(),
-    note: z.string(),
-  })
-  .refine((v) => v.repeat === 'once' || v.ends === 'never' || /^[1-9]\d*$/.test(v.count), {
-    path: ['count'],
-    message: 'Enter how many times',
-  });
+const schema = z.object({
+  amount: z.string(),
+  fromLocation: z.string().min(1, 'Choose where the money comes from'),
+  fromBucket: z.string().min(1, 'Choose a bucket'),
+  toLocation: z.string().min(1, 'Choose where the money goes'),
+  toBucket: z.string().min(1, 'Choose a bucket'),
+  firstOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date'),
+  ...repeatShape,
+  note: z.string(),
+});
 
-type Values = z.infer<typeof schema>;
+/** Plan a movement's fields, as text; also what the pop-up after Add movement fills in. */
+export type PlanFormValues = z.infer<typeof schema>;
+type Values = PlanFormValues;
 
 function PlanForm({
   title,
@@ -103,24 +98,24 @@ function PlanForm({
   if (!household.data || !locations.data || !buckets.data) return <Loading />;
   const home = household.data.homeCurrency;
   const byId = new Map(locations.data.map((l) => [l.id, l]));
-  const [fromId, repeat, ends] = form.watch(['fromLocation', 'repeat', 'ends']);
+  const fromId = form.watch('fromLocation');
   const currency = byId.get(fromId)?.currency ?? home;
   const errors = form.formState.errors;
 
   const submit = (v: Values) => {
     const amount = parseMoney(v.amount, currency);
-    if (amount === null || amount <= 0) {
-      form.setError('amount', { message: 'Enter an amount, like 60.00' });
-      return;
-    }
+    const problems = {
+      ...repeatErrors(v),
+      ...(amount === null || amount <= 0 ? { amount: 'Enter an amount, like 60.00' } : {}),
+    };
+    for (const [field, message] of Object.entries(problems)) form.setError(field as keyof Values, { message });
+    if (Object.keys(problems).length > 0 || amount === null) return;
     onSubmit({
       from: { locationId: v.fromLocation, bucketId: v.fromBucket },
       to: { locationId: v.toLocation, bucketId: v.toBucket },
       expectedAmount: amount,
       firstOn: v.firstOn,
-      repeat: v.repeat,
-      interval: v.repeat === 'once' ? 1 : Number(v.interval),
-      countLimit: v.repeat !== 'once' && v.ends === 'after' ? Number(v.count) : null,
+      ...repeatInput(v),
       note: v.note,
     });
   };
@@ -182,54 +177,7 @@ function PlanForm({
             <Field label="First" htmlFor="first-on" error={errors.firstOn?.message}>
               <Input id="first-on" type="date" {...form.register('firstOn')} />
             </Field>
-            <Field label="Repeats">
-              <Controller
-                control={form.control}
-                name="repeat"
-                render={({ field }) => (
-                  <Segmented
-                    label="Repeats"
-                    value={field.value}
-                    onChange={field.onChange}
-                    options={[
-                      { value: 'once', label: 'Once' },
-                      { value: 'week', label: 'Weekly' },
-                      { value: 'month', label: 'Monthly' },
-                      { value: 'year', label: 'Yearly' },
-                    ]}
-                  />
-                )}
-              />
-            </Field>
-            {repeat !== 'once' && (
-              <>
-                <Field label={`Every how many ${repeat}s`} htmlFor="interval" error={errors.interval?.message}>
-                  <Input id="interval" inputMode="numeric" {...form.register('interval')} />
-                </Field>
-                <Field label="Ends">
-                  <Controller
-                    control={form.control}
-                    name="ends"
-                    render={({ field }) => (
-                      <Segmented
-                        label="Ends"
-                        value={field.value}
-                        onChange={field.onChange}
-                        options={[
-                          { value: 'never', label: 'Never' },
-                          { value: 'after', label: 'After' },
-                        ]}
-                      />
-                    )}
-                  />
-                </Field>
-                {ends === 'after' && (
-                  <Field label="How many times" htmlFor="count" error={errors.count?.message}>
-                    <Input id="count" inputMode="numeric" {...form.register('count')} />
-                  </Field>
-                )}
-              </>
-            )}
+            <RepeatFields form={form} />
           </fieldset>
           <p className="text-sm text-muted-foreground">
             Only a reminder: nothing moves until you record it from Coming up, with the real amount.
@@ -251,6 +199,8 @@ function PlanForm({
 export function V2PlanPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
+  // Filled in by the pop-up after Add movement saves.
+  const initial = (useLocation().state as { initial?: Partial<PlanFormValues> } | null)?.initial;
   const save = useSave(createPlanned);
   const kind = params.get('kind') === 'loan' ? 'loan' : 'plan';
   const top = (
@@ -272,6 +222,7 @@ export function V2PlanPage() {
       submitLabel="Save plan"
       save={save}
       top={top}
+      initial={initial}
       onSubmit={(input) => save.mutate(input, { onSuccess: () => navigate('/v2') })}
     />
   );

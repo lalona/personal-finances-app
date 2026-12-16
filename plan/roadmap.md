@@ -610,17 +610,22 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **A loan drawn before placement** takes its accounts from where the lender's and borrower's money is today.
 - **Not brought:** income sources, suggested moves and past counts. A line item with no due date gets the first of next month.
 
-## M27a. Plan from Add movement
+## M27a. Plan from Add movement ✅
 
 **Goal:** plan a future movement from where you add one, without starting over on another screen.
 
 - **Now or later on Add movement.** A "When" switch at the top: **Now** (today's form) or **Later**. Later turns the same form into a plan, keeping what's typed: the amount becomes "About how much", the date becomes "First", and Repeats, Every and Ends appear (as on Plan a movement). The button says "Save plan" and the plan goes to Coming up. This replaces the "Plan for later" link, which opened a blank form.
-- **Offer to plan after saving.** After Add movement saves (not after an edit, an undo, recording a reminder or a count), Home shows a small pop-up at the bottom: "Movement saved." with **Plan one for later** and a close button (×). M27b adds **Cover it later** to it.
+- **Offer to plan after saving.** After Add movement saves (not after an edit, an undo, recording a reminder or a count), Home shows a small pop-up at the bottom: "Saved." with **Plan one for later** and a close button (×). M27b adds **Cover it later** to it.
   - **Plan** opens Plan a movement filled in with the same from, to, amount and note, first date a month after the movement's date, repeating monthly; change anything before saving.
   - It closes by itself after 6 seconds, stays while it has focus or the pointer is on it, and is announced politely to screen readers. One pop-up at a time; a new save replaces it.
 - Plan a movement stays where it is (Coming up's Plan link) and keeps the Loan mode.
 
 **Done when:** Playwright (1) adds a movement with Later and finds it in Coming up, (2) saves a movement, taps Plan in the pop-up, sees the form filled in and saves the plan, and (3) sees the pop-up close with × and, on another save, by itself; `npm run check` and the suite pass.
+
+**Decided while building:**
+- **Later starts as Once,** dated whatever the date field says; the name is the movement's note. A plan is in the from location's currency, so Later hides "Amount arriving" (M29 adds currencies).
+- **The pop-up is passed to Home with the navigation** (router state), not stored: reloading Home doesn't bring it back. The pop-up's text is just "Saved." so it fits beside its button on a phone.
+- **Repeat fields are shared** (`routes/v2/repeat-fields.tsx`) by Plan a movement and Add movement.
 
 ## M27b. Cover it later
 

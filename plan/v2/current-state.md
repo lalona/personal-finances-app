@@ -9,6 +9,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | Milestone | What | Code |
 | --- | --- | --- |
 | M20 | The rules: movement checks, rates from two amounts, reversals, live movements, balances, a location's composition, bucket plans and weekly amounts, planned movements with exceptions, loans | `packages/core-v2` |
+| M27a | Add movement's Now / Later switch (Later saves a plan) and the pop-up after saving that offers Plan one for later | `apps/web/src/routes/v2/add-movement.tsx`, `saved-popup.tsx`, `repeat-fields.tsx` |
 | M26 | v1 → v2 converter: a v1 backup becomes a v2 backup with the same balances, plans, groups and open loans | `apps/web/src/db-v2/import-v1.ts`, `apps/web/scripts/v1-to-v2.ts` |
 | M25a | Backup and restore for v2, kept apart from v1's: save, download, restore (Settings and Setup); each version refuses the other's file | `apps/web/src/lib/v2-backup.ts`, `apps/web/src/routes/v2/backup.tsx`, `apps/web/src/db-v2/worker.ts` (`replace`), `apps/web/src/db/replace.ts` |
 | M24 | Count: what the app expects by group and bucket, what's really there, balancing movements until nothing is left; last counted on the location screen | `apps/web/src/routes/v2/count.tsx`, `getCountScreen`, `saveCount` |
@@ -38,7 +39,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | `/v2/loans/:id`, `/v2/loans/:id/pay` | Loan, Record a payment | Still owed, what was taken, planned and made repayments; a payment outside the plan |
 | `/v2/coming/:id/:dueOn`, `.../record` | Occurrence, Record | Amount, date (moved, overdue), from, to; Record it (the movement form, filled in), Move to, Skip this time, Edit plan |
 | `/v2/count` (`?location=`) | Count | Location, what the app expects by group and bucket, what's really there and the date, Balance it (movements and what's left), Save count |
-| `/v2/move` | Add movement | Amount, from and to (location and bucket), swap, amount arriving between currencies, date, note |
+| `/v2/move` | Add movement (Now / Later) | Amount, from and to (location and bucket), swap, amount arriving between currencies, date, note; Later: about how much, first date, name, repeats, ends, Save plan. After saving, Home shows "Saved." with Plan one for later (Plan a movement filled in) and ×, closing by itself after 6 s |
 | `/v2/locations`, `/v2/locations/new` | Locations, New location | Yours with balances, then outside ones (Spent is built in); new: name, mine or outside, type, currency |
 | `/v2/locations/:id`, `/v2/locations/:id/edit` | Location, Edit location | Balance; what's in it by group, then bucket, with shares; New group and Edit group sheets; edit name (kind and currency while unused) and archive |
 | `/v2/buckets/:id`, `/v2/buckets/:id/edit` | Bucket, Edit bucket | Balance per currency, plan summary, Save each week and Status (ahead or behind), items, where it is; the form below, plus archive |
@@ -59,6 +60,7 @@ From v1: Settings → New version → Try the new version.
 - `apps/web/src/db-v2/repo/count.test.ts`, `apps/web/e2e/v2-count.spec.ts`: the Count screen's data, a count that must balance, and a difference split into untracked spending and a correction.
 - `apps/web/src/db/replace.test.ts`, `apps/web/e2e/v2-backup.spec.ts`: v1 and v2 backups kept apart, and a v2 backup saved, restored and a v1 one refused.
 - `apps/web/src/db-v2/import-v1.test.ts`: a made-up v1 household converted and read back through v2's repositories.
+- `apps/web/e2e/v2-plan-from-add.spec.ts`: Later saving a plan, the pop-up's Plan filling in Plan a movement, and the pop-up closing with × and by itself.
 - `apps/web/e2e/v2-details.spec.ts`: a bucket with items and its weekly amount, a location with a group, editing and archiving a location.
 - `apps/web/src/db-v2/repo/history.test.ts` and `apps/web/e2e/v2-history.spec.ts`: undo and edit state, paging, and the flow on screen.
 - `apps/web/e2e/v2.spec.ts`: switching to v2, setup, movements and the card, a movement between currencies, the theme and going back to v1.

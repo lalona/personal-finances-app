@@ -2,7 +2,7 @@
 
 import { dayNumber, today } from '@sfa/core';
 import { Plus } from 'lucide-react';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { Card, List, LoadError, Loading, SectionTitle } from '@/components/screen';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -14,10 +14,14 @@ import {
   useV2RecentMovements,
   useV2SpendingCard,
 } from '@/lib/v2-queries';
+import type { SavedMovement } from './add-movement';
 import { dayLabel } from './dates';
 import { TabPage, v2Amount } from './layout';
+import { SavedPopup } from './saved-popup';
 
 export function V2HomePage() {
+  const navigate = useNavigate();
+  const saved = (useLocation().state as { saved?: SavedMovement } | null)?.saved;
   const household = useV2Household();
   const card = useV2SpendingCard();
   const recent = useV2RecentMovements();
@@ -189,6 +193,9 @@ export function V2HomePage() {
           </List>
         )}
       </section>
+      {saved && (
+        <SavedPopup key={saved.key} saved={saved} onClose={() => navigate('/v2', { replace: true, state: null })} />
+      )}
     </TabPage>
   );
 }
