@@ -5,16 +5,20 @@
  */
 import { addDays, newId } from '@sfa/core';
 import {
+  type CoverProgress,
+  coverOccurrence,
+  coverProgress,
   loanRemaining,
+  type Movement,
   type Occurrence,
   occurrences,
   type Pair,
   type PlannedException,
   type PlannedMovement,
 } from '@sfa/core-v2';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '@/db-v2/client';
-import { plannedException, plannedMovement } from '@/db-v2/schema';
+import { movement, plannedCover, plannedException, plannedMovement } from '@/db-v2/schema';
 import { assertDate, type Query, RepoError, requireContext, transaction } from './context';
 import {
   buildMovement,
@@ -23,6 +27,7 @@ import {
   loadLinkedMovements,
   type MovementInput,
   movementInsert,
+  toCore,
 } from './movements';
 
 export interface PlannedInput {
@@ -50,6 +55,7 @@ function toCorePlan(row: PlanRow): PlannedMovement {
     interval: row.interval,
     count: row.countLimit,
     loanId: row.loanId,
+    kind: row.kind,
     archivedAt: row.archivedAt,
   };
 }
@@ -74,6 +80,7 @@ export function plannedInsert(
   return db.insert(plannedMovement).values({
     id,
     householdId: checker.ctx.householdId,
+    expectedCurrency: checker.locations.get(input.from.locationId)?.currency ?? null,
     fromLocationId: input.from.locationId,
     fromBucketId: input.from.bucketId,
     toLocationId: input.to.locationId,
@@ -118,6 +125,7 @@ export async function updatePlanned(id: string, input: PlannedInput): Promise<vo
       interval: input.interval ?? 1,
       countLimit: input.countLimit ?? null,
       note: input.note?.trim() || null,
+      expectedCurrency: checker.locations.get(input.from.locationId)?.currency ?? null,
     })
     .where(eq(plannedMovement.id, row.id));
 }
@@ -179,22 +187,38 @@ export async function clearException(plannedId: string, dueOn: string): Promise<
 
 export interface ComingUp extends Occurrence {
   plan: PlanRow;
+  /** The currency of `expectedAmount`. */
+  currency: string;
+  /** A cover's progress and the movements it covers. */
+  cover?: CoverProgress & { movementIds: string[] };
 }
 
 /** Every occurrence of every active plan up to `until`, with its status, by the date it shows on. */
-export async function getOccurrences(until: string): Promise<ComingUp[]> {
+export async function getOccurrences(until: string, options: { coversOnly?: boolean } = {}): Promise<ComingUp[]> {
   const ctx = await requireContext();
   const plans = await db
     .select()
     .from(plannedMovement)
-    .where(and(eq(plannedMovement.householdId, ctx.householdId), isNull(plannedMovement.archivedAt)))
+    .where(
+      and(
+        eq(plannedMovement.householdId, ctx.householdId),
+        isNull(plannedMovement.archivedAt),
+        options.coversOnly ? eq(plannedMovement.kind, 'cover') : undefined,
+      ),
+    )
     .orderBy(asc(plannedMovement.firstOn))
     .all();
   if (plans.length === 0) return [];
   const loanIds = [...new Set(plans.map((p) => p.loanId).filter((id): id is string => id !== null))];
-  const [exceptions, movements] = await Promise.all([
+  const coverIds = plans.filter((p) => p.kind === 'cover').map((p) => p.id);
+  const links =
+    coverIds.length === 0
+      ? []
+      : await db.select().from(plannedCover).where(inArray(plannedCover.plannedId, coverIds)).all();
+  const [exceptions, movements, checker] = await Promise.all([
     db.select().from(plannedException).where(eq(plannedException.householdId, ctx.householdId)).all(),
-    loadLinkedMovements({ plannedIds: plans.map((p) => p.id), loanIds }),
+    loadLinkedMovements({ plannedIds: plans.map((p) => p.id), loanIds, movementIds: links.map((l) => l.movementId) }),
+    loadChecker(),
   ]);
   const coreExceptions: PlannedException[] = exceptions.map((e) => ({
     plannedId: e.plannedId,
@@ -205,8 +229,22 @@ export async function getOccurrences(until: string): Promise<ComingUp[]> {
   }));
   const result: ComingUp[] = [];
   for (const plan of plans) {
+    const currency =
+      plan.expectedCurrency ??
+      checker.locations.get(plan.kind === 'cover' ? plan.toLocationId : plan.fromLocationId)?.currency ??
+      '';
+    if (plan.kind === 'cover') {
+      if (plan.firstOn > until) continue;
+      const movementIds = links.filter((l) => l.plannedId === plan.id).map((l) => l.movementId);
+      const progress = coverProgress(toCorePlan(plan), new Set(movementIds), plan.coverAmount ?? 0, movements);
+      const o = coverOccurrence(toCorePlan(plan), progress, coreExceptions);
+      result.push({ ...o, plan, currency, cover: { ...progress, movementIds } });
+      continue;
+    }
     const left = plan.loanId ? loanRemaining(plan.loanId, movements) : undefined;
-    for (const o of occurrences(toCorePlan(plan), until, coreExceptions, movements, left)) result.push({ ...o, plan });
+    for (const o of occurrences(toCorePlan(plan), until, coreExceptions, movements, left)) {
+      result.push({ ...o, plan, currency });
+    }
   }
   return result.sort((a, b) => a.showOn.localeCompare(b.showOn) || a.plan.id.localeCompare(b.plan.id));
 }
@@ -237,6 +275,138 @@ export async function recordOccurrence(plannedId: string, dueOn: string, input: 
   const m = buildMovement(checker, input, links);
   await transaction([movementInsert(checker.ctx, m, links)]);
   return m.id;
+}
+
+export interface CoverInput {
+  /** Where the money goes back: the place it left. One of your locations. */
+  place: Pair;
+  /** Where it will come from. */
+  source: Pair;
+  dueOn: string;
+  note?: string | null;
+  /** The movements it covers (they must have left `place`). */
+  movementIds?: string[];
+  /** For a cover with no movement: how much, in the place's currency. */
+  amount?: number;
+}
+
+/** Checks a cover, then returns its inserts: the plan and its links. */
+async function coverInserts(checker: Checker, input: CoverInput, id: string, extra: Movement[] = []): Promise<Query[]> {
+  assertDate(input.dueOn, 'The due date');
+  const place = checker.locations.get(input.place.locationId);
+  if (place?.owner !== 'mine') throw new RepoError('A cover puts money back into one of your locations');
+  const ids = input.movementIds ?? [];
+  const covered = await coveredMovements(checker.ctx.householdId, ids, extra);
+  for (const m of covered) {
+    if (m.from.locationId !== input.place.locationId || m.from.bucketId !== input.place.bucketId) {
+      throw new RepoError('A cover puts money back where it left: pick movements from the same place');
+    }
+  }
+  const total = covered.reduce((sum, m) => sum + m.amountOut, 0) + (input.amount ?? 0);
+  if (ids.length === 0 && !(input.amount && input.amount > 0)) throw new RepoError('Enter how much to cover');
+  // Same checks as a real movement from the source into the place; the source's amount isn't known yet.
+  buildMovement(checker, { occurredOn: input.dueOn, from: input.source, to: input.place, amountOut: total });
+  return [
+    db.insert(plannedMovement).values({
+      id,
+      householdId: checker.ctx.householdId,
+      kind: 'cover',
+      fromLocationId: input.source.locationId,
+      fromBucketId: input.source.bucketId,
+      toLocationId: input.place.locationId,
+      toBucketId: input.place.bucketId,
+      expectedAmount: total,
+      expectedCurrency: place.currency,
+      coverAmount: ids.length === 0 ? (input.amount ?? null) : null,
+      firstOn: input.dueOn,
+      repeat: 'once',
+      interval: 1,
+      note: input.note?.trim() || null,
+    }),
+    ...ids.map((movementId) =>
+      db.insert(plannedCover).values({ householdId: checker.ctx.householdId, plannedId: id, movementId }),
+    ),
+  ];
+}
+
+async function coveredMovements(householdId: string, ids: string[], extra: Movement[]): Promise<Movement[]> {
+  const known = new Map(extra.map((m) => [m.id, m]));
+  const missing = ids.filter((id) => !known.has(id));
+  if (missing.length > 0) {
+    const rows = await db.select().from(movement).where(inArray(movement.id, missing)).all();
+    for (const r of rows) if (r.householdId === householdId) known.set(r.id, toCore(r));
+  }
+  return ids.map((id) => {
+    const m = known.get(id);
+    if (!m) throw new RepoError('Unknown movement');
+    if (m.reversesId) throw new RepoError('An undo can’t be covered');
+    return m;
+  });
+}
+
+/** Makes a cover. Returns its id. */
+export async function createCover(input: CoverInput): Promise<string> {
+  const checker = await loadChecker();
+  const id = newId();
+  await transaction(await coverInserts(checker, input, id));
+  return id;
+}
+
+/** Adds a movement to an open cover of the place it left. */
+export async function addToCover(coverId: string, movementId: string): Promise<void> {
+  const checker = await loadChecker();
+  const plan = await getPlan(coverId, checker.ctx.householdId);
+  if (plan.kind !== 'cover' || plan.archivedAt) throw new RepoError('That isn’t an open cover');
+  const [m] = await coveredMovements(checker.ctx.householdId, [movementId], []);
+  if (m?.from.locationId !== plan.toLocationId || m.from.bucketId !== plan.toBucketId) {
+    throw new RepoError('A cover puts money back where it left: pick movements from the same place');
+  }
+  await db.insert(plannedCover).values({ householdId: checker.ctx.householdId, plannedId: coverId, movementId });
+}
+
+/**
+ * Records a movement and covers it in one go: a new cover from `cover.source`, or added to `cover.addTo`.
+ * Returns the movement's id.
+ */
+export async function recordMovementWithCover(
+  input: MovementInput,
+  cover: { addTo: string } | { source: Pair; dueOn: string; note?: string | null },
+): Promise<string> {
+  const checker = await loadChecker();
+  const m = buildMovement(checker, input);
+  const place = m.from;
+  let rest: Query[];
+  if ('addTo' in cover) {
+    const plan = await getPlan(cover.addTo, checker.ctx.householdId);
+    if (plan.kind !== 'cover' || plan.archivedAt) throw new RepoError('That isn’t an open cover');
+    if (plan.toLocationId !== place.locationId || plan.toBucketId !== place.bucketId) {
+      throw new RepoError('A cover puts money back where it left: pick movements from the same place');
+    }
+    rest = [
+      db.insert(plannedCover).values({ householdId: checker.ctx.householdId, plannedId: plan.id, movementId: m.id }),
+    ];
+  } else {
+    rest = await coverInserts(
+      checker,
+      { place, source: cover.source, dueOn: cover.dueOn, note: cover.note, movementIds: [m.id] },
+      newId(),
+      [m],
+    );
+  }
+  await transaction([movementInsert(checker.ctx, m), ...rest]);
+  return m.id;
+}
+
+/** The open covers of a place (still something left), soonest first: what a new movement can join. */
+export async function getOpenCovers(place: Pair): Promise<ComingUp[]> {
+  const all = await getOccurrences('9999-12-31', { coversOnly: true });
+  return all.filter(
+    (o) =>
+      o.plan.kind === 'cover' &&
+      o.status !== 'done' &&
+      o.plan.toLocationId === place.locationId &&
+      o.plan.toBucketId === place.bucketId,
+  );
 }
 
 /** One plan, for its screens. */

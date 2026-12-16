@@ -7,16 +7,25 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { parseMoney, today } from '@sfa/core';
 import { ArrowDownUp } from 'lucide-react';
+import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { useNavigate } from 'react-router';
 import { z } from 'zod';
 import { Field, MoneyInput, SaveError, Segmented } from '@/components/form';
 import { BottomBar, FormHeader, LoadError, Loading, Page } from '@/components/screen';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { createPlanned, type MovementInput, type PlannedInput, recordMovement } from '@/db-v2/repo';
+import {
+  createPlanned,
+  type MovementInput,
+  type PlannedInput,
+  recordMovement,
+  recordMovementWithCover,
+} from '@/db-v2/repo';
 import { useSave } from '@/lib/queries';
 import { useV2Buckets, useV2Household, useV2Locations } from '@/lib/v2-queries';
+import { type CoverChoice, CoverFields, coverErrors, newCoverChoice } from './cover';
 import { BucketSelect, LocationSelect } from './pickers';
 import { RepeatFields, repeatErrors, repeatInput, repeatShape } from './repeat-fields';
 
@@ -35,16 +44,34 @@ const schema = z.object({
 
 type Values = z.infer<typeof schema>;
 
-/** What Home's pop-up gets after Add movement saves: the movement, to plan one like it. */
+/** What Home's pop-up gets after Add movement saves: the movement, to plan one like it or cover it. */
 export interface SavedMovement {
   /** A new one for every save, so a new save replaces the pop-up. */
   key: number;
+  id: string;
   input: MovementInput;
+  /** Already covered by Add movement's switch: the pop-up doesn't offer it again. */
+  covered: boolean;
+}
+
+/** Saves a movement, covering it when the switch was on. Returns its id. */
+function saveMovement({ input, cover }: { input: MovementInput; cover?: CoverChoice }): Promise<string> {
+  if (!cover) return recordMovement(input);
+  return recordMovementWithCover(
+    input,
+    cover.target === 'new'
+      ? {
+          source: { locationId: cover.sourceLocation, bucketId: cover.sourceBucket },
+          dueOn: cover.dueOn,
+          note: input.note,
+        }
+      : { addTo: cover.target },
+  );
 }
 
 export function V2AddMovementPage() {
   const navigate = useNavigate();
-  const save = useSave(recordMovement);
+  const save = useSave(saveMovement);
   const plan = useSave(createPlanned);
   return (
     <MovementForm
@@ -52,10 +79,16 @@ export function V2AddMovementPage() {
       cancelTo="/v2"
       submitLabel="Save movement"
       save={{ error: save.error ?? plan.error, isPending: save.isPending || plan.isPending }}
-      onSubmit={(input) =>
-        save.mutate(input, {
-          onSuccess: () => navigate('/v2', { state: { saved: { key: Date.now(), input } satisfies SavedMovement } }),
-        })
+      onSubmit={(input, cover) =>
+        save.mutate(
+          { input, cover },
+          {
+            onSuccess: (id) =>
+              navigate('/v2', {
+                state: { saved: { key: Date.now(), id, input, covered: !!cover } satisfies SavedMovement },
+              }),
+          },
+        )
       }
       onPlan={(input) => plan.mutate(input, { onSuccess: () => navigate('/v2') })}
     />
@@ -79,13 +112,17 @@ export function MovementForm({
   submitLabel: string;
   initial?: Partial<Values>;
   save: { error: Error | null; isPending: boolean };
-  onSubmit: (input: MovementInput) => void;
-  /** Add movement only: shows the Now / Later switch, and Later saves a plan through this. */
+  /** `cover` is set when Add movement's "Cover it later" switch is on. */
+  onSubmit: (input: MovementInput, cover?: CoverChoice) => void;
+  /** Add movement only: shows the Now / Later switch and Cover it later; Later saves a plan through this. */
   onPlan?: (input: PlannedInput) => void;
 }) {
   const household = useV2Household();
   const locations = useV2Locations();
   const buckets = useV2Buckets();
+  const [covering, setCovering] = useState(false);
+  const [cover, setCover] = useState<CoverChoice>(newCoverChoice);
+  const [coverProblems, setCoverProblems] = useState<Partial<Record<keyof CoverChoice, string>>>({});
   const form = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: {
@@ -110,12 +147,15 @@ export function MovementForm({
   if (!household.data || !locations.data || !buckets.data) return <Loading />;
   const home = household.data.homeCurrency;
   const byId = new Map(locations.data.map((l) => [l.id, l]));
-  const [fromId, toId, when] = form.watch(['fromLocation', 'toLocation', 'when']);
+  const [fromId, fromBucketId, toId, when] = form.watch(['fromLocation', 'fromBucket', 'toLocation', 'when']);
   const later = onPlan !== undefined && when === 'later';
   const fromCurrency = byId.get(fromId)?.currency ?? home;
   const toCurrency = byId.get(toId)?.currency ?? fromCurrency;
   // A plan is in the from location's currency; what arrives is typed when it's recorded.
   const exchange = !later && fromCurrency !== toCurrency;
+  // Money leaving one of your locations can be covered later (put back from another source).
+  const canCover = onPlan !== undefined && !later && byId.get(fromId)?.owner === 'mine' && fromBucketId !== '';
+  const place = { locationId: fromId, bucketId: fromBucketId };
   const errors = form.formState.errors;
 
   const swap = () => {
@@ -155,14 +195,23 @@ export function MovementForm({
       }
       amountIn = parsed;
     }
-    onSubmit({
-      occurredOn: v.occurredOn,
-      from: { locationId: v.fromLocation, bucketId: v.fromBucket },
-      to: { locationId: v.toLocation, bucketId: v.toBucket },
-      amountOut: out,
-      ...(amountIn === undefined ? {} : { amountIn }),
-      note: v.note,
-    });
+    const covered = canCover && covering;
+    if (covered) {
+      const problems = coverErrors(cover, place);
+      setCoverProblems(problems);
+      if (Object.keys(problems).length > 0) return;
+    }
+    onSubmit(
+      {
+        occurredOn: v.occurredOn,
+        from: { locationId: v.fromLocation, bucketId: v.fromBucket },
+        to: { locationId: v.toLocation, bucketId: v.toBucket },
+        amountOut: out,
+        ...(amountIn === undefined ? {} : { amountIn }),
+        note: v.note,
+      },
+      covered ? cover : undefined,
+    );
   };
 
   return (
@@ -262,6 +311,17 @@ export function MovementForm({
               <Input id="note" placeholder={later ? 'Like Phone' : 'Optional'} {...form.register('note')} />
             </Field>
           </div>
+          {canCover && (
+            <div className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
+              <div className="flex min-h-11 items-center gap-3 text-base">
+                <Checkbox id="cover-later" checked={covering} onCheckedChange={(on) => setCovering(on === true)} />
+                <label htmlFor="cover-later" className="flex-1 font-semibold">
+                  Cover it later
+                </label>
+              </div>
+              {covering && <CoverFields place={place} choice={cover} onChange={setCover} errors={coverProblems} />}
+            </div>
+          )}
           {later && (
             <>
               <RepeatFields form={form} />

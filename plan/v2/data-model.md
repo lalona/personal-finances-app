@@ -109,7 +109,10 @@ A reminder, not part of the ledger: plans can be edited and archived.
 | --- | --- | --- |
 | `id`, `household_id` | text | |
 | `from_location_id`, `from_bucket_id`, `to_location_id`, `to_bucket_id` | text | Checked like a movement's sides when saved |
-| `expected_amount` | integer | In the from location's currency, > 0 |
+| `expected_amount` | integer | In `expected_currency`, > 0. For a cover: what was to cover when it was made |
+| `expected_currency` | text | The from location's currency for a plan, the covered place's for a cover (migration 0003 fills it for older plans) |
+| `kind` | text | `plan` (default) or `cover` (M27b): a cover puts money back into its `to` side, the place it left, from its `from` side |
+| `cover_amount` | integer | A cover made without a movement: the amount typed; NULL otherwise |
 | `first_on` | text | The first occurrence |
 | `repeat` | text | `once`, `week`, `month` or `year` |
 | `interval` | integer | > 0 |
@@ -117,6 +120,17 @@ A reminder, not part of the ledger: plans can be edited and archived.
 | `loan_id` | text | Set for a loan's repayments |
 | `note` | text | |
 | `created_at`, `updated_at`, `archived_at` | text | |
+
+### `planned_cover`
+
+The movements a cover puts back (M27b). Each must have left the cover's place (its `to` side); undoing one takes it off what's to cover.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `household_id` | text | |
+| `planned_id` | text | The cover; primary key with `movement_id` |
+| `movement_id` | text | A covered movement |
+| `created_at` | text | |
 
 ### `planned_exception`
 
@@ -173,6 +187,7 @@ A count: `id`, `household_id`, `location_id`, `counted_on`, `expected_amount` (b
 | A movement's screen | `getMovementDetail`: the movement, the one that undid it, the one it undoes, and whether it can still change |
 | Occurrences of plans and Coming up | `getOccurrences`, `getComingUp` (`occurrences`): Home asks for the next two weeks, overdue included; `getOccurrence` for one |
 | The Count screen | `getCountScreen`: the location's detail (by group and bucket), the Spent location in its currency and the Corrections, Unassigned and other buckets; `saveCount` writes the count and its movements together, and only if they balance. `getLocationDetail` gives the last count's date |
+| A cover's progress | `getOccurrences` gives a cover one occurrence (`coverProgress`, `coverOccurrence`): to cover = what the covered live movements took out + `cover_amount`; put back = what arrived through live movements recording it; due while anything is left, with what's left as its amount. `getOpenCovers(place)` lists the ones a new movement can join |
 | Loans and what's owed | `getLoans` (open ones: what's left, the taken movement, the next repayment due), `getLoanDetail` (plus repayments made and planned), `getLoanRemaining` (`loanRemaining`, live movements only) |
 
 Raw SQL through the proxy driver returns rows as arrays in `SELECT` order, not objects; `getPairBalances` reads them that way.

@@ -1,5 +1,6 @@
 /**
- * The pop-up Home shows after Add movement saves: "Saved." with Plan one for later and ×.
+ * The pop-up Home shows after Add movement saves: "Saved." with Plan one for later, Cover it later (for
+ * money that left one of your locations) and ×.
  * It closes by itself after a few seconds, but not while it has focus or the pointer is on it, and is
  * announced politely to screen readers. Plan opens Plan a movement filled in from the movement.
  */
@@ -11,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { centsToInput } from '@/lib/format';
 import { useV2Locations } from '@/lib/v2-queries';
 import type { SavedMovement } from './add-movement';
+import type { CoverOf } from './cover';
 import type { PlanFormValues } from './plan';
 
 /** How long the pop-up stays when left alone. */
@@ -46,6 +48,22 @@ export function SavedPopup({ saved, onClose }: { saved: SavedMovement; onClose: 
     navigate('/v2/plan', { state: { initial } });
   };
 
+  const cover = () => {
+    const { input } = saved;
+    const currency = locations.data?.find((l) => l.id === input.from.locationId)?.currency ?? 'USD';
+    const coverOf: CoverOf = {
+      movementId: saved.id,
+      place: input.from,
+      amount: input.amountOut,
+      currency,
+      note: input.note ?? null,
+    };
+    navigate('/v2/plan?kind=cover', { state: { coverOf } });
+  };
+  // Money that left one of your locations can be covered, unless Add movement already did.
+  const canCover =
+    !saved.covered && locations.data?.find((l) => l.id === saved.input.from.locationId)?.owner === 'mine';
+
   return (
     <div
       role="status"
@@ -58,14 +76,23 @@ export function SavedPopup({ saved, onClose }: { saved: SavedMovement; onClose: 
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setHeld((h) => ({ ...h, focus: false }));
       }}
     >
-      <div className="flex w-full items-center gap-2 rounded-2xl border bg-card py-2 pr-2 pl-4 shadow-lg">
-        <span className="flex-1 text-base">Saved.</span>
-        <Button type="button" variant="ghost" className="font-semibold text-primary" onClick={plan}>
-          Plan one for later
-        </Button>
-        <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={() => close.current()}>
-          <X className="size-5" aria-hidden />
-        </Button>
+      <div className="flex w-full flex-col rounded-2xl border bg-card py-2 pr-2 pl-4 shadow-lg">
+        <div className="flex items-center gap-2">
+          <span className="flex-1 text-base">{saved.covered ? 'Saved, with a cover.' : 'Saved.'}</span>
+          <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={() => close.current()}>
+            <X className="size-5" aria-hidden />
+          </Button>
+        </div>
+        <div className="-ml-3 flex flex-wrap gap-1">
+          <Button type="button" variant="ghost" className="font-semibold text-primary" onClick={plan}>
+            Plan one for later
+          </Button>
+          {canCover && (
+            <Button type="button" variant="ghost" className="font-semibold text-primary" onClick={cover}>
+              Cover it later
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -1,7 +1,15 @@
+import { cents } from '@sfa/core';
 import { describe, expect, it } from 'vitest';
 import type { Movement } from './model';
 import { oneCurrency, reverseMovement } from './movement';
-import { loanRemaining, occurrenceDate, occurrences, type PlannedMovement } from './planned';
+import {
+  coverOccurrence,
+  coverProgress,
+  loanRemaining,
+  occurrenceDate,
+  occurrences,
+  type PlannedMovement,
+} from './planned';
 
 // The plan doc's example: 200 taken from Mortgage savings for Tithe, paid back from Checking / Tithe.
 const taken: Movement = {
@@ -94,5 +102,71 @@ describe('exceptions', () => {
 
   it('shows a one-time plan once', () => {
     expect(occurrences({ ...weekly, repeat: 'once', loanId: null }, '2027-12-31', [], [])).toHaveLength(1);
+  });
+});
+
+describe('covers', () => {
+  const cover: PlannedMovement = {
+    id: 'cover',
+    kind: 'cover',
+    from: { locationId: 'usd-checking', bucketId: 'bills' },
+    to: { locationId: 'mx-card', bucketId: 'spending' },
+    expectedAmount: 1,
+    firstOn: '2026-12-31',
+    repeat: 'once',
+    interval: 1,
+  };
+  const spend = (id: string, amount: number, extra: Partial<Movement> = {}): Movement => ({
+    id,
+    occurredOn: '2026-12-05',
+    from: { locationId: 'mx-card', bucketId: 'spending' },
+    to: { locationId: 'spent', bucketId: 'spending' },
+    amountOut: cents(amount),
+    amountIn: cents(amount),
+    ...extra,
+  });
+  const recovery = (id: string, usd: number, mxn: number): Movement => ({
+    id,
+    occurredOn: '2026-12-31',
+    from: { locationId: 'usd-checking', bucketId: 'bills' },
+    to: { locationId: 'mx-card', bucketId: 'spending' },
+    amountOut: cents(usd),
+    amountIn: cents(mxn),
+    plannedId: 'cover',
+    plannedOn: '2026-12-31',
+  });
+
+  it('adds up what the covered movements took out, and counts what arrived back', () => {
+    const movements = [spend('a', 30000), spend('b', 20000), recovery('r1', 1700, 30000)];
+    const progress = coverProgress(cover, new Set(['a', 'b']), 0, movements);
+    expect(progress).toEqual({ total: 50000, recovered: 30000, left: 20000 });
+    expect(coverOccurrence(cover, progress, [])).toMatchObject({ status: 'due', expectedAmount: 20000 });
+  });
+
+  it('is done once nothing is left, and due again when a recovery is undone', () => {
+    const r = recovery('r1', 2800, 50000);
+    const done = coverProgress(cover, new Set(['a']), 0, [spend('a', 50000), r]);
+    expect(coverOccurrence(cover, done, []).status).toBe('done');
+    const undone = coverProgress(cover, new Set(['a']), 0, [
+      spend('a', 50000),
+      r,
+      { ...recovery('u', 2800, 50000), id: 'u', reversesId: 'r1', plannedId: null, plannedOn: null },
+    ]);
+    expect(undone.left).toBe(50000);
+  });
+
+  it('takes off an undone covered movement, and counts a typed amount', () => {
+    const movements = [spend('a', 30000), { ...spend('undo-a', 30000), reversesId: 'a' }];
+    expect(coverProgress(cover, new Set(['a']), 12000, movements)).toEqual({ total: 12000, recovered: 0, left: 12000 });
+  });
+
+  it('can be moved or skipped', () => {
+    const p = { total: 100, recovered: 0, left: 100 };
+    expect(
+      coverOccurrence(cover, p, [{ plannedId: 'cover', dueOn: '2026-12-31', action: 'change', newOn: '2027-01-05' }]),
+    ).toMatchObject({ showOn: '2027-01-05', status: 'due' });
+    expect(coverOccurrence(cover, p, [{ plannedId: 'cover', dueOn: '2026-12-31', action: 'skip' }]).status).toBe(
+      'skipped',
+    );
   });
 });

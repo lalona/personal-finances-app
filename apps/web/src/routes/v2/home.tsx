@@ -15,6 +15,7 @@ import {
   useV2SpendingCard,
 } from '@/lib/v2-queries';
 import type { SavedMovement } from './add-movement';
+import { coverTitle } from './cover';
 import { dayLabel } from './dates';
 import { TabPage, v2Amount } from './layout';
 import { SavedPopup } from './saved-popup';
@@ -132,17 +133,25 @@ export function V2HomePage() {
           <List label="Coming up">
             {coming.data.map((o) => {
               const overdue = dayNumber(o.showOn) < dayNumber(today());
-              const currency = locationName.get(o.plan.fromLocationId)?.currency ?? home;
+              const currency = o.currency || home;
+              const cover = o.plan.kind === 'cover';
               return (
                 <li key={`${o.plannedId}|${o.dueOn}`}>
                   <Link to={`/v2/coming/${o.plannedId}/${o.dueOn}`} className="flex items-center gap-3 px-4 py-3">
                     <div className="flex min-w-0 flex-1 flex-col">
                       <span className="truncate text-base">
-                        {o.plan.note ?? bucketName.get(o.plan.toBucketId) ?? 'Planned movement'}
+                        {cover
+                          ? coverTitle(
+                              o,
+                              (id) => locationName.get(id)?.name ?? '?',
+                              (id) => bucketName.get(id) ?? '?',
+                            )
+                          : (o.plan.note ?? bucketName.get(o.plan.toBucketId) ?? 'Planned movement')}
                       </span>
                       <span className={cn('truncate text-sm', overdue ? 'text-warning' : 'text-muted-foreground')}>
                         {overdue ? 'Was due ' : ''}
-                        {dayLabel(o.showOn)} · {o.plan.loanId ? 'Loan' : (bucketName.get(o.plan.fromBucketId) ?? '?')}
+                        {dayLabel(o.showOn)} ·{' '}
+                        {cover ? 'Cover' : o.plan.loanId ? 'Loan' : (bucketName.get(o.plan.fromBucketId) ?? '?')}
                       </span>
                     </div>
                     <span className="text-base font-semibold">{v2Amount(o.expectedAmount, currency, home)}</span>

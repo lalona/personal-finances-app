@@ -92,6 +92,15 @@ Theme: **Midnight** (dark) by default: near-black blue-grey ground, mint green a
 
 v2 keeps its own backups, apart from v1's. v2 Settings → Your data saves the v2 file through the share sheet or downloads it (`simple-financial-app-v2-YYYY-MM-DD.sqlite`), and restores one, replacing v2's data on this device; Setup offers the same restore. A v1 backup is refused in v2, and a v2 backup in v1, each with a message saying where it belongs. Google Drive sync (M30) will keep `finances-v2.sqlite` next to v1's `finances.sqlite`.
 
+## Covers
+
+A cover marks money that left one of your places (a location and bucket) now as something to put back later, from another source and maybe another currency. It isn't a loan: no bucket owes another. For example: Mexican card spends covered at month end from US Checking, or money taken from Mortgage savings put back next week from Monthly bills.
+
+- **To cover:** what the covered movements took out, in the covered place's currency, plus an amount typed for a cover made without a movement. Undoing a covered movement takes it off.
+- **Put back:** what arrives through movements that record the cover. Recording opens the movement form from the source into the place, with what's left as the amount arriving; across currencies the amount leaving is typed on the day. A partial recovery leaves the rest due; the cover is done once nothing is left.
+- **Making one:** Add movement's "Cover it later" (saved with the movement), the pop-up after saving, or Plan a movement's "Cover later". A movement from a place with an open cover can join it instead, so a month of card spends adds up to one cover.
+- A cover is one-off, shows in Coming up as "Cover {bucket} in {location}" (or its name), can be moved, skipped ("Don't cover it") or removed (archived).
+
 ## Bringing v1's balances
 
 v2 can start from a v1 backup: `scripts/v1-to-v2.ts` turns it into a v2 backup to restore (M26). It brings the setup and today's balances, not the history, which stays in v1.

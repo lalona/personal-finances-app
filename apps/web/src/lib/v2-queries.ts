@@ -17,6 +17,7 @@ import {
   getLocationDetail,
   getMovementDetail,
   getOccurrence,
+  getOpenCovers,
   getPlanned,
   getSpendingCard,
   listBuckets,
@@ -64,3 +65,10 @@ export const useV2LoanDetail = (id: string) =>
   useQuery({ queryKey: ['v2', 'loan', id, today()], queryFn: () => getLoanDetail(id, today()) });
 export const useV2CountScreen = (locationId: string) =>
   useQuery({ queryKey: ['v2', 'count', locationId], queryFn: () => getCountScreen(locationId), enabled: !!locationId });
+/** A place's open covers, which a new movement from it can join. */
+export const useV2OpenCovers = (locationId: string, bucketId: string) =>
+  useQuery({
+    queryKey: ['v2', 'open-covers', locationId, bucketId],
+    queryFn: () => getOpenCovers({ locationId, bucketId }),
+    enabled: !!locationId && !!bucketId,
+  });

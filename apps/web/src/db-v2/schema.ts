@@ -36,6 +36,7 @@ export const BUCKET_SYSTEM_ROLES = ['unassigned', 'correction'] as const;
 export const TARGET_TYPES = ['none', 'by_date', 'repeats', 'items'] as const;
 export const EVERY = ['week', 'month', 'year'] as const;
 export const REPEATS = ['once', 'week', 'month', 'year'] as const;
+export const PLANNED_KINDS = ['plan', 'cover'] as const;
 export const LOAN_ROLES = ['taken', 'repayment'] as const;
 export const EXCEPTION_ACTIONS = ['skip', 'change'] as const;
 export const THEMES = ['dark', 'light', 'system'] as const;
@@ -263,8 +264,14 @@ export const plannedMovement = sqliteTable(
     toBucketId: text('to_bucket_id')
       .notNull()
       .references(() => bucket.id),
-    /** In the from location's currency. */
+    /** In `expected_currency`. For a cover: what was to cover when it was made (see `cover_amount`). */
     expectedAmount: integer('expected_amount').notNull(),
+    /** The currency of `expected_amount`: the from location's for a plan, the covered place's for a cover. */
+    expectedCurrency: text('expected_currency'),
+    /** `cover` puts money back into the place it left (`to`) from another source (`from`); M27b. */
+    kind: text('kind', { enum: PLANNED_KINDS }).notNull().default('plan'),
+    /** A cover made without a movement: the amount typed. What's to cover adds the covered movements. */
+    coverAmount: integer('cover_amount'),
     firstOn: text('first_on').notNull(),
     repeat: text('repeat', { enum: REPEATS }).notNull(),
     interval: integer('interval').notNull().default(1),
@@ -290,6 +297,22 @@ export const plannedMovement = sqliteTable(
 );
 
 /** Skips one occurrence of a plan, or moves it to another date or amount. Keyed by the rule's date. */
+/** The movements a cover puts back: what they took out is what's to cover (M27b). */
+export const plannedCover = sqliteTable(
+  'planned_cover',
+  {
+    householdId: householdId(),
+    plannedId: text('planned_id')
+      .notNull()
+      .references(() => plannedMovement.id),
+    movementId: text('movement_id')
+      .notNull()
+      .references(() => movement.id),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.plannedId, t.movementId] }), index('planned_cover_movement').on(t.movementId)],
+);
+
 export const plannedException = sqliteTable(
   'planned_exception',
   {
