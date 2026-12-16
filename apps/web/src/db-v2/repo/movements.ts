@@ -226,11 +226,17 @@ export async function listMovements(
 }
 
 /** Movements tied to the given plans or loans, as `@sfa/core-v2` sees them. */
-export async function loadLinkedMovements(ids: { plannedIds?: string[]; loanIds?: string[] }): Promise<Movement[]> {
+export async function loadLinkedMovements(ids: {
+  plannedIds?: string[];
+  loanIds?: string[];
+  /** Movements by id, such as the ones a cover covers. */
+  movementIds?: string[];
+}): Promise<Movement[]> {
   const ctx = await requireContext();
   const parts = [];
   if (ids.plannedIds?.length) parts.push(inArray(movement.plannedId, ids.plannedIds));
   if (ids.loanIds?.length) parts.push(inArray(movement.loanId, ids.loanIds));
+  if (ids.movementIds?.length) parts.push(inArray(movement.id, ids.movementIds));
   if (parts.length === 0) return [];
   // A reversal carries the loan id but not the plan id, so it is found through what it reverses.
   const rows = await db

@@ -1,0 +1,142 @@
+/** Covers: money that left a place now, put back later from another source and maybe another currency. */
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resetTestDb } from '../test-db';
+import {
+  addToCover,
+  createBucket,
+  createCover,
+  createLocation,
+  getComingUp,
+  getLocationBalances,
+  getOccurrence,
+  getOpenCovers,
+  listBuckets,
+  listLocations,
+  recordMovement,
+  recordMovementWithCover,
+  recordOccurrence,
+  reverseMovement,
+  setUp,
+} from './index';
+
+vi.mock('@/db-v2/client', async () => ({ db: (await import('../test-db')).testDb }));
+
+beforeEach(resetTestDb);
+
+async function household() {
+  const { locationId: checking } = await setUp({
+    name: 'Home',
+    homeCurrency: 'USD',
+    firstLocation: { name: 'US Checking', kind: 'checking' },
+  });
+  const card = await createLocation({ name: 'MX card', kind: 'credit_card', currency: 'MXN' });
+  const spentMxn = await createLocation({ name: 'Gastos', kind: 'outside', currency: 'MXN' });
+  const bills = await createBucket({ name: 'Monthly bills', kind: 'bill', target: { type: 'none' } });
+  const spending = (await listBuckets()).find((b) => b.name === 'Weekly spending')?.id as string;
+  const spent = (await listLocations()).find((l) => l.systemRole === 'spent')?.id as string;
+  return { checking, card, spentMxn, bills, spending, spent };
+}
+
+describe('covers', () => {
+  it('adds a month of card spends to one cover and recovers it in USD, in two parts', async () => {
+    const h = await household();
+    const spend = (amount: number, on: string) => ({
+      occurredOn: on,
+      from: { locationId: h.card, bucketId: h.spending },
+      to: { locationId: h.spentMxn, bucketId: h.spending },
+      amountOut: amount,
+    });
+    const first = await recordMovementWithCover(spend(30000, '2026-12-05'), {
+      source: { locationId: h.checking, bucketId: h.bills },
+      dueOn: '2026-12-31',
+      note: 'Card',
+    });
+    const [open] = await getOpenCovers({ locationId: h.card, bucketId: h.spending });
+    expect(open).toMatchObject({ currency: 'MXN', expectedAmount: 30000, cover: { movementIds: [first] } });
+    await recordMovementWithCover(spend(20000, '2026-12-12'), { addTo: open?.plannedId as string });
+
+    const [due] = await getComingUp('2026-12-31');
+    expect(due).toMatchObject({
+      showOn: '2026-12-31',
+      expectedAmount: 50000,
+      currency: 'MXN',
+      plan: { kind: 'cover' },
+    });
+
+    // $17 USD arrives as MXN 300: MXN 200 left.
+    const id = open?.plannedId as string;
+    const recover = (usd: number, mxn: number) =>
+      recordOccurrence(id, '2026-12-31', {
+        occurredOn: '2026-12-31',
+        from: { locationId: h.checking, bucketId: h.bills },
+        to: { locationId: h.card, bucketId: h.spending },
+        amountOut: usd,
+        amountIn: mxn,
+      });
+    const part = await recover(1700, 30000);
+    expect(await getOccurrence(id, '2026-12-31')).toMatchObject({ status: 'due', expectedAmount: 20000 });
+    await recover(1150, 20000);
+    expect((await getOccurrence(id, '2026-12-31'))?.status).toBe('done');
+    expect(await getOpenCovers({ locationId: h.card, bucketId: h.spending })).toEqual([]);
+    expect((await getLocationBalances()).get(h.card)).toBe(0);
+
+    // Undoing a recovery makes it due again.
+    await reverseMovement(part, '2027-01-02');
+    expect(await getOccurrence(id, '2026-12-31')).toMatchObject({ status: 'due', expectedAmount: 30000 });
+  });
+
+  it('covers money taken from a bucket, and a typed amount with no movement', async () => {
+    const h = await household();
+    const mortgage = await createBucket({ name: 'Mortgage savings', kind: 'goal', target: { type: 'none' } });
+    const taken = await recordMovement({
+      occurredOn: '2026-12-15',
+      from: { locationId: h.checking, bucketId: mortgage },
+      to: { locationId: h.spent, bucketId: mortgage },
+      amountOut: 8000,
+    });
+    const cover = await createCover({
+      place: { locationId: h.checking, bucketId: mortgage },
+      source: { locationId: h.checking, bucketId: h.bills },
+      dueOn: '2026-12-22',
+      movementIds: [taken],
+    });
+    expect(await getOccurrence(cover, '2026-12-22')).toMatchObject({ expectedAmount: 8000, currency: 'USD' });
+
+    // Undoing what it covers leaves nothing to cover.
+    await reverseMovement(taken, '2026-12-16');
+    expect((await getOccurrence(cover, '2026-12-22'))?.status).toBe('done');
+
+    const typed = await createCover({
+      place: { locationId: h.checking, bucketId: mortgage },
+      source: { locationId: h.checking, bucketId: h.bills },
+      dueOn: '2026-12-29',
+      amount: 4500,
+    });
+    expect(await getOccurrence(typed, '2026-12-29')).toMatchObject({ expectedAmount: 4500, status: 'due' });
+  });
+
+  it('refuses a cover of an outside place, and a movement from another place', async () => {
+    const h = await household();
+    await expect(
+      createCover({
+        place: { locationId: h.spent, bucketId: h.spending },
+        source: { locationId: h.checking, bucketId: h.bills },
+        dueOn: '2026-12-22',
+        amount: 100,
+      }),
+    ).rejects.toThrow(/one of your locations/);
+    const cover = await createCover({
+      place: { locationId: h.checking, bucketId: h.spending },
+      source: { locationId: h.checking, bucketId: h.bills },
+      dueOn: '2026-12-22',
+      amount: 100,
+    });
+    const other = await recordMovement({
+      occurredOn: '2026-12-15',
+      from: { locationId: h.card, bucketId: h.spending },
+      to: { locationId: h.spentMxn, bucketId: h.spending },
+      amountOut: 100,
+    });
+    await expect(addToCover(cover, other)).rejects.toThrow(/same place/);
+  });
+});

@@ -20,6 +20,8 @@ export interface PlannedMovement {
   count?: number | null;
   /** Part of a loan: occurrences stop once the loan is repaid. */
   loanId?: string | null;
+  /** `cover` puts money back into the place it left (see `coverOccurrence`); `plan` is any other. */
+  kind?: 'plan' | 'cover';
   archivedAt?: string | null;
 }
 
@@ -110,4 +112,51 @@ export function loanRemaining(loanId: string, movements: readonly Movement[]): n
     if (m.loanRole === 'repayment') left -= m.amountIn;
   }
   return left;
+}
+
+/**
+ * A cover: money that left a place (its `to` side) now, to be put back later from another source (its
+ * `from` side), maybe in another currency. Not a loan: no bucket owes another.
+ *
+ * What's to cover is what the covered movements took out (live ones; undoing one takes it off) plus an
+ * amount typed for a cover made without a movement, in the covered place's currency. What came back is
+ * what arrived through movements that record the cover. It has one occurrence, due while anything is
+ * left; recording part of it leaves the rest due.
+ */
+export interface CoverProgress {
+  total: number;
+  recovered: number;
+  left: number;
+}
+
+export function coverProgress(
+  plan: PlannedMovement,
+  coveredIds: ReadonlySet<string>,
+  typedAmount: number,
+  movements: readonly Movement[],
+): CoverProgress {
+  let total = typedAmount;
+  let recovered = 0;
+  for (const m of liveMovements(movements)) {
+    if (coveredIds.has(m.id)) total += m.amountOut;
+    if (m.plannedId === plan.id) recovered += m.amountIn;
+  }
+  return { total, recovered, left: Math.max(0, total - recovered) };
+}
+
+/** A cover's one occurrence: due with what's left, done once nothing is, or skipped. */
+export function coverOccurrence(
+  plan: PlannedMovement,
+  progress: CoverProgress,
+  exceptions: readonly PlannedException[],
+): Occurrence {
+  const exception = exceptions.find((e) => e.plannedId === plan.id && e.dueOn === plan.firstOn);
+  const status = progress.left <= 0 ? 'done' : exception?.action === 'skip' ? 'skipped' : 'due';
+  return {
+    plannedId: plan.id,
+    dueOn: plan.firstOn,
+    showOn: exception?.action === 'change' && exception.newOn ? exception.newOn : plan.firstOn,
+    expectedAmount: progress.left,
+    status,
+  };
 }

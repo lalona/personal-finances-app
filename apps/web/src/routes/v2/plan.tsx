@@ -26,6 +26,7 @@ import { centsToInput, formatDate } from '@/lib/format';
 import { useSave } from '@/lib/queries';
 import { useV2Buckets, useV2Household, useV2Locations, useV2Occurrence, useV2Planned } from '@/lib/v2-queries';
 import { MovementForm } from './add-movement';
+import { CoverForm, coverTitle } from './cover';
 import { dayLabel } from './dates';
 import { v2Amount } from './layout';
 import { LoanForm } from './loan';
@@ -195,26 +196,31 @@ function PlanForm({
   );
 }
 
-/** Plan a movement: a bill or transfer (`PlanForm`), or a loan (`LoanForm`, with `?kind=loan`). */
+/**
+ * Plan a movement: a bill or transfer (`PlanForm`), a loan (`LoanForm`, `?kind=loan`) or a cover
+ * (`CoverForm`, `?kind=cover`).
+ */
 export function V2PlanPage() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   // Filled in by the pop-up after Add movement saves.
   const initial = (useLocation().state as { initial?: Partial<PlanFormValues> } | null)?.initial;
   const save = useSave(createPlanned);
-  const kind = params.get('kind') === 'loan' ? 'loan' : 'plan';
+  const kind = params.get('kind') === 'loan' ? 'loan' : params.get('kind') === 'cover' ? 'cover' : 'plan';
   const top = (
     <Segmented
       label="What kind"
       value={kind}
-      onChange={(k) => setParams(k === 'loan' ? { kind: 'loan' } : {}, { replace: true })}
+      onChange={(k) => setParams(k === 'plan' ? {} : { kind: k }, { replace: true })}
       options={[
         { value: 'plan', label: 'Bill or transfer' },
         { value: 'loan', label: 'Loan' },
+        { value: 'cover', label: 'Cover later' },
       ]}
     />
   );
   if (kind === 'loan') return <LoanForm top={top} />;
+  if (kind === 'cover') return <CoverForm top={top} />;
   return (
     <PlanForm
       title="Plan a movement"
@@ -286,6 +292,7 @@ export function V2OccurrencePage() {
   const [newOn, setNewOn] = useState('');
   const skip = useSave(() => skipOccurrence(id, dueOn));
   const move = useSave((on: string) => changeOccurrence(id, dueOn, { newOn: on }));
+  const stop = useSave(() => archivePlanned(id));
   const error = occurrence.error ?? household.error ?? locations.error ?? buckets.error;
   if (error) return <LoadError error={error} />;
   if (occurrence.isPending || !household.data || !locations.data || !buckets.data) return <Loading />;
@@ -301,30 +308,64 @@ export function V2OccurrencePage() {
   const home = household.data.homeCurrency;
   const loc = new Map(locations.data.map((l) => [l.id, l]));
   const bucket = new Map(buckets.data.map((b) => [b.id, b.name]));
-  const currency = loc.get(o.plan.fromLocationId)?.currency ?? home;
-  const title = o.plan.note ?? bucket.get(o.plan.toBucketId) ?? 'Planned movement';
+  const currency = o.currency || (loc.get(o.plan.fromLocationId)?.currency ?? home);
+  const cover = o.cover;
+  const title = cover
+    ? coverTitle(
+        o,
+        (x) => loc.get(x)?.name ?? '?',
+        (x) => bucket.get(x) ?? '?',
+      )
+    : (o.plan.note ?? bucket.get(o.plan.toBucketId) ?? 'Planned movement');
   const overdue = dayNumber(o.showOn) < dayNumber(today());
 
   return (
     <Page className="pt-2">
-      <BackHeader to="/v2" backLabel="Home" title={title} description={repeatLabel(o.plan.repeat, o.plan.interval)} />
+      <BackHeader
+        to="/v2"
+        backLabel="Home"
+        title={title}
+        description={cover ? 'Cover' : repeatLabel(o.plan.repeat, o.plan.interval)}
+      />
       <Card className="flex flex-col gap-3">
+        {cover && <p className="text-sm text-muted-foreground">Left to cover</p>}
         <p className="text-4xl font-semibold tracking-tight">{v2Amount(o.expectedAmount, currency, home)}</p>
+        {cover && (
+          <p className="text-base text-muted-foreground">
+            {v2Amount(cover.recovered, currency, home)} of {v2Amount(cover.total, currency, home)} put back
+          </p>
+        )}
         <p className={overdue ? 'text-base font-semibold text-warning' : 'text-base text-muted-foreground'}>
           {overdue ? 'Was due ' : 'Due '}
           {dayLabel(o.showOn)}
           {o.showOn !== o.dueOn && ` (moved from ${formatDate(o.dueOn)})`}
         </p>
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-base">
-          <dt className="text-muted-foreground">From</dt>
+          <dt className="text-muted-foreground">{cover ? 'Comes from' : 'From'}</dt>
           <dd>
             {loc.get(o.plan.fromLocationId)?.name} / {bucket.get(o.plan.fromBucketId)}
           </dd>
-          <dt className="text-muted-foreground">To</dt>
+          <dt className="text-muted-foreground">{cover ? 'Goes back to' : 'To'}</dt>
           <dd>
             {loc.get(o.plan.toLocationId)?.name} / {bucket.get(o.plan.toBucketId)}
           </dd>
         </dl>
+        {cover && cover.movementIds.length > 0 && (
+          <p className="text-base">
+            Covers{' '}
+            {cover.movementIds.map((m, i) => (
+              <span key={m}>
+                {i > 0 && ', '}
+                <Link
+                  to={`/v2/movements/${m}`}
+                  className="font-semibold text-primary underline-offset-4 hover:underline"
+                >
+                  movement {i + 1}
+                </Link>
+              </span>
+            ))}
+          </p>
+        )}
       </Card>
 
       {o.status === 'due' ? (
@@ -355,21 +396,39 @@ export function V2OccurrencePage() {
             disabled={skip.isPending}
             onClick={() => skip.mutate(undefined, { onSuccess: () => navigate('/v2') })}
           >
-            Skip this time
+            {cover ? "Don't cover it" : 'Skip this time'}
           </Button>
         </>
       ) : (
         <p className="text-base text-muted-foreground">
-          {o.status === 'done' ? 'Already recorded.' : 'Skipped this time.'}
+          {o.status === 'done'
+            ? cover
+              ? 'Covered.'
+              : 'Already recorded.'
+            : cover
+              ? 'Not covering it.'
+              : 'Skipped this time.'}
         </p>
       )}
-      <SaveError error={skip.error ?? move.error} />
-      <Link
-        to={`/v2/plans/${id}/edit`}
-        className="flex min-h-11 items-center justify-center font-semibold text-primary"
-      >
-        Edit plan
-      </Link>
+      <SaveError error={skip.error ?? move.error ?? stop.error} />
+      {cover ? (
+        <Button
+          type="button"
+          variant="ghost"
+          className="text-destructive"
+          disabled={stop.isPending}
+          onClick={() => stop.mutate(undefined, { onSuccess: () => navigate('/v2') })}
+        >
+          Remove this cover
+        </Button>
+      ) : (
+        <Link
+          to={`/v2/plans/${id}/edit`}
+          className="flex min-h-11 items-center justify-center font-semibold text-primary"
+        >
+          Edit plan
+        </Link>
+      )}
     </Page>
   );
 }
@@ -386,17 +445,22 @@ export function V2RecordOccurrencePage() {
   if (occurrence.isPending || !locations.data) return <Loading />;
   const o = occurrence.data;
   if (!o) return <LoadError error={new Error('This reminder isn’t planned any more.')} />;
-  const currency = locations.data.find((l) => l.id === o.plan.fromLocationId)?.currency ?? 'USD';
+  const fromCurrency = locations.data.find((l) => l.id === o.plan.fromLocationId)?.currency ?? 'USD';
+  const toCurrency = locations.data.find((l) => l.id === o.plan.toLocationId)?.currency ?? fromCurrency;
   // Record on the day it shows, unless that's still ahead: then today.
   const on = dayNumber(o.showOn) > dayNumber(today()) ? today() : o.showOn;
+  // A cover expects an amount arriving; from another currency, what leaves is typed on the day.
+  const coverAcross = o.plan.kind === 'cover' && fromCurrency !== toCurrency;
   return (
     <MovementForm
-      title={`Record ${o.plan.note ?? 'movement'}`}
+      title={o.plan.kind === 'cover' ? `Cover ${o.plan.note ?? 'it'}` : `Record ${o.plan.note ?? 'movement'}`}
       cancelTo={`/v2/coming/${id}/${dueOn}`}
       submitLabel="Save movement"
       save={save}
       initial={{
-        amountOut: centsToInput(o.expectedAmount, currency),
+        ...(coverAcross
+          ? { amountOut: '', amountIn: centsToInput(o.expectedAmount, toCurrency) }
+          : { amountOut: centsToInput(o.expectedAmount, fromCurrency) }),
         fromLocation: o.plan.fromLocationId,
         fromBucket: o.plan.fromBucketId,
         toLocation: o.plan.toLocationId,

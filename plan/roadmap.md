@@ -627,7 +627,7 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **The pop-up is passed to Home with the navigation** (router state), not stored: reloading Home doesn't bring it back. The pop-up's text is just "Saved." so it fits beside its button on a phone.
 - **Repeat fields are shared** (`routes/v2/repeat-fields.tsx`) by Plan a movement and Add movement.
 
-## M27b. Cover it later
+## M27b. Cover it later ✅
 
 **Goal:** mark money that left a place now as something to put back later, from another source and maybe another currency. It's not a loan: no bucket owes another. Examples: spends on the Mexican card, covered at month end by sending money from US Checking; money taken from Checking / Mortgage savings, put back next week from Savings / Monthly bills.
 
@@ -642,6 +642,12 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **Data:** `planned_movement` gains `kind` (`plan` or `cover`) and `expected_currency` (existing plans get their from location's currency); a new table `planned_cover` (`household_id`, `planned_id`, `movement_id`, `created_at`) links a cover to the movements it covers. A recovery is a movement with `planned_id` set, as for any plan.
 
 **Done when:** Playwright spends twice from an MXN card and adds both to one cover (the pop-up offers the open one the second time), records the recovery from a USD account by typing the USD amount, and sees the cover done and the card back where it was; a cover from Checking / Mortgage savings recovered from Savings / Monthly bills in two parts; unit tests for what's left, partial recoveries and undo; `npm run check` and the suite pass.
+
+**Decided while building:**
+- **The switch sits below the date and note,** not under the amount, so the cover fields don't push the rest of the movement down.
+- **A cover has no Edit plan;** it can be moved, skipped ("Don't cover it") or removed. Plan a movement's Cover later only joins an open cover when it starts from a movement.
+- **A cover's amount is in the covered place's currency** (`expected_currency`). Recording one in the same currency fills in the amount leaving; across currencies it fills in the amount arriving and leaves the amount leaving to type.
+- **The pop-up has two rows** (text and ×, then Plan one for later and Cover it later), and says "Saved, with a cover." without the cover button when the switch already covered it.
 
 ## M28. Buckets by location
 
