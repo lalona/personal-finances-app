@@ -7,7 +7,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { dayNumber, parseMoney, today } from '@sfa/core';
 import { type ReactNode, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { Field, MoneyInput, SaveError, Segmented } from '@/components/form';
 import { BackHeader, BottomBar, Card, FormHeader, LoadError, Loading, Page } from '@/components/screen';
@@ -26,17 +26,10 @@ import { centsToInput, formatDate } from '@/lib/format';
 import { useSave } from '@/lib/queries';
 import { useV2Buckets, useV2Household, useV2Locations, useV2Occurrence, useV2Planned } from '@/lib/v2-queries';
 import { MovementForm } from './add-movement';
+import { dayLabel } from './dates';
 import { v2Amount } from './layout';
+import { LoanForm } from './loan';
 import { BucketSelect, LocationSelect } from './pickers';
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-
-/** "Thu, Dec 17". */
-export function dayLabel(date: string): string {
-  // Day 0 (1970-01-01) was a Thursday.
-  const weekday = WEEKDAYS[(((dayNumber(date) + 4) % 7) + 7) % 7];
-  return `${weekday}, ${formatDate(date)}`;
-}
 
 /** "Every month", "Every 2 weeks", "Once". */
 export function repeatLabel(repeat: PlannedInput['repeat'], interval: number): string {
@@ -73,6 +66,7 @@ function PlanForm({
   save,
   onSubmit,
   extra,
+  top,
 }: {
   title: string;
   cancelTo: string;
@@ -81,6 +75,8 @@ function PlanForm({
   save: { error: Error | null; isPending: boolean };
   onSubmit: (input: PlannedInput) => void;
   extra?: ReactNode;
+  /** Shown under the title: Plan a movement's switch between a bill or transfer and a loan. */
+  top?: ReactNode;
 }) {
   const household = useV2Household();
   const locations = useV2Locations();
@@ -133,6 +129,7 @@ function PlanForm({
     <>
       <Page>
         <FormHeader title={title} cancelTo={cancelTo} />
+        {top}
         <form id="v2-plan" className="flex flex-col gap-5" onSubmit={form.handleSubmit(submit)}>
           <Field
             label="Name"
@@ -250,15 +247,31 @@ function PlanForm({
   );
 }
 
+/** Plan a movement: a bill or transfer (`PlanForm`), or a loan (`LoanForm`, with `?kind=loan`). */
 export function V2PlanPage() {
   const navigate = useNavigate();
+  const [params, setParams] = useSearchParams();
   const save = useSave(createPlanned);
+  const kind = params.get('kind') === 'loan' ? 'loan' : 'plan';
+  const top = (
+    <Segmented
+      label="What kind"
+      value={kind}
+      onChange={(k) => setParams(k === 'loan' ? { kind: 'loan' } : {}, { replace: true })}
+      options={[
+        { value: 'plan', label: 'Bill or transfer' },
+        { value: 'loan', label: 'Loan' },
+      ]}
+    />
+  );
+  if (kind === 'loan') return <LoanForm top={top} />;
   return (
     <PlanForm
       title="Plan a movement"
       cancelTo="/v2"
       submitLabel="Save plan"
       save={save}
+      top={top}
       onSubmit={(input) => save.mutate(input, { onSuccess: () => navigate('/v2') })}
     />
   );

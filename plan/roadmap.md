@@ -548,9 +548,21 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **Recording uses the day it shows on,** or today if that's still ahead.
 - **Stopping a plan archives it**; occurrences already recorded stay.
 
-## M23c. Loans
+## M23c. Loans ✅
 
-- Plan a movement as a loan: taken today, paid back all at once or in payments; the loan on the bucket screen and in Coming up.
+**Goal:** lend money from one bucket to another and plan how it's paid back.
+
+- Plan a movement's Loan mode (`/v2/plan?kind=loan`, also "New loan" on Buckets): a name, what's taken (amount, from, to, date, and what arrived across currencies), and how it's paid back (from, to, all at once on a date, or each amount every week or month from a start date, with "4 payments, the last on …").
+- The loan screen (`/v2/loans/:id`): still owed, what was taken, planned repayments (linking to Coming up) and repayments made; Record a payment (`/v2/loans/:id/pay`) for one outside the plan.
+- Buckets lists open loans; the lending bucket shows "$150.00 lent to Tithe" with the next payment, the borrowing one "Owes …"; Coming up marks repayments as Loan, and an occurrence links to its loan.
+
+**Done when:** Playwright lends $200 paid back $50 a week, records an extra $50, and sees $150 owed, three reminders left, the note on the bucket and the Loan rows on Home; `npm run check` and the suite pass.
+
+**Decided while building:**
+- **Paid back defaults to the reverse of taken** (from where it went, to where it came from) until changed by hand.
+- **Repayments are planned in the lender's currency,** since what's owed is counted in it; a repayment in another currency can still be recorded by hand.
+- **In payments sets the number of payments** from the total and each amount (the last one smaller), so reminders stop on their own; an extra payment lowers the ones left.
+- **The name defaults to the lending bucket's**; reminders read "Pay back {name}".
 
 ## M24. Count, groups and the location screen
 

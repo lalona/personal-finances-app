@@ -2,14 +2,14 @@
  * A loan is a real movement taken today plus planned repayments, tied together so the app can show
  * what's still owed. The money is gone from the lending bucket until it's repaid.
  */
-import { newId } from '@sfa/core';
-import { loanRemaining } from '@sfa/core-v2';
+import { addDays, newId, today as todayOn } from '@sfa/core';
+import { liveMovements, loanRemaining, type Movement } from '@sfa/core-v2';
 import { and, asc, eq, isNull } from 'drizzle-orm';
 import { db } from '@/db-v2/client';
 import { loan } from '@/db-v2/schema';
 import { assertName, RepoError, requireContext, transaction } from './context';
 import { buildMovement, loadChecker, loadLinkedMovements, type MovementInput, movementInsert } from './movements';
-import { type PlannedInput, plannedInsert } from './planned';
+import { type ComingUp, getOccurrences, type PlannedInput, plannedInsert } from './planned';
 
 export interface LoanInput {
   name: string;
@@ -45,13 +45,21 @@ export async function createLoan(
 export interface LoanSummary {
   id: string;
   name: string;
+  note: string | null;
   /** Still owed, in the currency of the location the money was taken from. */
   remaining: number;
   currency: string;
+  /** The movement that took the money (null only if it was undone). */
+  taken: Movement | null;
+  /** The next repayment still due, if one is planned. */
+  next: ComingUp | null;
 }
 
-/** Open loans (anything still owed) and what's left on each. */
-export async function getLoans(options: { includeRepaid?: boolean } = {}): Promise<LoanSummary[]> {
+/**
+ * Loans and what's left on each, oldest first: open ones only unless `includeRepaid`. A loan whose taken
+ * movement was undone owes nothing and is left out too.
+ */
+export async function getLoans(options: { includeRepaid?: boolean; today?: string } = {}): Promise<LoanSummary[]> {
   const ctx = await requireContext();
   const loans = await db
     .select()
@@ -60,16 +68,56 @@ export async function getLoans(options: { includeRepaid?: boolean } = {}): Promi
     .orderBy(asc(loan.id))
     .all();
   if (loans.length === 0) return [];
-  const movements = await loadLinkedMovements({ loanIds: loans.map((l) => l.id) });
-  const checker = await loadChecker();
+  const today = options.today ?? todayOn();
+  const [movements, checker, occurrences] = await Promise.all([
+    loadLinkedMovements({ loanIds: loans.map((l) => l.id) }),
+    loadChecker(),
+    getOccurrences(addDays(today, 800)),
+  ]);
+  const live = liveMovements(movements);
   const result: LoanSummary[] = [];
   for (const l of loans) {
-    const taken = movements.find((m) => m.loanId === l.id && m.loanRole === 'taken' && !m.reversesId);
+    const taken = live.find((m) => m.loanId === l.id && m.loanRole === 'taken') ?? null;
     const currency = taken ? (checker.locations.get(taken.from.locationId)?.currency ?? '') : '';
     const remaining = loanRemaining(l.id, movements);
-    if (remaining > 0 || options.includeRepaid) result.push({ id: l.id, name: l.name, remaining, currency });
+    const next = occurrences.find((o) => o.plan.loanId === l.id && o.status === 'due') ?? null;
+    if (remaining > 0 || options.includeRepaid) {
+      result.push({ id: l.id, name: l.name, note: l.note, remaining, currency, taken, next });
+    }
   }
   return result;
+}
+
+export interface LoanDetail extends LoanSummary {
+  /** Repayments recorded so far (live ones), oldest first. */
+  repayments: Movement[];
+  /** Repayments still due, as Coming up shows them. */
+  upcoming: ComingUp[];
+}
+
+/** One loan: what was taken, what's left, what was repaid and what's still planned. */
+export async function getLoanDetail(id: string, today: string = todayOn()): Promise<LoanDetail> {
+  const ctx = await requireContext();
+  const row = await db.select().from(loan).where(eq(loan.id, id)).get();
+  if (!row || row.householdId !== ctx.householdId) throw new RepoError('Unknown loan');
+  const [summary] = (await getLoans({ includeRepaid: true, today })).filter((l) => l.id === id);
+  const movements = await loadLinkedMovements({ loanIds: [id] });
+  const occurrences = await getOccurrences(addDays(today, 800));
+  return {
+    ...(summary ?? {
+      id,
+      name: row.name,
+      note: row.note,
+      remaining: 0,
+      currency: '',
+      taken: null,
+      next: null,
+    }),
+    repayments: liveMovements(movements)
+      .filter((m) => m.loanRole === 'repayment')
+      .sort((a, b) => a.occurredOn.localeCompare(b.occurredOn) || a.id.localeCompare(b.id)),
+    upcoming: occurrences.filter((o) => o.plan.loanId === id && o.status === 'due'),
+  };
 }
 
 /** What's still owed on one loan. */

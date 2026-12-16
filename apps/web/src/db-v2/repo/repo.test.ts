@@ -20,6 +20,7 @@ import {
   getBucketProgress,
   getComingUp,
   getCountView,
+  getLoanDetail,
   getLoanRemaining,
   getLoans,
   getLocationBalances,
@@ -351,9 +352,18 @@ describe('a loan paid back weekly (the spec example)', () => {
         amountOut: 1,
       }),
     ).rejects.toThrow(/already recorded/);
-    expect(await getLoans()).toEqual([
-      { id: loanId, name: 'Tithe from Mortgage savings', remaining: 17000, currency: 'USD' },
-    ]);
+    const [summary] = await getLoans({ today: '2026-12-18' });
+    expect(summary).toMatchObject({
+      id: loanId,
+      name: 'Tithe from Mortgage savings',
+      remaining: 17000,
+      currency: 'USD',
+    });
+    expect(summary?.taken?.from).toEqual(pair(checkingBof, mortgage));
+    expect(summary?.next).toMatchObject({ dueOn: '2026-12-24', expectedAmount: 5000 });
+    const detail = await getLoanDetail(loanId, '2026-12-18');
+    expect(detail.repayments.map((m) => m.amountIn)).toEqual([3000]);
+    expect(detail.upcoming.map((o) => o.expectedAmount)).toEqual([5000, 5000, 5000, 2000]);
 
     await reverseMovement(paid, '2026-12-18');
     expect(await getLoanRemaining(loanId)).toBe(20000);

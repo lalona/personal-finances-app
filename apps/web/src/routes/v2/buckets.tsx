@@ -2,7 +2,7 @@
 import { Link } from 'react-router';
 import { List, LoadError, Loading, SectionTitle } from '@/components/screen';
 import { cn } from '@/lib/utils';
-import { useV2BucketBalances, useV2BucketProgress, useV2Buckets, useV2Household } from '@/lib/v2-queries';
+import { useV2BucketBalances, useV2BucketProgress, useV2Buckets, useV2Household, useV2Loans } from '@/lib/v2-queries';
 import { TabPage, v2Amount } from './layout';
 import { NewLink } from './locations';
 import { PlanStatus } from './progress';
@@ -35,9 +35,11 @@ export function V2BucketsPage() {
   const buckets = useV2Buckets();
   const balances = useV2BucketBalances();
   const progress = useV2BucketProgress();
-  const error = household.error ?? buckets.error ?? balances.error ?? progress.error;
+  const loans = useV2Loans();
+  const error = household.error ?? buckets.error ?? balances.error ?? progress.error ?? loans.error;
   if (error) return <LoadError error={error} />;
-  if (!household.data || !buckets.data || !balances.data || !progress.data) return <Loading />;
+  if (!household.data || !buckets.data || !balances.data || !progress.data || !loans.data) return <Loading />;
+  const names = new Map(buckets.data.map((b) => [b.id, b.name]));
   const home = household.data.homeCurrency;
   const unassigned = buckets.data.find((b) => b.systemRole === 'unassigned');
   return (
@@ -88,6 +90,41 @@ export function V2BucketsPage() {
           </section>
         );
       })}
+      <section className="flex flex-col gap-2" aria-labelledby="bucket-loans">
+        <SectionTitle
+          id="bucket-loans"
+          right={
+            <Link to="/v2/plan?kind=loan" className="font-semibold text-primary">
+              New loan
+            </Link>
+          }
+        >
+          Loans
+        </SectionTitle>
+        {loans.data.length === 0 ? (
+          <p className="text-base text-muted-foreground">
+            Nothing lent. Borrow from one bucket for another and plan how it's paid back.
+          </p>
+        ) : (
+          <List label="Loans">
+            {loans.data.map((l) => (
+              <li key={l.id}>
+                <Link to={`/v2/loans/${l.id}`} className="flex items-center gap-3 px-4 py-3">
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-base font-medium">{l.name}</span>
+                    <span className="truncate text-sm text-muted-foreground">
+                      {l.taken
+                        ? `${names.get(l.taken.from.bucketId) ?? '?'} → ${names.get(l.taken.to.bucketId) ?? '?'}`
+                        : 'Loan'}
+                    </span>
+                  </span>
+                  <span className="text-base font-semibold">{v2Amount(l.remaining, l.currency, home)}</span>
+                </Link>
+              </li>
+            ))}
+          </List>
+        )}
+      </section>
     </TabPage>
   );
 }

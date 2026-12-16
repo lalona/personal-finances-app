@@ -14,7 +14,7 @@ async function startV2(page: Page, weekly = '200') {
 
 async function newLocation(page: Page, name: string, outside: boolean, currency?: string) {
   await page.getByRole('link', { name: 'Locations' }).click();
-  await page.getByRole('link', { name: 'New' }).click();
+  await page.getByRole('link', { name: 'New', exact: true }).click();
   await page.getByLabel('Name').fill(name);
   if (outside) await page.getByRole('radio', { name: 'Outside' }).click();
   if (currency) await page.getByLabel('Currency').selectOption(currency);
@@ -44,7 +44,7 @@ test('switches to v2, sets it up, and shows weekly spending after movements', as
 
   await newLocation(page, 'Work', true);
   await page.getByRole('link', { name: 'Buckets' }).click();
-  await page.getByRole('link', { name: 'New' }).click();
+  await page.getByRole('link', { name: 'New', exact: true }).click();
   await page.getByLabel('Name').fill('Eating outside');
   await page.getByRole('button', { name: 'Save bucket' }).click();
   await expect(page.getByRole('heading', { name: 'Eating outside' })).toBeVisible();
