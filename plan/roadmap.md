@@ -593,10 +593,6 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **Restore keeps this device's `app_meta`** (as in v1), so the v2 marker and device rows survive.
 - **The share and download helpers moved to `lib/share.ts`,** so v2 can use them without loading v1's database (`lib/backup.ts` re-exports them).
 
-## M25b. v2 Google Drive sync
-
-- v2 syncs its own file, `finances-v2.sqlite`, in the same "Simple Financial App" folder as v1's `finances.sqlite`; each version reads and writes only its own.
-
 ## M26. Bring v1's balances into v2 ✅
 
 **Goal:** start v2 with v1's setup and today's balances, not its history.
@@ -614,6 +610,63 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **A loan drawn before placement** takes its accounts from where the lender's and borrower's money is today.
 - **Not brought:** income sources, suggested moves and past counts. A line item with no due date gets the first of next month.
 
-## M27. Making v2 the default
+## M27a. Plan from Add movement
+
+**Goal:** plan a future movement from where you add one, without starting over on another screen.
+
+- **Now or later on Add movement.** A "When" switch at the top: **Now** (today's form) or **Later**. Later turns the same form into a plan, keeping what's typed: the amount becomes "About how much", the date becomes "First", and Repeats, Every and Ends appear (as on Plan a movement). The button says "Save plan" and the plan goes to Coming up. This replaces the "Plan for later" link, which opened a blank form.
+- **Offer to plan after saving.** After Add movement saves (not after an edit, an undo, recording a reminder or a count), Home shows a small pop-up at the bottom: "Movement saved." with **Plan one for later** and a close button (×). M27b adds **Cover it later** to it.
+  - **Plan** opens Plan a movement filled in with the same from, to, amount and note, first date a month after the movement's date, repeating monthly; change anything before saving.
+  - It closes by itself after 6 seconds, stays while it has focus or the pointer is on it, and is announced politely to screen readers. One pop-up at a time; a new save replaces it.
+- Plan a movement stays where it is (Coming up's Plan link) and keeps the Loan mode.
+
+**Done when:** Playwright (1) adds a movement with Later and finds it in Coming up, (2) saves a movement, taps Plan in the pop-up, sees the form filled in and saves the plan, and (3) sees the pop-up close with × and, on another save, by itself; `npm run check` and the suite pass.
+
+## M27b. Cover it later
+
+**Goal:** mark money that left a place now as something to put back later, from another source and maybe another currency. It's not a loan: no bucket owes another. Examples: spends on the Mexican card, covered at month end by sending money from US Checking; money taken from Checking / Mortgage savings, put back next week from Savings / Monthly bills.
+
+- **A cover** is a one-off planned movement (kind `cover`) that puts money back into the place it left: the location and bucket of the movement it covers. It has a due date and a planned source (location and bucket), and shows in Coming up as "Cover {bucket} in {location}".
+- **How much:** what the covered movements took out, minus what has come back, in the covered place's currency (MXN for the Mexican card). A cover made on Plan a movement, with no movement behind it, takes an amount you type.
+- **Making one:**
+  - **On Add movement:** "Cover it later" (a switch under the amount), with the source and the due date. It's saved with the movement.
+  - **In the pop-up after saving:** a **Cover it later** button next to Plan one for later. It opens the cover filled in from the movement.
+  - **On Plan a movement:** a third mode, "Cover later", next to Bill or transfer and Loan.
+- **Adding to an open cover:** when a later movement leaves a place that already has an open cover, the switch and the pop-up offer "Add to the cover due {date}" instead of a new one. That's how a month of card spends adds up to one cover.
+- **Recovering:** recording opens the movement form from the source into the covered place. The amount arriving is filled in with what's left, and the amount leaving is typed exactly when the currencies differ; the rate comes from the two. A partial recovery leaves the rest due; the cover is done once what's left reaches zero. Undoing a covered movement or a recovery updates what's left.
+- **Data:** `planned_movement` gains `kind` (`plan` or `cover`) and `expected_currency` (existing plans get their from location's currency); a new table `planned_cover` (`household_id`, `planned_id`, `movement_id`, `created_at`) links a cover to the movements it covers. A recovery is a movement with `planned_id` set, as for any plan.
+
+**Done when:** Playwright spends twice from an MXN card and adds both to one cover (the pop-up offers the open one the second time), records the recovery from a USD account by typing the USD amount, and sees the cover done and the card back where it was; a cover from Checking / Mortgage savings recovered from Savings / Monthly bills in two parts; unit tests for what's left, partial recoveries and undo; `npm run check` and the suite pass.
+
+## M28. Buckets by location
+
+**Goal:** each location lists the buckets kept in it, and Add movement only offers those.
+
+- **Data:** a new table `location_bucket` (`household_id`, `location_id`, `bucket_id`, `sort_order`, `created_at`, `archived_at`): "this bucket is kept here". A bucket can be kept in several locations, and a location can keep many buckets. The migration links every bucket to each of your locations where it has had money, so nothing goes missing.
+- **Where you set it:**
+  - The location screen: "Buckets kept here", with "Keep another bucket here" and a way to stop keeping one.
+  - New location: "Buckets kept here".
+  - New / Edit bucket: "Kept in", a list of your locations to tick.
+- **Add movement** (and Edit movement, Plan a movement, the Loan form and Count): once a location is chosen, its bucket list shows only the buckets kept there, plus Unassigned, plus any bucket that still holds money there. A last option, "Another bucket…", shows the rest; saving with one of them keeps it in that location from then on. Changing the location clears a bucket that isn't kept in the new one. Outside locations (Work, Spent) list every bucket, since that side isn't your money.
+- **Rules:** Unassigned is kept everywhere and can't be removed. A bucket can't stop being kept where it still holds money (move the money first); stopping archives the link.
+
+**Done when:** Playwright keeps two buckets in one location and one in another, sees Add movement offer only the right ones as the location changes, picks "Another bucket…" and sees it kept there afterwards, and is refused when removing a bucket that holds money; the migration test links existing buckets from their history; `npm run check` and the suite pass.
+
+## M29. Loans and plans in any currency
+
+**Goal:** plan an amount in any currency, and type the exact amount in the source currency on the day it happens. (Covers get this in M27b; here it reaches bill and transfer plans and loans.)
+
+- **Any currency for a plan's amount.** Plan a movement, a loan's repayments, and Add movement's Later get a currency next to "About how much", defaulting to the from location's. For example, "Pay back USD 200" from an MXN account.
+- **Recording.** A reminder whose currency isn't the from location's opens the movement form with the amount arriving filled in, when that's the destination's currency, and the amount leaving empty. You type what really left the source account that day, and the rate comes from the two amounts, as for any movement between currencies.
+- **Loans.** The rule that repayments must be planned in the lender's currency goes. What's owed still counts in the lender's currency, from what arrives. Reminders stop at what's left when they're in the lender's currency; in another currency they show the planned amount until the loan is repaid.
+- **Data:** `planned_movement.expected_currency` from M27b, now offered on every plan.
+
+**Done when:** Playwright plans a USD repayment from an MXN location, records it by typing the MXN amount, and sees what's owed drop by the USD that arrived; `npm run check` and the suite pass.
+
+## M30. v2 Google Drive sync
+
+- v2 syncs its own file, `finances-v2.sqlite`, in the same "Simple Financial App" folder as v1's `finances.sqlite`; each version reads and writes only its own.
+
+## M31. Making v2 the default
 
 - v2 opens by default; v1 stays reachable from Settings and keeps its data, backups and Drive file.

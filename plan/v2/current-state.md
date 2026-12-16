@@ -23,7 +23,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 ## Not built yet
 
 - **v2 opens only when chosen.** Its worker starts only when a v2 screen opens, so v1 users are unaffected.
-- **No Google Drive sync** for the v2 file yet (M25b). v1's data comes over with the converter (M26), run outside the app.
+- **No Google Drive sync** for the v2 file yet (M30). v1's data comes over with the converter (M26), run outside the app.
 - **Planning rates** aren't used yet: a bucket's weekly amount counts only money in the plan's currency.
 
 ## Screens
