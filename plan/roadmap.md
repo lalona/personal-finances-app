@@ -579,6 +579,28 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **A count that matches is saved too,** with no movements, so the location shows when it was last counted.
 - **Balancing movements are noted "From a count"** and linked to the count (`count_id`).
 
-## M25. Backup, sync and making v2 the default
+## M25a. v2 backup and restore ✅
 
-- v2 backups and Drive sync kept apart from v1; v2 opens by default; v1 stays readable.
+**Goal:** back up v2's data and restore it, kept apart from v1's.
+
+- v2 Settings → Your data: Save a backup (share sheet), Download a backup, Restore from backup. Setup offers the restore too, so a new device can start from a v2 backup.
+- v2 backups are named `simple-financial-app-v2-YYYY-MM-DD.sqlite`; v1's keep `simple-financial-app-YYYY-MM-DD.sqlite`.
+- Each version refuses the other's file with a message saying where it belongs, and leaves its data alone (`inspectBackup(…, 'v1' | 'v2')`: v1 files have `entry`, v2 files `movement` and the `schema = v2` marker).
+
+**Done when:** Playwright saves a v2 backup, adds a movement, restores the backup (the movement is gone), and has a v1 backup refused; `npm run check` and the suite pass.
+
+**Decided while building:**
+- **Restore keeps this device's `app_meta`** (as in v1), so the v2 marker and device rows survive.
+- **The share and download helpers moved to `lib/share.ts`,** so v2 can use them without loading v1's database (`lib/backup.ts` re-exports them).
+
+## M25b. v2 Google Drive sync
+
+- v2 syncs its own file, `finances-v2.sqlite`, in the same "Simple Financial App" folder as v1's `finances.sqlite`; each version reads and writes only its own.
+
+## M26. Bring v1's balances into v2
+
+- A script (`scripts/v1-to-v2.ts`, with tests) turns a v1 backup into a v2 backup: locations, buckets (spending money → Weekly spending, Unassigned, Corrections), plans and groups, and one movement per bucket per account from an outside "From v1" location's "Migration" bucket, dated the day before the current week. Every account's total is checked against v1 to the cent. Open loans come with their repayment reminders. The v2 file is restored with M25a's restore.
+
+## M27. Making v2 the default
+
+- v2 opens by default; v1 stays reachable from Settings and keeps its data, backups and Drive file.

@@ -7,6 +7,7 @@
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { runMigrations } from '@/db/migrate';
 import type { OpenResult, Request, WorkerMessage, WorkerReply } from '@/db/protocol';
+import { deserialize, inspectBackup, readDeviceMeta, writeDeviceMeta } from '@/db/replace';
 import { runBatch, runQuery } from '@/db/sqlite-exec';
 import { MARKER_SQL } from './marker';
 import { migrations } from './migrations';
@@ -19,19 +20,26 @@ export const V2_FILE = '/sfa-v2.sqlite3';
 
 let sqlite3: Sqlite3 | undefined;
 let db: Database | undefined;
+let poolUtil: Awaited<ReturnType<Sqlite3['installOpfsSAHPoolVfs']>> | undefined;
 let opened: OpenResult | undefined;
 
 async function open(): Promise<OpenResult> {
   sqlite3 = await sqlite3InitModule();
   let persistent = false;
   try {
-    const poolUtil = await sqlite3.installOpfsSAHPoolVfs({ name: V2_POOL });
+    poolUtil = await sqlite3.installOpfsSAHPoolVfs({ name: V2_POOL });
     db = new poolUtil.OpfsSAHPoolDb(V2_FILE);
     persistent = true;
   } catch (error) {
     console.warn('OPFS unavailable; using an in-memory v2 database. Nothing will be saved.', error);
     db = new sqlite3.oo1.DB(':memory:', 'c');
   }
+  return prepare(persistent);
+}
+
+/** Turns on foreign keys, applies pending v2 migrations and makes sure the file is marked as v2. */
+function prepare(persistent: boolean): OpenResult {
+  if (!sqlite3 || !db) throw new Error('The v2 database is not open');
   db.exec('PRAGMA foreign_keys = ON');
   const database = db;
   const result = runMigrations(
@@ -45,6 +53,27 @@ async function open(): Promise<OpenResult> {
     appliedMigrations: result.applied,
     sqliteVersion: sqlite3.version.libVersion,
   };
+}
+
+/**
+ * Swaps in a v2 backup: checks it first (a v1 file, another app's or a newer one is refused and the
+ * current data is left alone), keeps this device's `app_meta`, then migrates it.
+ */
+async function replace(bytes: Uint8Array): Promise<OpenResult> {
+  if (!sqlite3 || !db || !opened) throw new Error('The v2 database is not open');
+  inspectBackup(sqlite3, bytes, migrations.length, 'v2');
+  const meta = readDeviceMeta(db);
+  db.close();
+  if (poolUtil && opened.persistent) {
+    await poolUtil.importDb(V2_FILE, bytes);
+    db = new poolUtil.OpfsSAHPoolDb(V2_FILE);
+  } else {
+    db = deserialize(sqlite3, bytes);
+  }
+  const result = prepare(opened.persistent);
+  writeDeviceMeta(db, meta);
+  db.exec(MARKER_SQL);
+  return result;
 }
 
 async function run(request: Request): Promise<unknown> {
@@ -61,8 +90,8 @@ async function run(request: Request): Promise<unknown> {
     case 'export':
       return sqlite3.capi.sqlite3_js_db_export(db);
     case 'replace':
-      // Restore and sync for v2 come in M25.
-      throw new Error('Replacing the v2 database is not supported yet');
+      opened = await replace(request.bytes);
+      return opened;
   }
 }
 

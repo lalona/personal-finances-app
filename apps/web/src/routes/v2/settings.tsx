@@ -1,4 +1,4 @@
-/** v2 Settings: look, plan settings, the weekly spending bucket, help and the way back to v1. */
+/** v2 Settings: look, plan settings, the weekly spending bucket, backups, help and the way back to v1. */
 import { useNavigate } from 'react-router';
 import { Field, NativeSelect, SaveError, Segmented } from '@/components/form';
 import { List, LoadError, Loading, SectionTitle } from '@/components/screen';
@@ -8,6 +8,7 @@ import { feedbackEnabled } from '@/feedback';
 import { setAppVersion } from '@/lib/app-version';
 import { useSave } from '@/lib/queries';
 import { useV2Buckets, useV2Household } from '@/lib/v2-queries';
+import { V2DataSection } from './backup';
 import { TabPage } from './layout';
 import { BucketSelect } from './pickers';
 import { DAYS_FROM_SUNDAY } from './setup';
@@ -78,6 +79,8 @@ export function V2SettingsPage() {
         </div>
         <SaveError error={save.error} />
       </section>
+
+      <V2DataSection onRestored={() => navigate('/v2')} />
 
       {feedbackEnabled && (
         <section className="flex flex-col gap-2" aria-labelledby="help">
