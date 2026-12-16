@@ -610,17 +610,33 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **A loan drawn before placement** takes its accounts from where the lender's and borrower's money is today.
 - **Not brought:** income sources, suggested moves and past counts. A line item with no due date gets the first of next month.
 
-## M27. Plan from Add movement
+## M27a. Plan from Add movement
 
 **Goal:** plan a future movement from where you add one, without starting over on another screen.
 
 - **Now or later on Add movement.** A "When" switch at the top: **Now** (today's form) or **Later**. Later turns the same form into a plan, keeping what's typed: the amount becomes "About how much", the date becomes "First", and Repeats, Every and Ends appear (as on Plan a movement). The button says "Save plan" and the plan goes to Coming up. This replaces the "Plan for later" link, which opened a blank form.
-- **Offer to plan after saving.** After Add movement saves (not after an edit, an undo, recording a reminder or a count), Home shows a small pop-up at the bottom: "Movement saved. Plan one for later?" with **Plan** and a close button (×).
+- **Offer to plan after saving.** After Add movement saves (not after an edit, an undo, recording a reminder or a count), Home shows a small pop-up at the bottom: "Movement saved." with **Plan one for later** and a close button (×). M27b adds **Cover it later** to it.
   - **Plan** opens Plan a movement filled in with the same from, to, amount and note, first date a month after the movement's date, repeating monthly; change anything before saving.
   - It closes by itself after 6 seconds, stays while it has focus or the pointer is on it, and is announced politely to screen readers. One pop-up at a time; a new save replaces it.
 - Plan a movement stays where it is (Coming up's Plan link) and keeps the Loan mode.
 
 **Done when:** Playwright (1) adds a movement with Later and finds it in Coming up, (2) saves a movement, taps Plan in the pop-up, sees the form filled in and saves the plan, and (3) sees the pop-up close with × and, on another save, by itself; `npm run check` and the suite pass.
+
+## M27b. Cover it later
+
+**Goal:** mark money that left a place now as something to put back later, from another source and maybe another currency. It's not a loan: no bucket owes another. Examples: spends on the Mexican card, covered at month end by sending money from US Checking; money taken from Checking / Mortgage savings, put back next week from Savings / Monthly bills.
+
+- **A cover** is a one-off planned movement (kind `cover`) that puts money back into the place it left: the location and bucket of the movement it covers. It has a due date and a planned source (location and bucket), and shows in Coming up as "Cover {bucket} in {location}".
+- **How much:** what the covered movements took out, minus what has come back, in the covered place's currency (MXN for the Mexican card). A cover made on Plan a movement, with no movement behind it, takes an amount you type.
+- **Making one:**
+  - **On Add movement:** "Cover it later" (a switch under the amount), with the source and the due date. It's saved with the movement.
+  - **In the pop-up after saving:** a **Cover it later** button next to Plan one for later. It opens the cover filled in from the movement.
+  - **On Plan a movement:** a third mode, "Cover later", next to Bill or transfer and Loan.
+- **Adding to an open cover:** when a later movement leaves a place that already has an open cover, the switch and the pop-up offer "Add to the cover due {date}" instead of a new one. That's how a month of card spends adds up to one cover.
+- **Recovering:** recording opens the movement form from the source into the covered place. The amount arriving is filled in with what's left, and the amount leaving is typed exactly when the currencies differ; the rate comes from the two. A partial recovery leaves the rest due; the cover is done once what's left reaches zero. Undoing a covered movement or a recovery updates what's left.
+- **Data:** `planned_movement` gains `kind` (`plan` or `cover`) and `expected_currency` (existing plans get their from location's currency); a new table `planned_cover` (`household_id`, `planned_id`, `movement_id`, `created_at`) links a cover to the movements it covers. A recovery is a movement with `planned_id` set, as for any plan.
+
+**Done when:** Playwright spends twice from an MXN card and adds both to one cover (the pop-up offers the open one the second time), records the recovery from a USD account by typing the USD amount, and sees the cover done and the card back where it was; a cover from Checking / Mortgage savings recovered from Savings / Monthly bills in two parts; unit tests for what's left, partial recoveries and undo; `npm run check` and the suite pass.
 
 ## M28. Buckets by location
 
@@ -638,15 +654,14 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 
 ## M29. Loans and plans in any currency
 
-**Goal:** plan an amount in any currency, and type the exact amount in the source currency on the day it happens.
+**Goal:** plan an amount in any currency, and type the exact amount in the source currency on the day it happens. (Covers get this in M27b; here it reaches bill and transfer plans and loans.)
 
 - **Any currency for a plan's amount.** Plan a movement, a loan's repayments, and Add movement's Later get a currency next to "About how much", defaulting to the from location's. For example, "Pay back USD 200" from an MXN account.
 - **Recording.** A reminder whose currency isn't the from location's opens the movement form with the amount arriving filled in, when that's the destination's currency, and the amount leaving empty. You type what really left the source account that day, and the rate comes from the two amounts, as for any movement between currencies.
 - **Loans.** The rule that repayments must be planned in the lender's currency goes. What's owed still counts in the lender's currency, from what arrives. Reminders stop at what's left when they're in the lender's currency; in another currency they show the planned amount until the loan is repaid.
-- **A loan planned before it happens** (to confirm). Besides "taken today", a loan can be planned for a later date in any currency. The taken part is then a reminder in Coming up, recorded like any other with the exact source amount, and its repayments start once it's recorded.
-- **Data:** `planned_movement` gains `expected_currency` (existing plans get their from location's currency) and `loan_role` (`taken` or `repayment`; existing loan plans are repayments).
+- **Data:** `planned_movement.expected_currency` from M27b, now offered on every plan.
 
-**Done when:** Playwright plans a USD repayment from an MXN location, records it by typing the MXN amount and sees what's owed drop by the USD that arrived, and (if confirmed) plans a loan for next week and records it; `npm run check` and the suite pass.
+**Done when:** Playwright plans a USD repayment from an MXN location, records it by typing the MXN amount, and sees what's owed drop by the USD that arrived; `npm run check` and the suite pass.
 
 ## M30. v2 Google Drive sync
 
