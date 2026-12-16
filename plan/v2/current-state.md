@@ -9,6 +9,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | Milestone | What | Code |
 | --- | --- | --- |
 | M20 | The rules: movement checks, rates from two amounts, reversals, live movements, balances, a location's composition, bucket plans and weekly amounts, planned movements with exceptions, loans | `packages/core-v2` |
+| M26 | v1 → v2 converter: a v1 backup becomes a v2 backup with the same balances, plans, groups and open loans | `apps/web/src/db-v2/import-v1.ts`, `apps/web/scripts/v1-to-v2.ts` |
 | M25a | Backup and restore for v2, kept apart from v1's: save, download, restore (Settings and Setup); each version refuses the other's file | `apps/web/src/lib/v2-backup.ts`, `apps/web/src/routes/v2/backup.tsx`, `apps/web/src/db-v2/worker.ts` (`replace`), `apps/web/src/db/replace.ts` |
 | M24 | Count: what the app expects by group and bucket, what's really there, balancing movements until nothing is left; last counted on the location screen | `apps/web/src/routes/v2/count.tsx`, `getCountScreen`, `saveCount` |
 | M23c | Loans: the Loan mode of Plan a movement, the loan screen with Record a payment, loans on Buckets and on the lending and borrowing buckets, Loan rows in Coming up | `apps/web/src/routes/v2/loan.tsx`, `getLoans`, `getLoanDetail` |
@@ -22,7 +23,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 ## Not built yet
 
 - **v2 opens only when chosen.** Its worker starts only when a v2 screen opens, so v1 users are unaffected.
-- **No Google Drive sync** for the v2 file yet (M25b), and **no import from v1** (M26).
+- **No Google Drive sync** for the v2 file yet (M25b). v1's data comes over with the converter (M26), run outside the app.
 - **Planning rates** aren't used yet: a bucket's weekly amount counts only money in the plan's currency.
 
 ## Screens
@@ -57,6 +58,7 @@ From v1: Settings → New version → Try the new version.
 - `apps/web/e2e/v2-loans.spec.ts` and the loan example in `repo.test.ts`: a loan paid back weekly, an extra payment, what's owed, the reminders left, and the notes on Buckets and Home.
 - `apps/web/src/db-v2/repo/count.test.ts`, `apps/web/e2e/v2-count.spec.ts`: the Count screen's data, a count that must balance, and a difference split into untracked spending and a correction.
 - `apps/web/src/db/replace.test.ts`, `apps/web/e2e/v2-backup.spec.ts`: v1 and v2 backups kept apart, and a v2 backup saved, restored and a v1 one refused.
+- `apps/web/src/db-v2/import-v1.test.ts`: a made-up v1 household converted and read back through v2's repositories.
 - `apps/web/e2e/v2-details.spec.ts`: a bucket with items and its weekly amount, a location with a group, editing and archiving a location.
 - `apps/web/src/db-v2/repo/history.test.ts` and `apps/web/e2e/v2-history.spec.ts`: undo and edit state, paging, and the flow on screen.
 - `apps/web/e2e/v2.spec.ts`: switching to v2, setup, movements and the card, a movement between currencies, the theme and going back to v1.

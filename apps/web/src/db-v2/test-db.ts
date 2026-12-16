@@ -32,6 +32,24 @@ export async function resetTestDb(): Promise<void> {
   current = db;
 }
 
+/** Replaces the test database with a copy of a v2 file (e.g. one written by the v1 converter). */
+export async function loadTestDb(bytes: Uint8Array): Promise<void> {
+  sqlite3 ??= await sqlite3InitModule();
+  current?.close();
+  const db = new sqlite3.oo1.DB(':memory:', 'c');
+  const pointer = sqlite3.wasm.allocFromTypedArray(bytes);
+  sqlite3.capi.sqlite3_deserialize(
+    db.pointer as never,
+    'main',
+    pointer,
+    bytes.byteLength,
+    bytes.byteLength,
+    sqlite3.capi.SQLITE_DESERIALIZE_FREEONCLOSE | sqlite3.capi.SQLITE_DESERIALIZE_RESIZEABLE,
+  );
+  db.exec('PRAGMA foreign_keys = ON');
+  current = db;
+}
+
 /** Raw access for assertions that go around the repositories (e.g. trying an UPDATE). */
 export function rawTestDb(): SqliteDatabase {
   return open();
