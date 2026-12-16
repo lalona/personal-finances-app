@@ -122,6 +122,7 @@ export function CoverFields({
           <Field label="Bucket there" htmlFor={`${idPrefix}-source-bucket`} error={errors.sourceBucket}>
             <BucketSelect
               id={`${idPrefix}-source-bucket`}
+              locationId={choice.sourceLocation}
               buckets={buckets.data}
               value={choice.sourceBucket}
               onChange={(e) => set({ sourceBucket: e.target.value })}
@@ -230,6 +231,7 @@ export function CoverForm({ top }: { top: ReactNode }) {
               <Field label="Bucket" htmlFor="place-bucket" error={errors.placeBucket}>
                 <BucketSelect
                   id="place-bucket"
+                  locationId={place.locationId}
                   buckets={buckets.data}
                   value={place.bucketId}
                   onChange={(e) => setPlace({ ...place, bucketId: e.target.value })}

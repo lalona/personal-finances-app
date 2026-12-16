@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { pickBucket } from './v2-helpers';
 
 async function startV2(page: Page) {
   await page.goto('/#/settings');
@@ -21,9 +22,9 @@ async function fill(page: Page, amount: string, from: [string, string], to: [str
   await page.goto('/#/v2/move');
   await page.getByLabel(/^Amount ·/).fill(amount);
   await page.locator('#from-location').selectOption({ label: from[0] });
-  await page.locator('#from-bucket').selectOption({ label: from[1] });
+  await pickBucket(page.locator('#from-bucket'), from[1]);
   await page.locator('#to-location').selectOption({ label: to[0] });
-  await page.locator('#to-bucket').selectOption({ label: to[1] });
+  await pickBucket(page.locator('#to-bucket'), to[1]);
 }
 
 const isoIn = (page: Page, days: number) =>
@@ -44,7 +45,7 @@ test('card spends in MXN join one cover, recovered from USD by typing the USD am
   await fill(page, '300', ['MX card · MXN', 'Weekly spending'], ['Tienda · MXN', 'Weekly spending']);
   await page.getByLabel('Cover it later').check();
   await page.locator('#cover-source').selectOption({ label: 'US Checking' });
-  await page.locator('#cover-source-bucket').selectOption({ label: 'Unassigned' });
+  await pickBucket(page.locator('#cover-source-bucket'), 'Unassigned');
   await page.getByLabel('By').fill(await isoIn(page, 5));
   await page.getByRole('button', { name: 'Save movement' }).click();
   await expect(popup).toContainText('Saved, with a cover.');
@@ -85,7 +86,7 @@ test('covers a movement from the pop-up, and a partial recovery leaves the rest'
   await popup.getByRole('button', { name: 'Cover it later' }).click();
   await expect(page.getByText('Put back $80.00 into US Checking / Unassigned.')).toBeVisible();
   await page.locator('#cover-source').selectOption({ label: 'US Checking' });
-  await page.locator('#cover-source-bucket').selectOption({ label: 'Weekly spending' });
+  await pickBucket(page.locator('#cover-source-bucket'), 'Weekly spending');
   await page.getByLabel('By').fill(await isoIn(page, 3));
   await page.getByRole('button', { name: 'Save cover' }).click();
   await expect(coming).toContainText('Cover Unassigned in US Checking');

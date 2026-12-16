@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { pickBucket } from './v2-helpers';
 
 async function startV2(page: Page) {
   await page.goto('/#/settings');
@@ -15,9 +16,9 @@ async function plan(page: Page, name: string, amount: string, repeat: 'Weekly' |
   await page.getByLabel('Name').fill(name);
   await page.getByLabel(/^About how much/).fill(amount);
   await page.locator('#from-location').selectOption({ label: 'Savings FCB' });
-  await page.locator('#from-bucket').selectOption({ label: 'Unassigned' });
+  await pickBucket(page.locator('#from-bucket'), 'Unassigned');
   await page.locator('#to-location').selectOption({ label: 'Spent' });
-  await page.locator('#to-bucket').selectOption({ label: 'Unassigned' });
+  await pickBucket(page.locator('#to-bucket'), 'Unassigned');
   await page.getByRole('radio', { name: repeat }).click();
   await page.getByRole('button', { name: 'Save plan' }).click();
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();

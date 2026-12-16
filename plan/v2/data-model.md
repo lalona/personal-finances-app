@@ -121,6 +121,18 @@ A reminder, not part of the ledger: plans can be edited and archived.
 | `note` | text | |
 | `created_at`, `updated_at`, `archived_at` | text | |
 
+### `location_bucket`
+
+Which buckets are kept in which of your locations (M28). Primary key (`location_id`, `bucket_id`). The trigger `movement_keeps_buckets` adds a row (or clears `archived_at`) for each side of a new movement that's on one of your locations; migration 0004 filled it from every movement so far. Unassigned needs no row.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `household_id` | text | |
+| `location_id` | text | One of your locations |
+| `bucket_id` | text | |
+| `sort_order` | integer | Default 0 |
+| `created_at`, `archived_at` | text | Stopping keeping archives the row |
+
 ### `planned_cover`
 
 The movements a cover puts back (M27b). Each must have left the cover's place (its `to` side); undoing one takes it off what's to cover.
@@ -187,6 +199,7 @@ A count: `id`, `household_id`, `location_id`, `counted_on`, `expected_amount` (b
 | A movement's screen | `getMovementDetail`: the movement, the one that undid it, the one it undoes, and whether it can still change |
 | Occurrences of plans and Coming up | `getOccurrences`, `getComingUp` (`occurrences`): Home asks for the next two weeks, overdue included; `getOccurrence` for one |
 | The Count screen | `getCountScreen`: the location's detail (by group and bucket), the Spent location in its currency and the Corrections, Unassigned and other buckets; `saveCount` writes the count and its movements together, and only if they balance. `getLocationDetail` gives the last count's date |
+| Buckets offered in a location | `getKeptBuckets`: per location of yours, the kept buckets + Unassigned + any bucket with money there; `getLocationBucketIds`, `getBucketLocationIds`, `setLocationBuckets`, `setBucketLocations` (refuse to stop where there's money) |
 | A cover's progress | `getOccurrences` gives a cover one occurrence (`coverProgress`, `coverOccurrence`): to cover = what the covered live movements took out + `cover_amount`; put back = what arrived through live movements recording it; due while anything is left, with what's left as its amount. `getOpenCovers(place)` lists the ones a new movement can join |
 | Loans and what's owed | `getLoans` (open ones: what's left, the taken movement, the next repayment due), `getLoanDetail` (plus repayments made and planned), `getLoanRemaining` (`loanRemaining`, live movements only) |
 

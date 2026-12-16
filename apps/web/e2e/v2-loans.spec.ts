@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { pickBucket } from './v2-helpers';
 
 async function startV2(page: Page) {
   await page.goto('/#/settings');
@@ -34,9 +35,9 @@ test('lends from one bucket to another, pays back weekly, and records an extra p
   await page.goto('/#/v2/move');
   await page.getByLabel(/^Amount ·/).fill('600');
   await page.locator('#from-location').selectOption({ label: 'Work' });
-  await page.locator('#from-bucket').selectOption({ label: 'Unassigned' });
+  await pickBucket(page.locator('#from-bucket'), 'Unassigned');
   await page.locator('#to-location').selectOption({ label: 'Savings FCB' });
-  await page.locator('#to-bucket').selectOption({ label: 'Mortgage savings' });
+  await pickBucket(page.locator('#to-bucket'), 'Mortgage savings');
   await page.getByRole('button', { name: 'Save movement' }).click();
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
 
@@ -45,9 +46,9 @@ test('lends from one bucket to another, pays back weekly, and records an extra p
   await page.getByRole('radio', { name: 'Loan' }).click();
   await page.getByLabel(/^Amount ·/).fill('200');
   await page.locator('#from-location').selectOption({ label: 'Savings FCB' });
-  await page.locator('#from-bucket').selectOption({ label: 'Mortgage savings' });
+  await pickBucket(page.locator('#from-bucket'), 'Mortgage savings');
   await page.locator('#to-location').selectOption({ label: 'Cash' });
-  await page.locator('#to-bucket').selectOption({ label: 'Tithe' });
+  await pickBucket(page.locator('#to-bucket'), 'Tithe');
   // Paid back from where it went, to where it came from.
   await expect(page.locator('#pay-from-location')).toHaveValue(await page.locator('#to-location').inputValue());
   await expect(page.locator('#pay-to-bucket')).toHaveValue(await page.locator('#from-bucket').inputValue());

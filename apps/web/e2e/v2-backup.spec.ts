@@ -1,4 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
+import { pickBucket } from './v2-helpers';
 
 async function download(page: Page, name: RegExp): Promise<string> {
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name }).click()]);
@@ -12,9 +13,9 @@ async function spend(page: Page, amount: string) {
   await page.goto('/#/v2/move');
   await page.getByLabel(/^Amount ·/).fill(amount);
   await page.locator('#from-location').selectOption({ label: 'Checking' });
-  await page.locator('#from-bucket').selectOption({ label: 'Weekly spending' });
+  await pickBucket(page.locator('#from-bucket'), 'Weekly spending');
   await page.locator('#to-location').selectOption({ label: 'Spent' });
-  await page.locator('#to-bucket').selectOption({ label: 'Weekly spending' });
+  await pickBucket(page.locator('#to-bucket'), 'Weekly spending');
   await page.getByRole('button', { name: 'Save movement' }).click();
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
 }

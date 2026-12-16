@@ -239,6 +239,7 @@ function CountForm({ locationId, home }: { locationId: string; home: string }) {
               <Field label={`${out ? 'From' : 'Into'} which bucket here`} htmlFor={`row-${r.key}-bucket`}>
                 <BucketSelect
                   id={`row-${r.key}-bucket`}
+                  locationId={locationId}
                   buckets={data.buckets}
                   value={r.bucket}
                   onChange={(e) => update(r.key, { bucket: e.target.value })}
@@ -257,6 +258,7 @@ function CountForm({ locationId, home }: { locationId: string; home: string }) {
                 <Field label="Bucket there" htmlFor={`row-${r.key}-other-bucket`}>
                   <BucketSelect
                     id={`row-${r.key}-other-bucket`}
+                    locationId={r.otherLocation}
                     buckets={data.buckets}
                     value={r.otherBucket}
                     onChange={(e) => update(r.key, { otherBucket: e.target.value })}

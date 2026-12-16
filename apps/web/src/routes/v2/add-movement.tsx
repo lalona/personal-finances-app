@@ -261,7 +261,12 @@ export function MovementForm({
               />
             </Field>
             <Field label="Bucket" htmlFor="from-bucket" error={errors.fromBucket?.message}>
-              <BucketSelect id="from-bucket" buckets={buckets.data} {...form.register('fromBucket')} />
+              <BucketSelect
+                id="from-bucket"
+                buckets={buckets.data}
+                locationId={fromId}
+                {...form.register('fromBucket')}
+              />
             </Field>
           </fieldset>
 
@@ -289,7 +294,7 @@ export function MovementForm({
               />
             </Field>
             <Field label="Bucket" htmlFor="to-bucket" error={errors.toBucket?.message}>
-              <BucketSelect id="to-bucket" buckets={buckets.data} {...form.register('toBucket')} />
+              <BucketSelect id="to-bucket" buckets={buckets.data} locationId={toId} {...form.register('toBucket')} />
             </Field>
             {exchange && (
               <Field
