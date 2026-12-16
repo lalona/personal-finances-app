@@ -2,16 +2,19 @@
  * TanStack Query hooks around the v2 repositories. Keys start with 'v2' so they never mix with v1's.
  * `useSave` (lib/queries.ts) invalidates every query after a write, v1's and v2's alike.
  */
-import { today } from '@sfa/core';
+import { addDays, today } from '@sfa/core';
 import { useQuery } from '@tanstack/react-query';
 import {
   getBucketBalances,
   getBucketDetail,
   getBucketProgress,
+  getComingUp,
   getHousehold,
   getLocationBalances,
   getLocationDetail,
   getMovementDetail,
+  getOccurrence,
+  getPlanned,
   getSpendingCard,
   listBuckets,
   listLocations,
@@ -44,3 +47,10 @@ export const useV2AllBuckets = () =>
   useQuery({ queryKey: ['v2', 'buckets', 'all'], queryFn: () => listBuckets({ includeArchived: true }) });
 export const useV2BucketProgress = () =>
   useQuery({ queryKey: ['v2', 'bucket-progress', today()], queryFn: () => getBucketProgress(today()) });
+/** Home's Coming up: what's due in the next two weeks, overdue ones first. */
+export const useV2ComingUp = () =>
+  useQuery({ queryKey: ['v2', 'coming-up', today()], queryFn: () => getComingUp(addDays(today(), 14)) });
+export const useV2Occurrence = (plannedId: string, dueOn: string) =>
+  useQuery({ queryKey: ['v2', 'occurrence', plannedId, dueOn], queryFn: () => getOccurrence(plannedId, dueOn) });
+export const useV2Planned = (id: string) =>
+  useQuery({ queryKey: ['v2', 'planned', id], queryFn: () => getPlanned(id) });

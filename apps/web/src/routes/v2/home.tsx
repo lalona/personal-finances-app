@@ -1,4 +1,6 @@
-/** v2 Home: the weekly spending card, Add movement and the latest movements. */
+/** v2 Home: the weekly spending card, Add movement, Coming up and the latest movements. */
+
+import { dayNumber, today } from '@sfa/core';
 import { Plus } from 'lucide-react';
 import { Link } from 'react-router';
 import { Card, List, LoadError, Loading, SectionTitle } from '@/components/screen';
@@ -6,12 +8,14 @@ import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import {
   useV2Buckets,
+  useV2ComingUp,
   useV2Household,
   useV2Locations,
   useV2RecentMovements,
   useV2SpendingCard,
 } from '@/lib/v2-queries';
 import { TabPage, v2Amount } from './layout';
+import { dayLabel } from './plan';
 
 export function V2HomePage() {
   const household = useV2Household();
@@ -19,9 +23,12 @@ export function V2HomePage() {
   const recent = useV2RecentMovements();
   const locations = useV2Locations();
   const buckets = useV2Buckets();
-  const error = household.error ?? card.error ?? recent.error ?? locations.error ?? buckets.error;
+  const coming = useV2ComingUp();
+  const error = household.error ?? card.error ?? recent.error ?? locations.error ?? buckets.error ?? coming.error;
   if (error) return <LoadError error={error} />;
-  if (!household.data || card.isPending || !recent.data || !locations.data || !buckets.data) return <Loading />;
+  if (!household.data || card.isPending || !recent.data || !locations.data || !buckets.data || !coming.data) {
+    return <Loading />;
+  }
   const home = household.data.homeCurrency;
   const s = card.data;
   const locationName = new Map(locations.data.map((l) => [l.id, l]));
@@ -95,6 +102,47 @@ export function V2HomePage() {
         <Plus className="size-5" aria-hidden />
         Add movement
       </Link>
+
+      <section className="flex flex-col gap-2" aria-labelledby="coming-up">
+        <SectionTitle
+          id="coming-up"
+          right={
+            <Link to="/v2/plan" className="font-semibold text-primary">
+              Plan
+            </Link>
+          }
+        >
+          Coming up
+        </SectionTitle>
+        {coming.data.length === 0 ? (
+          <p className="text-base text-muted-foreground">
+            Nothing in the next two weeks. Plan bills and transfers to be reminded here.
+          </p>
+        ) : (
+          <List label="Coming up">
+            {coming.data.map((o) => {
+              const overdue = dayNumber(o.showOn) < dayNumber(today());
+              const currency = locationName.get(o.plan.fromLocationId)?.currency ?? home;
+              return (
+                <li key={`${o.plannedId}|${o.dueOn}`}>
+                  <Link to={`/v2/coming/${o.plannedId}/${o.dueOn}`} className="flex items-center gap-3 px-4 py-3">
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate text-base">
+                        {o.plan.note ?? bucketName.get(o.plan.toBucketId) ?? 'Planned movement'}
+                      </span>
+                      <span className={cn('truncate text-sm', overdue ? 'text-warning' : 'text-muted-foreground')}>
+                        {overdue ? 'Was due ' : ''}
+                        {dayLabel(o.showOn)} · {bucketName.get(o.plan.fromBucketId) ?? '?'}
+                      </span>
+                    </div>
+                    <span className="text-base font-semibold">{v2Amount(o.expectedAmount, currency, home)}</span>
+                  </Link>
+                </li>
+              );
+            })}
+          </List>
+        )}
+      </section>
 
       <section className="flex flex-col gap-2" aria-labelledby="recent">
         <SectionTitle

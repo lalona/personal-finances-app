@@ -9,6 +9,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | Milestone | What | Code |
 | --- | --- | --- |
 | M20 | The rules: movement checks, rates from two amounts, reversals, live movements, balances, a location's composition, bucket plans and weekly amounts, planned movements with exceptions, loans | `packages/core-v2` |
+| M23b | Plan a movement, Coming up on Home, an occurrence with record, move and skip, edit and stop a plan | `apps/web/src/routes/v2/plan.tsx`, `getOccurrence`, `getPlanned` |
 | M23a | Each bucket's weekly amount and whether it is ahead or behind this week, on Buckets and the bucket screen; repeating dates that have passed move forward | `packages/core-v2/src/progress.ts`, `apps/web/src/db-v2/repo/plans.ts`, `apps/web/src/routes/v2/progress.tsx` |
 | M22c | History (all, or one location's or bucket's), the movement screen, Undo and Edit | `apps/web/src/routes/v2/history.tsx`, `getMovementDetail` |
 | M22b | Location and bucket screens: composition by group and bucket, groups, edit and archive; bucket plans (by date, repeats, items) with the weekly amount | `apps/web/src/routes/v2/location.tsx`, `bucket.tsx`, `apps/web/src/db-v2/repo/details.ts` |
@@ -27,9 +28,11 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | Route | Screen | Notes |
 | --- | --- | --- |
 | `/v2/setup` | Setup | Currency, first account, weekly spending, first day of the week; creates Weekly spending and Spent |
-| `/v2` | Home | Weekly spending card (left, spent this week, days left), Add movement, latest five movements |
+| `/v2` | Home | Weekly spending card (left, spent this week, days left), Add movement, Coming up (next two weeks and overdue, with Plan), latest five movements |
 | `/v2/history` | History | Every movement, newest first, 50 at a time; `?location=` or `?bucket=` for one |
 | `/v2/movements/:id`, `/v2/movements/:id/edit` | Movement, Edit movement | Amounts, sides, date, note, tags, undone or undo; Undo and Edit (the Add movement form) |
+| `/v2/plan`, `/v2/plans/:id/edit` | Plan a movement, Edit plan | Name, about how much, from, to, first date, repeat, ends; edit adds Stop this plan |
+| `/v2/coming/:id/:dueOn`, `.../record` | Occurrence, Record | Amount, date (moved, overdue), from, to; Record it (the movement form, filled in), Move to, Skip this time, Edit plan |
 | `/v2/move` | Add movement | Amount, from and to (location and bucket), swap, amount arriving between currencies, date, note |
 | `/v2/locations`, `/v2/locations/new` | Locations, New location | Yours with balances, then outside ones (Spent is built in); new: name, mine or outside, type, currency |
 | `/v2/locations/:id`, `/v2/locations/:id/edit` | Location, Edit location | Balance; what's in it by group, then bucket, with shares; New group and Edit group sheets; edit name (kind and currency while unused) and archive |
@@ -46,6 +49,7 @@ From v1: Settings → New version → Try the new version.
 - `apps/web/src/db-v2/repo/home.test.ts`: setup and the weekly spending card.
 - `apps/web/src/db-v2/repo/details.test.ts`: a location's breakdown by group and a bucket's places and weekly amount.
 - `packages/core-v2/src/progress.test.ts`, `apps/web/e2e/v2-plans.spec.ts`: rolling due dates forward, what counts as put in, ahead and behind, and the Buckets list and bucket screen.
+- `apps/web/src/db-v2/repo/coming.test.ts`, `apps/web/e2e/v2-coming-up.spec.ts`: Coming up, moving, skipping, recording with another amount, and an undo making it due again.
 - `apps/web/e2e/v2-details.spec.ts`: a bucket with items and its weekly amount, a location with a group, editing and archiving a location.
 - `apps/web/src/db-v2/repo/history.test.ts` and `apps/web/e2e/v2-history.spec.ts`: undo and edit state, paging, and the flow on screen.
 - `apps/web/e2e/v2.spec.ts`: switching to v2, setup, movements and the card, a movement between currencies, the theme and going back to v1.

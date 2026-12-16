@@ -3,7 +3,7 @@
  * they can be edited and archived. Recording an occurrence writes a real movement that points back at
  * the plan (`planned_id`, `planned_on`); undoing that movement makes the occurrence due again.
  */
-import { newId } from '@sfa/core';
+import { addDays, newId } from '@sfa/core';
 import {
   loanRemaining,
   type Occurrence,
@@ -237,4 +237,18 @@ export async function recordOccurrence(plannedId: string, dueOn: string, input: 
   const m = buildMovement(checker, input, links);
   await transaction([movementInsert(checker.ctx, m, links)]);
   return m.id;
+}
+
+/** One plan, for its screens. */
+export async function getPlanned(id: string): Promise<PlanRow> {
+  const ctx = await requireContext();
+  return getPlan(id, ctx.householdId);
+}
+
+/** One occurrence of a plan, with its status; null when the plan gives no such date. */
+export async function getOccurrence(plannedId: string, dueOn: string): Promise<ComingUp | null> {
+  assertDate(dueOn, 'The occurrence date');
+  // Far enough ahead to include an occurrence moved to a later date.
+  const all = await getOccurrences(addDays(dueOn, 400));
+  return all.find((o) => o.plannedId === plannedId && o.dueOn === dueOn) ?? null;
 }
