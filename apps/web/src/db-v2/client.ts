@@ -75,3 +75,20 @@ export async function exportDatabase(): Promise<Uint8Array> {
   await openDatabase();
   return call<Uint8Array>({ type: 'export' });
 }
+
+/**
+ * Replaces v2's database with a v2 backup. The worker checks the file first and leaves the current
+ * data alone if it is refused (a v1 file, another app's, damaged or from a newer version).
+ */
+export async function replaceDatabase(bytes: Uint8Array): Promise<OpenResult> {
+  await openDatabase();
+  const result = await call<OpenResult>({ type: 'replace', bytes });
+  if (result.appliedMigrations.length > 0) {
+    record(
+      'migration',
+      `v2: ran ${result.appliedMigrations.join(', ')} on a restored copy → version ${result.schemaVersion}`,
+    );
+  }
+  opened = Promise.resolve(result);
+  return result;
+}

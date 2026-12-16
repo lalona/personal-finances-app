@@ -88,6 +88,10 @@ Theme: **Midnight** (dark) by default: near-black blue-grey ground, mint green a
 | Accent (buttons, bars) | `#4FC08D` on `#0B1A12` text | `#1E6B52` on white text |
 | Links, active tab | `#6FD3A4` | `#1E6B52` |
 
+## Backups
+
+v2 keeps its own backups, apart from v1's. v2 Settings → Your data saves the v2 file through the share sheet or downloads it (`simple-financial-app-v2-YYYY-MM-DD.sqlite`), and restores one, replacing v2's data on this device; Setup offers the same restore. A v1 backup is refused in v2, and a v2 backup in v1, each with a message saying where it belongs. Google Drive sync (M25b) will keep `finances-v2.sqlite` next to v1's `finances.sqlite`.
+
 ## Kept from v1
 
 Integer money in minor units, rates × 10⁸, UUIDv7 IDs, an append-only ledger, `household_id` on every table, archiving instead of deleting, suggestions only (the app never moves money on its own), manual entry only, and the shared helpers in `@sfa/core` (`money`, `rate`, `id`, `date`).
@@ -100,8 +104,8 @@ v2 has its own worker, OPFS pool and database file, its own schema and migration
 | --- | --- |
 | Domain rules | `packages/core-v2` (`@sfa/core-v2`), importing only the shared helpers from `@sfa/core` |
 | Database | `apps/web/src/db-v2`: worker `sfa2-pool` / `sfa-v2.sqlite3`, migrations in `apps/web/drizzle-v2`, its own `user_version` |
-| Telling files apart | `app_meta` `schema = v2`; restore will refuse the wrong kind (M25) |
-| Sync | Same Drive folder, its own file and `appProperties` role (M25) |
+| Telling files apart | `app_meta` `schema = v2`; restore refuses the wrong kind (M25a) |
+| Sync | Same Drive folder, its own file (`finances-v2.sqlite`) and `appProperties` role (M25b) |
 | Browser storage | Keys prefixed `sfa2` |
 | Routes | Under `#/v2/` until v2 becomes the default (M22) |
 

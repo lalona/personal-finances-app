@@ -47,20 +47,43 @@ export interface BackupInfo {
   hasHousehold: boolean;
 }
 
+/** Which database a file is: v1's (`entry` ledger) or v2's (`movement` ledger, marked `schema = v2`). */
+export type AppVersion = 'v1' | 'v2';
+
+const WRONG_VERSION: Record<AppVersion, string> = {
+  v1: 'This is a backup from the new version (v2). Restore it there: Settings → Try the new version → Settings → Restore.',
+  v2: 'This is a backup from the current version (v1), not v2. Restore it in v1’s Settings.',
+};
+
+function fileVersion(db: SqliteDatabase, tables: string[]): AppVersion | null {
+  if (tables.includes('movement') && tables.includes('app_meta')) {
+    const marker = db.selectValue("SELECT value FROM app_meta WHERE key = 'schema'");
+    if (marker === 'v2') return 'v2';
+  }
+  if (tables.includes('entry')) return 'v1';
+  return null;
+}
+
 /**
  * Checks that the file is a database from this app that this version can open: SQLite, not
- * damaged, has the app's tables, and its data version is not newer than the app's.
+ * damaged, has the app's tables, is from the same version of the app (v1 or v2; each keeps its own
+ * file), and its data version is not newer than the app's.
  */
-export function inspectBackup(sqlite3: Sqlite3, bytes: Uint8Array, appSchemaVersion: number): BackupInfo {
+export function inspectBackup(
+  sqlite3: Sqlite3,
+  bytes: Uint8Array,
+  appSchemaVersion: number,
+  app: AppVersion = 'v1',
+): BackupInfo {
   if (!isSqliteFile(bytes))
     throw new BackupError("This isn't a backup from Simple Financial App (not a .sqlite file).");
   const db = deserialize(sqlite3, bytes);
   try {
     if (db.selectValue('PRAGMA quick_check') !== 'ok') throw new BackupError('This backup is damaged.');
-    const tables = db.selectValues("SELECT name FROM sqlite_master WHERE type = 'table'");
-    if (!tables.includes('household') || !tables.includes('entry')) {
-      throw new BackupError("This isn't a backup from Simple Financial App.");
-    }
+    const tables = db.selectValues("SELECT name FROM sqlite_master WHERE type = 'table'") as string[];
+    const version = tables.includes('household') ? fileVersion(db, tables) : null;
+    if (version === null) throw new BackupError("This isn't a backup from Simple Financial App.");
+    if (version !== app) throw new BackupError(WRONG_VERSION[app]);
     const schemaVersion = Number(db.selectValue('PRAGMA user_version') ?? 0);
     if (schemaVersion > appSchemaVersion) {
       throw new BackupError(
