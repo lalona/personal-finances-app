@@ -1,21 +1,24 @@
 /**
  * Add movement: an amount from one location/bucket to another. When the two locations use different
  * currencies, the amount that arrives is asked for too, and the rate comes from the two amounts.
+ * Its "When" switch turns the same form into a plan (Later), keeping what's typed; after a movement is
+ * saved, Home offers to plan one for later (`SavedPopup`).
  */
 import { zodResolver } from '@hookform/resolvers/zod';
 import { parseMoney, today } from '@sfa/core';
 import { ArrowDownUp } from 'lucide-react';
-import { useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router';
+import { Controller, useForm } from 'react-hook-form';
+import { useNavigate } from 'react-router';
 import { z } from 'zod';
-import { Field, MoneyInput, SaveError } from '@/components/form';
+import { Field, MoneyInput, SaveError, Segmented } from '@/components/form';
 import { BottomBar, FormHeader, LoadError, Loading, Page } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { type MovementInput, recordMovement } from '@/db-v2/repo';
+import { createPlanned, type MovementInput, type PlannedInput, recordMovement } from '@/db-v2/repo';
 import { useSave } from '@/lib/queries';
 import { useV2Buckets, useV2Household, useV2Locations } from '@/lib/v2-queries';
 import { BucketSelect, LocationSelect } from './pickers';
+import { RepeatFields, repeatErrors, repeatInput, repeatShape } from './repeat-fields';
 
 const schema = z.object({
   amountOut: z.string(),
@@ -26,21 +29,35 @@ const schema = z.object({
   toBucket: z.string().min(1, 'Choose a bucket'),
   occurredOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date'),
   note: z.string(),
+  when: z.enum(['now', 'later']),
+  ...repeatShape,
 });
 
 type Values = z.infer<typeof schema>;
 
+/** What Home's pop-up gets after Add movement saves: the movement, to plan one like it. */
+export interface SavedMovement {
+  /** A new one for every save, so a new save replaces the pop-up. */
+  key: number;
+  input: MovementInput;
+}
+
 export function V2AddMovementPage() {
   const navigate = useNavigate();
   const save = useSave(recordMovement);
+  const plan = useSave(createPlanned);
   return (
     <MovementForm
       title="New movement"
       cancelTo="/v2"
       submitLabel="Save movement"
-      save={save}
-      planLink
-      onSubmit={(input) => save.mutate(input, { onSuccess: () => navigate('/v2') })}
+      save={{ error: save.error ?? plan.error, isPending: save.isPending || plan.isPending }}
+      onSubmit={(input) =>
+        save.mutate(input, {
+          onSuccess: () => navigate('/v2', { state: { saved: { key: Date.now(), input } satisfies SavedMovement } }),
+        })
+      }
+      onPlan={(input) => plan.mutate(input, { onSuccess: () => navigate('/v2') })}
     />
   );
 }
@@ -55,7 +72,7 @@ export function MovementForm({
   initial,
   save,
   onSubmit,
-  planLink = false,
+  onPlan,
 }: {
   title: string;
   cancelTo: string;
@@ -63,8 +80,8 @@ export function MovementForm({
   initial?: Partial<Values>;
   save: { error: Error | null; isPending: boolean };
   onSubmit: (input: MovementInput) => void;
-  /** Add movement offers "Plan for later" instead, for a movement that hasn't happened yet. */
-  planLink?: boolean;
+  /** Add movement only: shows the Now / Later switch, and Later saves a plan through this. */
+  onPlan?: (input: PlannedInput) => void;
 }) {
   const household = useV2Household();
   const locations = useV2Locations();
@@ -80,6 +97,11 @@ export function MovementForm({
       toBucket: '',
       occurredOn: today(),
       note: '',
+      when: 'now',
+      repeat: 'once',
+      interval: '1',
+      ends: 'never',
+      count: '',
       ...initial,
     },
   });
@@ -88,10 +110,12 @@ export function MovementForm({
   if (!household.data || !locations.data || !buckets.data) return <Loading />;
   const home = household.data.homeCurrency;
   const byId = new Map(locations.data.map((l) => [l.id, l]));
-  const [fromId, toId] = form.watch(['fromLocation', 'toLocation']);
+  const [fromId, toId, when] = form.watch(['fromLocation', 'toLocation', 'when']);
+  const later = onPlan !== undefined && when === 'later';
   const fromCurrency = byId.get(fromId)?.currency ?? home;
   const toCurrency = byId.get(toId)?.currency ?? fromCurrency;
-  const exchange = fromCurrency !== toCurrency;
+  // A plan is in the from location's currency; what arrives is typed when it's recorded.
+  const exchange = !later && fromCurrency !== toCurrency;
   const errors = form.formState.errors;
 
   const swap = () => {
@@ -106,6 +130,20 @@ export function MovementForm({
     const out = parseMoney(v.amountOut, fromCurrency);
     if (out === null || out <= 0) {
       form.setError('amountOut', { message: 'Enter an amount, like 24.80' });
+      return;
+    }
+    if (later && onPlan) {
+      const problems = repeatErrors(v);
+      for (const [field, message] of Object.entries(problems)) form.setError(field as keyof Values, { message });
+      if (Object.keys(problems).length > 0) return;
+      onPlan({
+        from: { locationId: v.fromLocation, bucketId: v.fromBucket },
+        to: { locationId: v.toLocation, bucketId: v.toBucket },
+        expectedAmount: out,
+        firstOn: v.occurredOn,
+        ...repeatInput(v),
+        note: v.note,
+      });
       return;
     }
     let amountIn: number | undefined;
@@ -130,9 +168,31 @@ export function MovementForm({
   return (
     <>
       <Page>
-        <FormHeader title={title} cancelTo={cancelTo} />
+        <FormHeader title={later ? 'Plan a movement' : title} cancelTo={cancelTo} />
         <form id="v2-movement" className="flex flex-col gap-5" onSubmit={form.handleSubmit(submit)}>
-          <Field label={`Amount · ${fromCurrency}`} htmlFor="amount-out" error={errors.amountOut?.message}>
+          {onPlan && (
+            <Controller
+              control={form.control}
+              name="when"
+              render={({ field }) => (
+                <Segmented
+                  label="When"
+                  value={field.value}
+                  onChange={field.onChange}
+                  options={[
+                    { value: 'now', label: 'Now' },
+                    { value: 'later', label: 'Later' },
+                  ]}
+                />
+              )}
+            />
+          )}
+          <Field
+            label={`${later ? 'About how much' : 'Amount'} · ${fromCurrency}`}
+            htmlFor="amount-out"
+            hint={later ? 'You correct it when you record it.' : undefined}
+            error={errors.amountOut?.message}
+          >
             <MoneyInput
               id="amount-out"
               placeholder="0.00"
@@ -195,24 +255,27 @@ export function MovementForm({
           </fieldset>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Date" htmlFor="occurred-on" error={errors.occurredOn?.message}>
+            <Field label={later ? 'First' : 'Date'} htmlFor="occurred-on" error={errors.occurredOn?.message}>
               <Input id="occurred-on" type="date" {...form.register('occurredOn')} />
-              {planLink && (
-                <Link to="/v2/plan" className="flex min-h-11 items-center font-semibold text-primary">
-                  Plan for later
-                </Link>
-              )}
             </Field>
-            <Field label="Note" htmlFor="note">
-              <Input id="note" placeholder="Optional" {...form.register('note')} />
+            <Field label={later ? 'Name' : 'Note'} htmlFor="note">
+              <Input id="note" placeholder={later ? 'Like Phone' : 'Optional'} {...form.register('note')} />
             </Field>
           </div>
+          {later && (
+            <>
+              <RepeatFields form={form} />
+              <p className="text-sm text-muted-foreground">
+                Only a reminder in Coming up: nothing moves until you record it, with the real amount.
+              </p>
+            </>
+          )}
         </form>
         <SaveError error={save.error} />
       </Page>
       <BottomBar>
         <Button type="submit" form="v2-movement" className="flex-1" disabled={save.isPending}>
-          {submitLabel}
+          {later ? 'Save plan' : submitLabel}
         </Button>
       </BottomBar>
     </>
