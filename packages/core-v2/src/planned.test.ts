@@ -55,6 +55,14 @@ describe('occurrenceDate', () => {
 });
 
 describe('a loan paid back weekly', () => {
+  it('in another currency, keeps the planned amount and stops once repaid', () => {
+    const list = occurrences(weekly, '2027-01-07', [], [taken], loanRemaining('loan1', [taken]), false);
+    expect(list.map((o) => [o.status, o.expectedAmount])).toEqual(
+      ['2026-12-17', '2026-12-24', '2026-12-31', '2027-01-07'].map(() => ['due', 5000]),
+    );
+    expect(occurrences(weekly, '2027-01-07', [], [taken], 0, false).every((o) => o.status === 'skipped')).toBe(true);
+  });
+
   it('has four reminders of 50, the last on Jan 7', () => {
     const list = occurrences(weekly, '2027-02-01', [], [taken], loanRemaining('loan1', [taken]));
     expect(list.filter((o) => o.status === 'due').map((o) => [o.dueOn, o.expectedAmount])).toEqual([

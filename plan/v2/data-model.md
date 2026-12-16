@@ -110,7 +110,7 @@ A reminder, not part of the ledger: plans can be edited and archived.
 | `id`, `household_id` | text | |
 | `from_location_id`, `from_bucket_id`, `to_location_id`, `to_bucket_id` | text | Checked like a movement's sides when saved |
 | `expected_amount` | integer | In `expected_currency`, > 0. For a cover: what was to cover when it was made |
-| `expected_currency` | text | The from location's currency for a plan, the covered place's for a cover (migration 0003 fills it for older plans) |
+| `expected_currency` | text | The from or to location's currency for a plan (M29; the from one's by default), the covered place's for a cover. Recording fills in the side in this currency. Migration 0003 filled it for older plans |
 | `kind` | text | `plan` (default) or `cover` (M27b): a cover puts money back into its `to` side, the place it left, from its `from` side |
 | `cover_amount` | integer | A cover made without a movement: the amount typed; NULL otherwise |
 | `first_on` | text | The first occurrence |

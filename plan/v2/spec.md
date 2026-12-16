@@ -58,7 +58,8 @@ Each bucket with a target shows how it is doing **this week**, as an amount:
 A planned movement is a reminder of a movement you intend to make. It never moves money. On its date it shows in Coming up; you record the real movement from a pre-filled form (correcting the amount), move it to another date, or skip it. The recorded movement carries `plannedId` and `plannedOn`; undoing it makes the occurrence due again.
 
 - **Repeat:** once, or every N weeks, months or years, optionally a set number of times. Monthly dates keep the first day and clamp to short months.
-- **Loan:** the real movement taken today plus planned repayments, tied by `loanId` (roles `taken` and `repayment`). What's owed is what was taken minus what was repaid, in the lender's currency. Reminders expect no more than what's left and stop once it's repaid.
+- **Loan:** the real movement taken today plus planned repayments, tied by `loanId` (roles `taken` and `repayment`). What's owed is what was taken minus what was repaid, in the lender's currency. Reminders stop once it's repaid; in the lender's currency they expect no more than what's left, and in another currency they keep their planned amount.
+- **Any currency (M29):** a plan's amount is in the from or the to location's currency, chosen when they differ. Recording fills in the side in that currency and leaves the other to type on the day; the rate comes from the two.
 - While a loan is open, the money is gone from the lending bucket until it's repaid; the bucket only shows a note that it's owed back.
 - A repayment can come from any location and bucket, not only where the money went.
 

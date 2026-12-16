@@ -33,8 +33,13 @@ import {
 export interface PlannedInput {
   from: Pair;
   to: Pair;
-  /** In the from location's currency. */
+  /** In `expectedCurrency`. */
   expectedAmount: number;
+  /**
+   * The currency of the amount: the from location's (the default) or the to location's. Recording fills
+   * in the side in this currency and leaves the other to type (M29).
+   */
+  expectedCurrency?: string;
   firstOn: string;
   repeat: PlannedMovement['repeat'];
   interval?: number;
@@ -61,6 +66,18 @@ function toCorePlan(row: PlanRow): PlannedMovement {
 }
 
 /** Checks a plan's two sides as if it were a movement, then returns its insert. */
+/** A plan's currency: the one asked for, which must be the from or to location's; else the from one's. */
+function planCurrency(checker: Checker, input: PlannedInput): string {
+  const from = checker.locations.get(input.from.locationId)?.currency;
+  const to = checker.locations.get(input.to.locationId)?.currency;
+  if (!from) throw new RepoError('Unknown location');
+  if (input.expectedCurrency === undefined) return from;
+  if (input.expectedCurrency !== from && input.expectedCurrency !== to) {
+    throw new RepoError('Plan the amount in the currency of where it comes from or where it goes');
+  }
+  return input.expectedCurrency;
+}
+
 export function plannedInsert(
   checker: Checker,
   input: PlannedInput,
@@ -80,7 +97,7 @@ export function plannedInsert(
   return db.insert(plannedMovement).values({
     id,
     householdId: checker.ctx.householdId,
-    expectedCurrency: checker.locations.get(input.from.locationId)?.currency ?? null,
+    expectedCurrency: planCurrency(checker, input),
     fromLocationId: input.from.locationId,
     fromBucketId: input.from.bucketId,
     toLocationId: input.to.locationId,
@@ -125,7 +142,7 @@ export async function updatePlanned(id: string, input: PlannedInput): Promise<vo
       interval: input.interval ?? 1,
       countLimit: input.countLimit ?? null,
       note: input.note?.trim() || null,
-      expectedCurrency: checker.locations.get(input.from.locationId)?.currency ?? null,
+      expectedCurrency: planCurrency(checker, input),
     })
     .where(eq(plannedMovement.id, row.id));
 }
@@ -242,7 +259,11 @@ export async function getOccurrences(until: string, options: { coversOnly?: bool
       continue;
     }
     const left = plan.loanId ? loanRemaining(plan.loanId, movements) : undefined;
-    for (const o of occurrences(toCorePlan(plan), until, coreExceptions, movements, left)) {
+    // What's left on a loan is in the currency it was taken from; reminders in it expect no more than that.
+    const taken = plan.loanId ? movements.find((m) => m.loanId === plan.loanId && m.loanRole === 'taken') : undefined;
+    const loanCurrency = taken ? checker.locations.get(taken.from.locationId)?.currency : undefined;
+    const inLoanCurrency = loanCurrency === undefined || loanCurrency === currency;
+    for (const o of occurrences(toCorePlan(plan), until, coreExceptions, movements, left, inLoanCurrency)) {
       result.push({ ...o, plan, currency });
     }
   }

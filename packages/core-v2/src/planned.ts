@@ -61,7 +61,9 @@ export function occurrenceDate(plan: PlannedMovement, n: number): IsoDate {
 /**
  * The occurrences of a plan up to `until`, each with its status. An occurrence is done when a live
  * movement records it (undoing that movement makes it due again). A plan tied to a loan stops once the
- * loan has nothing left to repay, given as `loanRemaining`.
+ * loan has nothing left to repay, given as `loanRemaining`. Its reminders expect no more than what's left
+ * when they're in the loan's currency (`inLoanCurrency`, the default); in another currency they keep
+ * their planned amount, since what's left can't be compared.
  */
 export function occurrences(
   plan: PlannedMovement,
@@ -69,6 +71,7 @@ export function occurrences(
   exceptions: readonly PlannedException[],
   movements: readonly Movement[],
   loanRemaining?: number,
+  inLoanCurrency = true,
 ): Occurrence[] {
   const done = new Set(
     liveMovements(movements)
@@ -97,6 +100,7 @@ export function occurrences(
   return result.map((o) => {
     if (o.status !== 'due') return o;
     if (left <= 0) return { ...o, status: 'skipped' as const };
+    if (!inLoanCurrency) return o;
     const expected = Math.min(o.expectedAmount, left);
     left -= expected;
     return { ...o, expectedAmount: expected };

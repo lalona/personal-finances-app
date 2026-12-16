@@ -669,7 +669,7 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **The bucket picker does the filtering** (`BucketSelect` with `locationId`), so every form that picks a bucket for a location gets it: Add movement, Edit movement, Plan a movement, the Loan form, Count and covers. A form opened with a bucket that isn't offered still shows it.
 - **Change, not one at a time:** the location screen edits "Buckets kept here" in one dialog of checkboxes.
 
-## M29. Loans and plans in any currency
+## M29. Loans and plans in any currency ✅
 
 **Goal:** plan an amount in any currency, and type the exact amount in the source currency on the day it happens. (Covers get this in M27b; here it reaches bill and transfer plans and loans.)
 
@@ -679,6 +679,11 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **Data:** `planned_movement.expected_currency` from M27b, now offered on every plan.
 
 **Done when:** Playwright plans a USD repayment from an MXN location, records it by typing the MXN amount, and sees what's owed drop by the USD that arrived; `npm run check` and the suite pass.
+
+**Decided while building:**
+- **"Any currency" means either side's:** a plan's amount is in the from or the to location's currency (`Amount in: MXN (leaving) / USD (arriving)`, shown only when they differ). An amount in a third currency couldn't be filled in on either side when recording, so it's refused.
+- **Loans default to the lender's currency** when the way back can use it. In another currency, "All at once" asks about how much, and "In payments" repeats until the loan is repaid (no count, since it can't be worked out from the total).
+- **Record a payment on a loan** fills in the side in the loan's currency, so paying from MXN fills in the USD arriving.
 
 ## M30. v2 Google Drive sync
 
