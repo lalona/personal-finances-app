@@ -9,6 +9,7 @@ import {
   getBucketDetail,
   getBucketProgress,
   getComingUp,
+  getCountScreen,
   getHousehold,
   getLoanDetail,
   getLoans,
@@ -61,3 +62,5 @@ export const useV2Loans = () =>
   useQuery({ queryKey: ['v2', 'loans', today()], queryFn: () => getLoans({ today: today() }) });
 export const useV2LoanDetail = (id: string) =>
   useQuery({ queryKey: ['v2', 'loan', id, today()], queryFn: () => getLoanDetail(id, today()) });
+export const useV2CountScreen = (locationId: string) =>
+  useQuery({ queryKey: ['v2', 'count', locationId], queryFn: () => getCountScreen(locationId), enabled: !!locationId });

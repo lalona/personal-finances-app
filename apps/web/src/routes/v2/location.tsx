@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { archiveGroup, archiveLocation, createGroup, renameGroup, setGroupBuckets, updateLocation } from '@/db-v2/repo';
-import { CURRENCIES } from '@/lib/format';
+import { CURRENCIES, formatDate } from '@/lib/format';
 import { useSave } from '@/lib/queries';
 import { cn } from '@/lib/utils';
 import { useV2Buckets, useV2Household, useV2LocationDetail } from '@/lib/v2-queries';
@@ -75,6 +75,7 @@ export function V2LocationPage() {
         <p className="text-sm text-muted-foreground">
           {KIND_LABELS[loc.kind]} · {loc.currency}
           {loc.owner === 'outside' && ' · not counted as yours'}
+          {d.lastCountedOn && ` · last counted ${formatDate(d.lastCountedOn)}`}
         </p>
       </section>
       <Link
@@ -83,12 +84,22 @@ export function V2LocationPage() {
       >
         Add movement
       </Link>
-      <Link
-        to={`/v2/history?location=${loc.id}`}
-        className="-mt-2 flex min-h-11 items-center justify-center text-base font-semibold text-primary"
-      >
-        History
-      </Link>
+      <div className="-mt-2 flex justify-center gap-6">
+        {loc.owner === 'mine' && (
+          <Link
+            to={`/v2/count?location=${loc.id}`}
+            className="flex min-h-11 items-center text-base font-semibold text-primary"
+          >
+            Count
+          </Link>
+        )}
+        <Link
+          to={`/v2/history?location=${loc.id}`}
+          className="flex min-h-11 items-center text-base font-semibold text-primary"
+        >
+          History
+        </Link>
+      </div>
 
       {loc.owner === 'mine' && (
         <section className="flex flex-col gap-2" aria-labelledby="whats-in-it">

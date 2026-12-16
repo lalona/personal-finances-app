@@ -564,9 +564,20 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **In payments sets the number of payments** from the total and each amount (the last one smaller), so reminders stop on their own; an extra payment lowers the ones left.
 - **The name defaults to the lending bucket's**; reminders read "Pay back {name}".
 
-## M24. Count, groups and the location screen
+## M24. Count ✅
 
-- Count with the composition by group and bucket; bucket groups; the location and bucket screens.
+**Goal:** count what's really in a location and explain any difference with movements. (Groups and the location and bucket screens shipped in M22b.)
+
+- Count (`/v2/count`, from Home and from each of your locations): pick a location; see what the app expects by group and bucket, with shares; type what's really there and the date.
+- A difference opens Balance it: movements out of (or into) a bucket there, to (or from) another location in the same currency and a bucket there. The first one follows the difference until you edit it; each new one starts with what's left. Save is enabled only when nothing is left to balance; the count and its movements are saved together.
+- The location screen says when it was last counted.
+
+**Done when:** Playwright counts $733 where $770 was expected, splits the $37 into $30 of untracked spending and a $7 correction, and sees the new balance, the date and $30 spent on Home; `npm run check` and the suite pass.
+
+**Decided while building:**
+- **The default other side is Spent / Corrections,** created the first time a count needs them. Choosing Spent with the bucket you spent from records untracked spending instead, and it then counts on Home.
+- **A count that matches is saved too,** with no movements, so the location shows when it was last counted.
+- **Balancing movements are noted "From a count"** and linked to the count (`count_id`).
 
 ## M25. Backup, sync and making v2 the default
 
