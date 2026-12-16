@@ -52,7 +52,7 @@ export function V2DataSection({ onRestored }: { onRestored: () => void }) {
         <li>
           <ActionRow
             title="Save a backup"
-            detail="Share the new version's .sqlite file to Drive, email or Files"
+            detail="Share the .sqlite file to Drive, email or Files"
             disabled={backup.isPending}
             onClick={() => {
               setMessage(null);
@@ -74,14 +74,12 @@ export function V2DataSection({ onRestored }: { onRestored: () => void }) {
         <li>
           <ActionRow
             title="Restore from backup"
-            detail="Replaces the new version's data on this device"
+            detail="Replaces the data on this device"
             onClick={() => setRestoring(true)}
           />
         </li>
       </List>
-      <p className="text-sm text-muted-foreground">
-        These are the new version's backups. The current version's data and backups are kept separately.
-      </p>
+      <p className="text-sm text-muted-foreground">The previous version's data and backups are kept separately.</p>
       {message && (
         <p role="status" className="rounded-xl bg-primary-soft p-3 text-base">
           {message}
@@ -119,8 +117,8 @@ export function V2RestoreDialog({ onClose, onRestored }: { onClose: () => void; 
         }}
       >
         <p className="text-base">
-          Everything in the new version on this device is replaced by the backup: locations, buckets, plans and history.
-          Save a backup first if you might want today's copy back. The current version isn't touched.
+          Everything on this device is replaced by the backup: locations, buckets, plans and history. Save a backup
+          first if you might want today's copy back. The previous version isn't touched.
         </p>
         <Field label="Backup file" htmlFor={`${id}-file`}>
           <Input

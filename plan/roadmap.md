@@ -702,6 +702,15 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **v2 sync starts with the first v2 screen,** so v1-only users don't load it.
 - **Access is the same:** sync is invite-only for both versions (M19); v2 links to the request in v1's feedback.
 
-## M31. Making v2 the default
+## M31. Making v2 the default ✅
 
-- v2 opens by default; v1 stays reachable from Settings and keeps its data, backups and Drive file.
+**Goal:** the app opens in v2; v1 stays reachable from Settings and keeps its data, backups and Drive file.
+
+- A device that never chose a version opens v2. One that chose the previous version (v2 Settings → **Use the previous version**) keeps opening v1, until v1 Settings → **Use the new version**.
+- Wording: v1 is "the previous version" in v2; v1's button reads "Use the new version".
+
+**Done when:** Playwright opens a fresh device into v2's setup, switches to the previous version and sees it stick across a reload, and switches back to v2 with its data; `npm run check` and the suite pass.
+
+**Decided while building:**
+- **Only the choice changed:** `getAppVersion` now falls back to v2, and `AppLayout` sends `/` to `/v2` unless the device chose v1. v1's routes, database, backups and Drive sync are untouched, and v1's sync keeps running for an account connected in v1.
+- **Tests start where they were written:** Playwright's default browser state (`e2e/state/v1.json`) chooses the previous version, so v1 tests open v1 and v2 tests switch as before; `e2e/v2-default.spec.ts` starts from a fresh device.

@@ -1,6 +1,7 @@
 /**
- * Which version of the app opens: v1 (default) or v2 (plan/v2/spec.md). Kept on this device only, in
- * localStorage, outside both databases, so switching never touches either one's data.
+ * Which version of the app opens: v2 (the default since M31) or v1, the previous version, for someone who
+ * chose it (plan/v2/spec.md). Kept on this device only, in localStorage, outside both databases, so
+ * switching never touches either one's data.
  */
 export type AppVersion = 'v1' | 'v2';
 
@@ -8,9 +9,9 @@ const KEY = 'sfa2:app-version';
 
 export function getAppVersion(): AppVersion {
   try {
-    return localStorage.getItem(KEY) === 'v2' ? 'v2' : 'v1';
+    return localStorage.getItem(KEY) === 'v1' ? 'v1' : 'v2';
   } catch {
-    return 'v1';
+    return 'v2';
   }
 }
 

@@ -791,8 +791,8 @@ function NewVersionSection() {
     <section aria-labelledby="new-version" className="flex flex-col gap-3">
       <SectionTitle id="new-version">New version</SectionTitle>
       <p className="text-base text-muted-foreground">
-        A simpler version built on locations, buckets and movements. It keeps its own data, so trying it doesn't change
-        anything here, and you can come back any time from its Settings.
+        A simpler version built on locations, buckets and movements, and the one the app opens by default. It keeps its
+        own data, so using it doesn't change anything here, and you can come back any time from its Settings.
       </p>
       <Button
         variant="outline"
@@ -801,7 +801,7 @@ function NewVersionSection() {
           navigate('/v2');
         }}
       >
-        Try the new version
+        Use the new version
       </Button>
     </section>
   );

@@ -112,7 +112,7 @@ export function V2SyncSection() {
         <p className="text-sm text-muted-foreground">
           {connected
             ? 'Syncs when you open the app and a few seconds after each change. If both devices changed, you choose which copy to keep.'
-            : 'The new version is saved as its own file, finances-v2.sqlite, in the “Simple Financial App” folder in your My Drive, next to the current version’s. Each version syncs only its own file.'}
+            : 'Your data is saved as one file, finances-v2.sqlite, in a “Simple Financial App” folder in your My Drive, next to the previous version’s. Each version syncs only its own file.'}
         </p>
       </div>
     </section>

@@ -51,8 +51,8 @@ export interface BackupInfo {
 export type AppVersion = 'v1' | 'v2';
 
 const WRONG_VERSION: Record<AppVersion, string> = {
-  v1: 'This is a backup from the new version (v2). Restore it there: Settings → Try the new version → Settings → Restore.',
-  v2: 'This is a backup from the current version (v1), not v2. Restore it in v1’s Settings.',
+  v1: 'This is a backup from the new version (v2). Restore it there: Settings → Use the new version → Settings → Restore.',
+  v2: 'This is a backup from the previous version (v1). Restore it in the previous version’s Settings.',
 };
 
 function fileVersion(db: SqliteDatabase, tables: string[]): AppVersion | null {

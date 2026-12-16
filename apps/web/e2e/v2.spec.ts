@@ -4,7 +4,7 @@ import { pickBucket } from './v2-helpers';
 /** From v1's Settings into v2, then v2's first-run setup. */
 async function startV2(page: Page, weekly = '200') {
   await page.goto('/#/settings');
-  await page.getByRole('button', { name: 'Try the new version' }).click();
+  await page.getByRole('button', { name: 'Use the new version' }).click();
   await expect(page).toHaveURL(/#\/v2\/setup$/);
   await expect(page.getByRole('heading', { name: 'Welcome to the new version' })).toBeVisible();
   await page.getByLabel('Your first account').fill('Checking FCB');
@@ -103,7 +103,7 @@ test('switches the theme, and going back to v1 leaves its look and data alone', 
   await page.getByRole('radio', { name: 'Light' }).click();
   await expect(page.locator('html')).toHaveAttribute('data-v2-theme', 'light');
 
-  await page.getByRole('button', { name: 'Go back to the current version' }).click();
+  await page.getByRole('button', { name: 'Use the previous version' }).click();
   await expect(page).toHaveURL(/#\/setup\/basics$/);
   await expect(page.locator('html')).not.toHaveAttribute('data-v2-theme', /.*/);
   await page.goto('/');

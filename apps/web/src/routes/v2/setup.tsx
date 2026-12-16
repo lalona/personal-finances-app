@@ -121,7 +121,7 @@ export function V2SetupPage() {
         <SaveError error={save.error} />
         <V2SetupFromDrive />
         <Button type="button" variant="ghost" className="text-primary" onClick={() => setRestoring(true)}>
-          Restore a backup of the new version instead
+          Restore a backup instead
         </Button>
         {restoring && <V2RestoreDialog onClose={() => setRestoring(false)} onRestored={() => navigate('/v2')} />}
       </Page>

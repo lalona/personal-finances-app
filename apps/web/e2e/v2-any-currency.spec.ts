@@ -3,7 +3,7 @@ import { pickBucket } from './v2-helpers';
 
 async function startV2(page: Page) {
   await page.goto('/#/settings');
-  await page.getByRole('button', { name: 'Try the new version' }).click();
+  await page.getByRole('button', { name: 'Use the new version' }).click();
   await page.getByLabel('Your first account').fill('US Checking');
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();

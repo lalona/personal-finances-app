@@ -36,7 +36,7 @@ function V2DatabaseGate({ children }: { children: ReactNode }) {
         error={error}
         where="opening the v2 database"
         title="Your data couldn't be opened"
-        message="The app couldn't open the new version's data on this device. Restarting often helps; if it doesn't, report the problem."
+        message="The app couldn't open your data on this device. Restarting often helps; if it doesn't, report the problem."
       />
     );
   }

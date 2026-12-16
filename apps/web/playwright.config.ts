@@ -11,6 +11,9 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4173',
     trace: 'on-first-retry',
+    // The app opens v2 by default (M31). Most tests start on the previous version, as they were written;
+    // e2e/v2-default.spec.ts starts from a fresh device.
+    storageState: 'e2e/state/v1.json',
     launchOptions: process.env.PLAYWRIGHT_CHROME_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROME_PATH } : {},
   },
   projects: [{ name: 'phone', use: { ...devices['Pixel 7'] } }],
