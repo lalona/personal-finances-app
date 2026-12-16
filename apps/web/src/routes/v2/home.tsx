@@ -102,6 +102,12 @@ export function V2HomePage() {
         <Plus className="size-5" aria-hidden />
         Add movement
       </Link>
+      <Link
+        to="/v2/count"
+        className="-mt-2 flex h-12 items-center justify-center rounded-xl border text-base font-semibold hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        Count
+      </Link>
 
       <section className="flex flex-col gap-2" aria-labelledby="coming-up">
         <SectionTitle

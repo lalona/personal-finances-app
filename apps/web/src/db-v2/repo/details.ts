@@ -1,8 +1,8 @@
 /** What the location and bucket screens show, read in one call each. */
 import { today as todayOn } from '@sfa/core';
-import { and, asc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull } from 'drizzle-orm';
 import { db } from '@/db-v2/client';
-import { bucket, bucketPlanItem, location } from '@/db-v2/schema';
+import { bucket, bucketPlanItem, location, locationCount } from '@/db-v2/schema';
 import { getPairBalances } from './balances';
 import { RepoError, requireContext } from './context';
 import { listGroups } from './groups';
@@ -29,12 +29,24 @@ export interface LocationDetail {
   ungrouped: { bucketId: string; balance: number; shareBp: number | null }[];
   /** Whether a movement uses it (kind and currency are then locked). */
   used: boolean;
+  /** The date of its last count, if any. */
+  lastCountedOn: string | null;
 }
 
 /** A location's balance and what makes it up, by group, then bucket. Buckets at zero are left out. */
 export async function getLocationDetail(id: string): Promise<LocationDetail> {
   const loc = await getLocation(id);
-  const [pairs, groups] = await Promise.all([getPairBalances(), listGroups(id)]);
+  const [pairs, groups, lastCount] = await Promise.all([
+    getPairBalances(),
+    listGroups(id),
+    db
+      .select({ countedOn: locationCount.countedOn })
+      .from(locationCount)
+      .where(eq(locationCount.locationId, id))
+      .orderBy(desc(locationCount.countedOn), desc(locationCount.id))
+      .limit(1)
+      .get(),
+  ]);
   const rows = pairs.filter((p) => p.locationId === id);
   const held = rows.filter((p) => p.balance !== 0);
   const total = held.reduce((sum, p) => sum + p.balance, 0);
@@ -55,7 +67,14 @@ export async function getLocationDetail(id: string): Promise<LocationDetail> {
     .filter((p) => !grouped.has(p.bucketId))
     .map((p) => ({ bucketId: p.bucketId, balance: p.balance, shareBp: share(p.balance) }))
     .sort((a, b) => b.balance - a.balance);
-  return { location: loc, total, groups: groupRows, ungrouped, used: rows.length > 0 };
+  return {
+    location: loc,
+    total,
+    groups: groupRows,
+    ungrouped,
+    used: rows.length > 0,
+    lastCountedOn: lastCount?.countedOn ?? null,
+  };
 }
 
 export interface BucketDetail {
