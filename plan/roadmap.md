@@ -593,10 +593,6 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **Restore keeps this device's `app_meta`** (as in v1), so the v2 marker and device rows survive.
 - **The share and download helpers moved to `lib/share.ts`,** so v2 can use them without loading v1's database (`lib/backup.ts` re-exports them).
 
-## M25b. v2 Google Drive sync
-
-- v2 syncs its own file, `finances-v2.sqlite`, in the same "Simple Financial App" folder as v1's `finances.sqlite`; each version reads and writes only its own.
-
 ## M26. Bring v1's balances into v2 ✅
 
 **Goal:** start v2 with v1's setup and today's balances, not its history.
@@ -614,6 +610,48 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **A loan drawn before placement** takes its accounts from where the lender's and borrower's money is today.
 - **Not brought:** income sources, suggested moves and past counts. A line item with no due date gets the first of next month.
 
-## M27. Making v2 the default
+## M27. Plan from Add movement
+
+**Goal:** plan a future movement from where you add one, without starting over on another screen.
+
+- **Now or later on Add movement.** A "When" switch at the top: **Now** (today's form) or **Later**. Later turns the same form into a plan, keeping what's typed: the amount becomes "About how much", the date becomes "First", and Repeats, Every and Ends appear (as on Plan a movement). The button says "Save plan" and the plan goes to Coming up. This replaces the "Plan for later" link, which opened a blank form.
+- **Offer to plan after saving.** After Add movement saves (not after an edit, an undo, recording a reminder or a count), Home shows a small pop-up at the bottom: "Movement saved. Plan one for later?" with **Plan** and a close button (×).
+  - **Plan** opens Plan a movement filled in with the same from, to, amount and note, first date a month after the movement's date, repeating monthly; change anything before saving.
+  - It closes by itself after 6 seconds, stays while it has focus or the pointer is on it, and is announced politely to screen readers. One pop-up at a time; a new save replaces it.
+- Plan a movement stays where it is (Coming up's Plan link) and keeps the Loan mode.
+
+**Done when:** Playwright (1) adds a movement with Later and finds it in Coming up, (2) saves a movement, taps Plan in the pop-up, sees the form filled in and saves the plan, and (3) sees the pop-up close with × and, on another save, by itself; `npm run check` and the suite pass.
+
+## M28. Buckets by location
+
+**Goal:** each location lists the buckets kept in it, and Add movement only offers those.
+
+- **Data:** a new table `location_bucket` (`household_id`, `location_id`, `bucket_id`, `sort_order`, `created_at`, `archived_at`): "this bucket is kept here". A bucket can be kept in several locations, and a location can keep many buckets. The migration links every bucket to each of your locations where it has had money, so nothing goes missing.
+- **Where you set it:**
+  - The location screen: "Buckets kept here", with "Keep another bucket here" and a way to stop keeping one.
+  - New location: "Buckets kept here".
+  - New / Edit bucket: "Kept in", a list of your locations to tick.
+- **Add movement** (and Edit movement, Plan a movement, the Loan form and Count): once a location is chosen, its bucket list shows only the buckets kept there, plus Unassigned, plus any bucket that still holds money there. A last option, "Another bucket…", shows the rest; saving with one of them keeps it in that location from then on. Changing the location clears a bucket that isn't kept in the new one. Outside locations (Work, Spent) list every bucket, since that side isn't your money.
+- **Rules:** Unassigned is kept everywhere and can't be removed. A bucket can't stop being kept where it still holds money (move the money first); stopping archives the link.
+
+**Done when:** Playwright keeps two buckets in one location and one in another, sees Add movement offer only the right ones as the location changes, picks "Another bucket…" and sees it kept there afterwards, and is refused when removing a bucket that holds money; the migration test links existing buckets from their history; `npm run check` and the suite pass.
+
+## M29. Loans and plans in any currency
+
+**Goal:** plan an amount in any currency, and type the exact amount in the source currency on the day it happens.
+
+- **Any currency for a plan's amount.** Plan a movement, a loan's repayments, and Add movement's Later get a currency next to "About how much", defaulting to the from location's. For example, "Pay back USD 200" from an MXN account.
+- **Recording.** A reminder whose currency isn't the from location's opens the movement form with the amount arriving filled in, when that's the destination's currency, and the amount leaving empty. You type what really left the source account that day, and the rate comes from the two amounts, as for any movement between currencies.
+- **Loans.** The rule that repayments must be planned in the lender's currency goes. What's owed still counts in the lender's currency, from what arrives. Reminders stop at what's left when they're in the lender's currency; in another currency they show the planned amount until the loan is repaid.
+- **A loan planned before it happens** (to confirm). Besides "taken today", a loan can be planned for a later date in any currency. The taken part is then a reminder in Coming up, recorded like any other with the exact source amount, and its repayments start once it's recorded.
+- **Data:** `planned_movement` gains `expected_currency` (existing plans get their from location's currency) and `loan_role` (`taken` or `repayment`; existing loan plans are repayments).
+
+**Done when:** Playwright plans a USD repayment from an MXN location, records it by typing the MXN amount and sees what's owed drop by the USD that arrived, and (if confirmed) plans a loan for next week and records it; `npm run check` and the suite pass.
+
+## M30. v2 Google Drive sync
+
+- v2 syncs its own file, `finances-v2.sqlite`, in the same "Simple Financial App" folder as v1's `finances.sqlite`; each version reads and writes only its own.
+
+## M31. Making v2 the default
 
 - v2 opens by default; v1 stays reachable from Settings and keeps its data, backups and Drive file.
