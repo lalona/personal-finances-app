@@ -112,6 +112,12 @@ A cover marks money that left one of your places (a location and bucket) now as 
 - **Repeating covers (M32):** a cover made on Plan a movement can repeat weekly, monthly or yearly. It takes no amount: each period covers what left the place since the previous due date, minus what came back in, by its due date. Movements from that place are covered by themselves (no switch), and a spend already in a one-off cover isn't counted again.
 - A one-off cover shows in Coming up as "Cover {bucket} in {location}" (or its name), can be moved, skipped ("Don't cover it") or removed (archived).
 
+## Shortcuts (saved movements)
+
+- A shortcut (M33) is a movement without a date that fills Add movement in one tap: from, to, a note and, if you keep it, an amount. It isn't part of the ledger; you always check and save.
+- Save one from Add movement ("Save as shortcut"), from the pop-up after a save, or in Settings → Shortcuts, where they're edited, ordered and archived.
+- Every shortcut is a chip in Add movement. One can also show on Home always, or on a schedule: from a first day, every so many days, weeks, months or years, for a number of days (1 by default), until it's used or put off with Not now.
+
 ## Bringing v1's balances
 
 v2 can start from a v1 backup: `scripts/v1-to-v2.ts` turns it into a v2 backup to restore (M26). It brings the setup and today's balances, not the history, which stays in v1.
