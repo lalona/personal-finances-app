@@ -12,3 +12,4 @@ export * from './movements';
 export * from './planned';
 export * from './plans';
 export * from './setup';
+export * from './shortcuts';

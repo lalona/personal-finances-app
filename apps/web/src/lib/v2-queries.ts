@@ -2,7 +2,7 @@
  * TanStack Query hooks around the v2 repositories. Keys start with 'v2' so they never mix with v1's.
  * `useSave` (lib/queries.ts) invalidates every query after a write, v1's and v2's alike.
  */
-import { addDays, today } from '@sfa/core';
+import { addDays, type IsoDate, today } from '@sfa/core';
 import { useQuery } from '@tanstack/react-query';
 import {
   getBucketBalances,
@@ -23,10 +23,13 @@ import {
   getOpenCovers,
   getPlanned,
   getRepeatingCover,
+  getShortcut,
   getSpendingCard,
+  homeShortcuts,
   listBuckets,
   listLocations,
   listMovements,
+  listShortcuts,
 } from '@/db-v2/repo';
 
 export const useV2Household = () =>
@@ -87,6 +90,14 @@ export const useV2BucketLocationIds = (bucketId: string) =>
     enabled: !!bucketId,
   });
 /** A place's repeating cover, if any: movements leaving it are covered by themselves (M32). */
+export const useV2Shortcuts = () => useQuery({ queryKey: ['v2', 'shortcuts'], queryFn: listShortcuts });
+export const useV2Shortcut = (id: string | null) =>
+  useQuery({ queryKey: ['v2', 'shortcut', id], queryFn: () => getShortcut(id as string), enabled: !!id });
+export const useV2HomeShortcuts = (notNow: Record<string, string>) =>
+  useQuery({
+    queryKey: ['v2', 'home-shortcuts', today(), notNow],
+    queryFn: () => homeShortcuts(today() as IsoDate, notNow),
+  });
 export const useV2RepeatingCover = (locationId: string, bucketId: string) =>
   useQuery({
     queryKey: ['v2', 'repeating-cover', locationId, bucketId],

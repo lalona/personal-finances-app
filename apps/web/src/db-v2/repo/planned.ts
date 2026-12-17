@@ -456,7 +456,7 @@ export async function recordMovementWithCover(
       [m],
     );
   }
-  await transaction([movementInsert(checker.ctx, m), ...rest]);
+  await transaction([movementInsert(checker.ctx, m, { shortcutId: input.shortcutId }), ...rest]);
   return m.id;
 }
 

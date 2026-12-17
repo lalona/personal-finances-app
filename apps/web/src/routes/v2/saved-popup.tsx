@@ -1,6 +1,6 @@
 /**
  * The pop-up Home shows after Add movement saves: "Saved." with Plan one for later, Cover it later (for
- * money that left one of your locations) and ×.
+ * money that left one of your locations), Save as shortcut (unless it came from one) and ×.
  * It closes by itself after a few seconds, but not while it has focus or the pointer is on it, and is
  * announced politely to screen readers. Plan opens Plan a movement filled in from the movement.
  */
@@ -14,6 +14,7 @@ import { useV2Locations, useV2RepeatingCover } from '@/lib/v2-queries';
 import type { SavedMovement } from './add-movement';
 import type { CoverOf } from './cover';
 import type { PlanFormValues } from './plan';
+import type { ShortcutFormState } from './shortcuts';
 
 /** How long the pop-up stays when left alone. */
 export const SAVED_POPUP_MS = 6000;
@@ -48,6 +49,23 @@ export function SavedPopup({ saved, onClose }: { saved: SavedMovement; onClose: 
       note: input.note ?? '',
     };
     navigate('/v2/plan', { state: { initial } });
+  };
+
+  const shortcut = () => {
+    const { input } = saved;
+    const currency = locations.data?.find((l) => l.id === input.from.locationId)?.currency ?? 'USD';
+    const state: ShortcutFormState = {
+      initial: {
+        name: input.note ?? '',
+        fromLocation: input.from.locationId,
+        fromBucket: input.from.bucketId,
+        toLocation: input.to.locationId,
+        toBucket: input.to.bucketId,
+        amount: centsToInput(input.amountOut, currency),
+        note: input.note ?? '',
+      },
+    };
+    navigate('/v2/shortcuts/new', { state });
   };
 
   const cover = () => {
@@ -97,6 +115,11 @@ export function SavedPopup({ saved, onClose }: { saved: SavedMovement; onClose: 
           {canCover && (
             <Button type="button" variant="ghost" className="font-semibold text-primary" onClick={cover}>
               Cover it later
+            </Button>
+          )}
+          {!saved.input.shortcutId && (
+            <Button type="button" variant="ghost" className="font-semibold text-primary" onClick={shortcut}>
+              Save as shortcut
             </Button>
           )}
         </div>
