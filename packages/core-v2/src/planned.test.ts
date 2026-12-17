@@ -9,6 +9,7 @@ import {
   occurrenceDate,
   occurrences,
   type PlannedMovement,
+  repeatingCoverOccurrences,
 } from './planned';
 
 // The plan doc's example: 200 taken from Mortgage savings for Tithe, paid back from Checking / Tithe.
@@ -176,5 +177,126 @@ describe('covers', () => {
     expect(coverOccurrence(cover, p, [{ plannedId: 'cover', dueOn: '2026-12-31', action: 'skip' }]).status).toBe(
       'skipped',
     );
+  });
+});
+
+describe('repeating covers', () => {
+  const monthly: PlannedMovement = {
+    id: 'card',
+    kind: 'cover',
+    from: { locationId: 'usd-checking', bucketId: 'bills' },
+    to: { locationId: 'mx-card', bucketId: 'spending' },
+    expectedAmount: 1,
+    firstOn: '2026-12-31',
+    repeat: 'month',
+    interval: 1,
+  };
+  const out = (id: string, on: string, amount: number, extra: Partial<Movement> = {}): Movement => ({
+    id,
+    occurredOn: on,
+    from: { locationId: 'mx-card', bucketId: 'spending' },
+    to: { locationId: 'tienda', bucketId: 'spending' },
+    amountOut: cents(amount),
+    amountIn: cents(amount),
+    ...extra,
+  });
+  const back = (id: string, on: string, dueOn: string, usd: number, mxn: number): Movement => ({
+    id,
+    occurredOn: on,
+    from: { locationId: 'usd-checking', bucketId: 'bills' },
+    to: { locationId: 'mx-card', bucketId: 'spending' },
+    amountOut: cents(usd),
+    amountIn: cents(mxn),
+    plannedId: 'card',
+    plannedOn: dueOn,
+  });
+
+  it('covers what left the place each month, by period', () => {
+    const periods = repeatingCoverOccurrences(
+      monthly,
+      '2027-01-31',
+      [],
+      [
+        out('nov', '2026-11-30', 99900),
+        out('a', '2026-12-01', 30000),
+        out('b', '2026-12-31', 20000),
+        out('c', '2027-01-01', 15000),
+      ],
+    );
+    expect(periods.map((p) => [p.periodStart, p.dueOn, p.total, p.status])).toEqual([
+      ['2026-12-01', '2026-12-31', 50000, 'due'],
+      ['2027-01-01', '2027-01-31', 15000, 'due'],
+    ]);
+  });
+
+  it('lowers it for a refund and for recoveries, and leaves out what a one-off cover covers', () => {
+    const refund: Movement = {
+      ...out('r', '2026-12-10', 5000),
+      from: { locationId: 'tienda', bucketId: 'spending' },
+      to: { locationId: 'mx-card', bucketId: 'spending' },
+    };
+    const [dec] = repeatingCoverOccurrences(
+      monthly,
+      '2026-12-31',
+      [],
+      [
+        out('a', '2026-12-05', 30000),
+        out('other', '2026-12-06', 8000),
+        refund,
+        back('p', '2027-01-02', '2026-12-31', 1000, 17000),
+      ],
+      new Set(['other']),
+    );
+    // 300 − 50 refund = 250 to cover; 170 back: 80 left. The recovery (in January) isn't January's.
+    expect(dec).toMatchObject({ total: 25000, recovered: 17000, expectedAmount: 8000, status: 'due' });
+    const [, jan] = repeatingCoverOccurrences(
+      monthly,
+      '2027-01-31',
+      [],
+      [back('p', '2027-01-02', '2026-12-31', 1000, 17000)],
+    );
+    expect(jan).toMatchObject({ total: 0, status: 'done' });
+  });
+
+  it('is done once put back, due again after an undo, and can be skipped or moved', () => {
+    const r = back('p', '2027-01-02', '2026-12-31', 2800, 50000);
+    const spends = [out('a', '2026-12-05', 50000)];
+    expect(repeatingCoverOccurrences(monthly, '2026-12-31', [], [...spends, r])[0]?.status).toBe('done');
+    const undo: Movement = { ...r, id: 'u', reversesId: 'p', plannedId: null, plannedOn: null, from: r.to, to: r.from };
+    expect(repeatingCoverOccurrences(monthly, '2026-12-31', [], [...spends, r, undo])[0]).toMatchObject({
+      status: 'due',
+      expectedAmount: 50000,
+    });
+    const [moved] = repeatingCoverOccurrences(
+      monthly,
+      '2026-12-31',
+      [{ plannedId: 'card', dueOn: '2026-12-31', action: 'change', newOn: '2027-01-03' }],
+      spends,
+    );
+    expect(moved?.showOn).toBe('2027-01-03');
+    expect(
+      repeatingCoverOccurrences(
+        monthly,
+        '2026-12-31',
+        [{ plannedId: 'card', dueOn: '2026-12-31', action: 'skip' }],
+        spends,
+      )[0]?.status,
+    ).toBe('skipped');
+  });
+
+  it('weekly periods run from the day after the last due date', () => {
+    const weekly = { ...monthly, repeat: 'week' as const, firstOn: '2026-12-18' };
+    const [first, second] = repeatingCoverOccurrences(
+      weekly,
+      '2026-12-25',
+      [],
+      [out('a', '2026-12-12', 100), out('b', '2026-12-19', 200)],
+    );
+    expect([first?.periodStart, first?.total, second?.periodStart, second?.total]).toEqual([
+      '2026-12-12',
+      100,
+      '2026-12-19',
+      200,
+    ]);
   });
 });

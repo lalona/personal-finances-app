@@ -22,6 +22,7 @@ import {
   getOccurrence,
   getOpenCovers,
   getPlanned,
+  getRepeatingCover,
   getSpendingCard,
   listBuckets,
   listLocations,
@@ -84,4 +85,11 @@ export const useV2BucketLocationIds = (bucketId: string) =>
     queryKey: ['v2', 'bucket-locations', bucketId],
     queryFn: () => getBucketLocationIds(bucketId),
     enabled: !!bucketId,
+  });
+/** A place's repeating cover, if any: movements leaving it are covered by themselves (M32). */
+export const useV2RepeatingCover = (locationId: string, bucketId: string) =>
+  useQuery({
+    queryKey: ['v2', 'repeating-cover', locationId, bucketId],
+    queryFn: () => getRepeatingCover({ locationId, bucketId }),
+    enabled: !!locationId && !!bucketId,
   });

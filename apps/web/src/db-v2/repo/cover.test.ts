@@ -9,7 +9,9 @@ import {
   getComingUp,
   getLocationBalances,
   getOccurrence,
+  getOccurrences,
   getOpenCovers,
+  getRepeatingCover,
   listBuckets,
   listLocations,
   recordMovement,
@@ -138,5 +140,69 @@ describe('covers', () => {
       amountOut: 100,
     });
     await expect(addToCover(cover, other)).rejects.toThrow(/same place/);
+  });
+});
+
+describe('repeating covers', () => {
+  it('covers each month of card spends by itself, leaving out a spend a one-off cover covers', async () => {
+    const h = await household();
+    const card = { locationId: h.card, bucketId: h.spending };
+    const spend = (amount: number, on: string) =>
+      recordMovement({
+        occurredOn: on,
+        from: card,
+        to: { locationId: h.spentMxn, bucketId: h.spending },
+        amountOut: amount,
+      });
+    const id = await createCover({
+      place: card,
+      source: { locationId: h.checking, bucketId: h.bills },
+      dueOn: '2026-12-31',
+      repeat: 'month',
+      note: 'MX card',
+    });
+    expect((await getRepeatingCover(card))?.id).toBe(id);
+    expect(await getRepeatingCover({ locationId: h.checking, bucketId: h.bills })).toBeNull();
+
+    await spend(30000, '2026-12-05');
+    await spend(20000, '2026-12-20');
+    // This one has its own one-off cover: not counted twice.
+    await recordMovementWithCover(
+      { occurredOn: '2026-12-21', from: card, to: { locationId: h.spentMxn, bucketId: h.spending }, amountOut: 9900 },
+      { source: { locationId: h.checking, bucketId: h.spending }, dueOn: '2026-12-28' },
+    );
+    const dec = (await getComingUp('2026-12-31')).find((o) => o.plannedId === id);
+    expect(dec).toMatchObject({ dueOn: '2026-12-31', currency: 'MXN', expectedAmount: 50000 });
+    expect(dec?.cover).toMatchObject({ total: 50000, periodStart: '2026-12-01' });
+
+    // Part of it comes back from USD in January; January's own spends make January's cover.
+    await recordOccurrence(id, '2026-12-31', {
+      occurredOn: '2027-01-02',
+      from: { locationId: h.checking, bucketId: h.bills },
+      to: card,
+      amountOut: 1700,
+      amountIn: 30000,
+    });
+    await spend(10000, '2027-01-03');
+    const periods = (await getOccurrences('2027-01-31')).filter((o) => o.plannedId === id);
+    expect(periods.map((o) => [o.dueOn, o.expectedAmount, o.status])).toEqual([
+      ['2026-12-31', 20000, 'due'],
+      ['2027-01-31', 10000, 'due'],
+    ]);
+    // A one-off cover can't be joined to a repeating one.
+    expect((await getOpenCovers(card)).every((o) => o.plan.repeat === 'once')).toBe(true);
+  });
+
+  it('takes no amount or movements', async () => {
+    const h = await household();
+    await expect(
+      createCover({
+        place: { locationId: h.card, bucketId: h.spending },
+        source: { locationId: h.checking, bucketId: h.bills },
+        dueOn: '2026-12-31',
+        repeat: 'week',
+        amount: 100,
+      }),
+    ).rejects.toThrow(/takes no amount/);
   });
 });

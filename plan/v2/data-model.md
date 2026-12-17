@@ -109,7 +109,7 @@ A reminder, not part of the ledger: plans can be edited and archived.
 | --- | --- | --- |
 | `id`, `household_id` | text | |
 | `from_location_id`, `from_bucket_id`, `to_location_id`, `to_bucket_id` | text | Checked like a movement's sides when saved |
-| `expected_amount` | integer | In `expected_currency`, > 0. For a cover: what was to cover when it was made |
+| `expected_amount` | integer | In `expected_currency`, > 0. For a one-off cover: what was to cover when it was made; for a repeating cover (M32): 1, unused (each period's amount is computed) |
 | `expected_currency` | text | The from or to location's currency for a plan (M29; the from one's by default), the covered place's for a cover. Recording fills in the side in this currency. Migration 0003 filled it for older plans |
 | `kind` | text | `plan` (default) or `cover` (M27b): a cover puts money back into its `to` side, the place it left, from its `from` side |
 | `cover_amount` | integer | A cover made without a movement: the amount typed; NULL otherwise |
@@ -200,6 +200,7 @@ A count: `id`, `household_id`, `location_id`, `counted_on`, `expected_amount` (b
 | Occurrences of plans and Coming up | `getOccurrences`, `getComingUp` (`occurrences`): Home asks for the next two weeks, overdue included; `getOccurrence` for one |
 | The Count screen | `getCountScreen`: the location's detail (by group and bucket), the Spent location in its currency and the Corrections, Unassigned and other buckets; `saveCount` writes the count and its movements together, and only if they balance. `getLocationDetail` gives the last count's date |
 | Buckets offered in a location | `getKeptBuckets`: per location of yours, the kept buckets + Unassigned + any bucket with money there; `getLocationBucketIds`, `getBucketLocationIds`, `setLocationBuckets`, `setBucketLocations` (refuse to stop where there's money) |
+| A repeating cover's periods | `repeatingCoverOccurrences` (M32): per due date, what left the place since the previous one minus what came back in (not its own recoveries or movements a one-off cover covers), minus what its recoveries brought back; `getRepeatingCover(place)` |
 | A cover's progress | `getOccurrences` gives a cover one occurrence (`coverProgress`, `coverOccurrence`): to cover = what the covered live movements took out + `cover_amount`; put back = what arrived through live movements recording it; due while anything is left, with what's left as its amount. `getOpenCovers(place)` lists the ones a new movement can join |
 | Loans and what's owed | `getLoans` (open ones: what's left, the taken movement, the next repayment due), `getLoanDetail` (plus repayments made and planned), `getLoanRemaining` (`loanRemaining`, live movements only) |
 

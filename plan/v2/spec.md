@@ -109,7 +109,8 @@ A cover marks money that left one of your places (a location and bucket) now as 
 - **To cover:** what the covered movements took out, in the covered place's currency, plus an amount typed for a cover made without a movement. Undoing a covered movement takes it off.
 - **Put back:** what arrives through movements that record the cover. Recording opens the movement form from the source into the place, with what's left as the amount arriving; across currencies the amount leaving is typed on the day. A partial recovery leaves the rest due; the cover is done once nothing is left.
 - **Making one:** Add movement's "Cover it later" (saved with the movement), the pop-up after saving, or Plan a movement's "Cover later". A movement from a place with an open cover can join it instead, so a month of card spends adds up to one cover.
-- A cover is one-off, shows in Coming up as "Cover {bucket} in {location}" (or its name), can be moved, skipped ("Don't cover it") or removed (archived).
+- **Repeating covers (M32):** a cover made on Plan a movement can repeat weekly, monthly or yearly. It takes no amount: each period covers what left the place since the previous due date, minus what came back in, by its due date. Movements from that place are covered by themselves (no switch), and a spend already in a one-off cover isn't counted again.
+- A one-off cover shows in Coming up as "Cover {bucket} in {location}" (or its name), can be moved, skipped ("Don't cover it") or removed (archived).
 
 ## Bringing v1's balances
 
