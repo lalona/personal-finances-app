@@ -9,6 +9,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | Milestone | What | Code |
 | --- | --- | --- |
 | M20 | The rules: movement checks, rates from two amounts, reversals, live movements, balances, a location's composition, bucket plans and weekly amounts, planned movements with exceptions, loans | `packages/core-v2` |
+| M32 | Repeating covers: Plan a movement's Cover later repeats; each period covers what left the place; Add movement and the pop-up say it's covered by itself | `packages/core-v2/src/planned.ts` (`repeatingCoverOccurrences`), `apps/web/src/db-v2/repo/planned.ts`, `apps/web/src/routes/v2/cover.tsx` |
 | M31 | v2 opens by default; the previous version stays a tap away in Settings, and a device that chose it keeps opening it | `apps/web/src/lib/app-version.ts`, `apps/web/src/routes/app-layout.tsx`, `apps/web/playwright.config.ts` |
 | M30 | Google Drive sync for v2: its own file (finances-v2.sqlite) in the shared folder; Settings' Sync section, the conflict dialog, Setup's Get my data from Google Drive | `apps/web/src/sync/create-controller.ts`, `sync/v2.ts`, `sync/google-drive.ts`, `apps/web/src/routes/v2/sync.tsx` |
 | M29 | Plans and loan repayments in either currency of the way (Amount in), recorded by typing the other side | `apps/web/src/routes/v2/pickers.tsx` (`PlanCurrency`), `apps/web/src/db-v2/repo/planned.ts`, `apps/web/src/routes/v2/loan.tsx` |
@@ -71,6 +72,7 @@ v2 opens by default (M31). From v1: Settings → New version → Use the new ver
 - `apps/web/src/db-v2/repo/any-currency.test.ts`, `apps/web/e2e/v2-any-currency.spec.ts`: a plan in the arriving currency, a third currency refused, and a USD loan repaid from MXN (reminders keep their amount and stop once repaid; recording types the MXN).
 - `apps/web/src/sync/google-drive.test.ts`, `apps/web/src/sync/v2.test.ts`, `apps/web/e2e/v2-sync.spec.ts`: each version's own Drive file and tag, v2's sync state, and the Sync section and Setup option.
 - `apps/web/e2e/v2-default.spec.ts`: a fresh device opens v2; choosing the previous version sticks, and back. Other tests start on the previous version (`e2e/state/v1.json`).
+- `apps/web/e2e/v2-repeating-cover.spec.ts` and the repeating cases in `cover.test.ts` and core's `planned.test.ts`: periods, refunds, recoveries, one-off overlap, and a weekly cover recorded from Coming up.
 - `apps/web/e2e/v2-details.spec.ts`: a bucket with items and its weekly amount, a location with a group, editing and archiving a location.
 - `apps/web/src/db-v2/repo/history.test.ts` and `apps/web/e2e/v2-history.spec.ts`: undo and edit state, paging, and the flow on screen.
 - `apps/web/e2e/v2.spec.ts`: switching to v2, setup, movements and the card, a movement between currencies, the theme and going back to v1.

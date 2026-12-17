@@ -343,7 +343,13 @@ export function V2OccurrencePage() {
         to="/v2"
         backLabel="Home"
         title={title}
-        description={cover ? 'Cover' : repeatLabel(o.plan.repeat, o.plan.interval)}
+        description={
+          cover
+            ? o.plan.repeat === 'once'
+              ? 'Cover'
+              : `Cover · ${repeatLabel(o.plan.repeat, o.plan.interval).toLowerCase()}`
+            : repeatLabel(o.plan.repeat, o.plan.interval)
+        }
       />
       <Card className="flex flex-col gap-3">
         {cover && <p className="text-sm text-muted-foreground">Left to cover</p>}
@@ -351,6 +357,7 @@ export function V2OccurrencePage() {
         {cover && (
           <p className="text-base text-muted-foreground">
             {v2Amount(cover.recovered, currency, home)} of {v2Amount(cover.total, currency, home)} put back
+            {cover.periodStart && `, for what left ${formatDate(cover.periodStart)} to ${formatDate(o.dueOn)}`}
           </p>
         )}
         <p className={overdue ? 'text-base font-semibold text-warning' : 'text-base text-muted-foreground'}>
@@ -437,7 +444,7 @@ export function V2OccurrencePage() {
           disabled={stop.isPending}
           onClick={() => stop.mutate(undefined, { onSuccess: () => navigate('/v2') })}
         >
-          Remove this cover
+          {o.plan.repeat === 'once' ? 'Remove this cover' : 'Stop this cover'}
         </Button>
       ) : (
         <Link

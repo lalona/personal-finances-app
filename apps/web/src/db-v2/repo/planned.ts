@@ -15,6 +15,7 @@ import {
   type Pair,
   type PlannedException,
   type PlannedMovement,
+  repeatingCoverOccurrences,
 } from '@sfa/core-v2';
 import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '@/db-v2/client';
@@ -206,12 +207,12 @@ export interface ComingUp extends Occurrence {
   plan: PlanRow;
   /** The currency of `expectedAmount`. */
   currency: string;
-  /** A cover's progress and the movements it covers. */
-  cover?: CoverProgress & { movementIds: string[] };
+  /** A cover's progress and the movements it covers; a repeating cover's period start instead. */
+  cover?: CoverProgress & { movementIds: string[]; periodStart?: string };
 }
 
 /** Every occurrence of every active plan up to `until`, with its status, by the date it shows on. */
-export async function getOccurrences(until: string, options: { coversOnly?: boolean } = {}): Promise<ComingUp[]> {
+export async function getOccurrences(until: string, options: { oneOffCoversOnly?: boolean } = {}): Promise<ComingUp[]> {
   const ctx = await requireContext();
   const plans = await db
     .select()
@@ -220,23 +221,35 @@ export async function getOccurrences(until: string, options: { coversOnly?: bool
       and(
         eq(plannedMovement.householdId, ctx.householdId),
         isNull(plannedMovement.archivedAt),
-        options.coversOnly ? eq(plannedMovement.kind, 'cover') : undefined,
+        options.oneOffCoversOnly
+          ? and(eq(plannedMovement.kind, 'cover'), eq(plannedMovement.repeat, 'once'))
+          : undefined,
       ),
     )
     .orderBy(asc(plannedMovement.firstOn))
     .all();
   if (plans.length === 0) return [];
   const loanIds = [...new Set(plans.map((p) => p.loanId).filter((id): id is string => id !== null))];
-  const coverIds = plans.filter((p) => p.kind === 'cover').map((p) => p.id);
+  const covers = plans.filter((p) => p.kind === 'cover');
+  // Every cover link: a repeating cover leaves out what a one-off cover already covers.
   const links =
-    coverIds.length === 0
+    covers.length === 0
       ? []
-      : await db.select().from(plannedCover).where(inArray(plannedCover.plannedId, coverIds)).all();
+      : await db.select().from(plannedCover).where(eq(plannedCover.householdId, ctx.householdId)).all();
+  const places = covers
+    .filter((p) => p.repeat !== 'once')
+    .map((p) => ({ locationId: p.toLocationId, bucketId: p.toBucketId }));
   const [exceptions, movements, checker] = await Promise.all([
     db.select().from(plannedException).where(eq(plannedException.householdId, ctx.householdId)).all(),
-    loadLinkedMovements({ plannedIds: plans.map((p) => p.id), loanIds, movementIds: links.map((l) => l.movementId) }),
+    loadLinkedMovements({
+      plannedIds: plans.map((p) => p.id),
+      loanIds,
+      movementIds: links.map((l) => l.movementId),
+      places,
+    }),
     loadChecker(),
   ]);
+  const coveredOnce = new Set(links.map((l) => l.movementId));
   const coreExceptions: PlannedException[] = exceptions.map((e) => ({
     plannedId: e.plannedId,
     dueOn: e.dueOn,
@@ -250,6 +263,18 @@ export async function getOccurrences(until: string, options: { coversOnly?: bool
       plan.expectedCurrency ??
       checker.locations.get(plan.kind === 'cover' ? plan.toLocationId : plan.fromLocationId)?.currency ??
       '';
+    if (plan.kind === 'cover' && plan.repeat !== 'once') {
+      for (const p of repeatingCoverOccurrences(toCorePlan(plan), until, coreExceptions, movements, coveredOnce)) {
+        const { periodStart, total, recovered, ...o } = p;
+        result.push({
+          ...o,
+          plan,
+          currency,
+          cover: { total, recovered, left: o.expectedAmount, movementIds: [], periodStart },
+        });
+      }
+      continue;
+    }
     if (plan.kind === 'cover') {
       if (plan.firstOn > until) continue;
       const movementIds = links.filter((l) => l.plannedId === plan.id).map((l) => l.movementId);
@@ -307,8 +332,14 @@ export interface CoverInput {
   note?: string | null;
   /** The movements it covers (they must have left `place`). */
   movementIds?: string[];
-  /** For a cover with no movement: how much, in the place's currency. */
+  /** For a one-off cover with no movement: how much, in the place's currency. */
   amount?: number;
+  /**
+   * A repeating cover (M32): every week, month or year, what left the place in the period is put back by
+   * its due date (`dueOn` is the first). Takes no movements or amount.
+   */
+  repeat?: 'once' | 'week' | 'month' | 'year';
+  interval?: number;
 }
 
 /** Checks a cover, then returns its inserts: the plan and its links. */
@@ -316,6 +347,10 @@ async function coverInserts(checker: Checker, input: CoverInput, id: string, ext
   assertDate(input.dueOn, 'The due date');
   const place = checker.locations.get(input.place.locationId);
   if (place?.owner !== 'mine') throw new RepoError('A cover puts money back into one of your locations');
+  const repeating = input.repeat !== undefined && input.repeat !== 'once';
+  if (repeating && (input.movementIds?.length || input.amount)) {
+    throw new RepoError('A repeating cover covers everything that leaves the place; it takes no amount');
+  }
   const ids = input.movementIds ?? [];
   const covered = await coveredMovements(checker.ctx.householdId, ids, extra);
   for (const m of covered) {
@@ -324,9 +359,15 @@ async function coverInserts(checker: Checker, input: CoverInput, id: string, ext
     }
   }
   const total = covered.reduce((sum, m) => sum + m.amountOut, 0) + (input.amount ?? 0);
-  if (ids.length === 0 && !(input.amount && input.amount > 0)) throw new RepoError('Enter how much to cover');
+  if (!repeating && ids.length === 0 && !(input.amount && input.amount > 0))
+    throw new RepoError('Enter how much to cover');
   // Same checks as a real movement from the source into the place; the source's amount isn't known yet.
-  buildMovement(checker, { occurredOn: input.dueOn, from: input.source, to: input.place, amountOut: total });
+  buildMovement(checker, {
+    occurredOn: input.dueOn,
+    from: input.source,
+    to: input.place,
+    amountOut: Math.max(total, 1),
+  });
   return [
     db.insert(plannedMovement).values({
       id,
@@ -336,12 +377,13 @@ async function coverInserts(checker: Checker, input: CoverInput, id: string, ext
       fromBucketId: input.source.bucketId,
       toLocationId: input.place.locationId,
       toBucketId: input.place.bucketId,
-      expectedAmount: total,
+      // A repeating cover's amount comes from each period; 1 only fills the column (it must be above 0).
+      expectedAmount: repeating ? 1 : total,
       expectedCurrency: place.currency,
-      coverAmount: ids.length === 0 ? (input.amount ?? null) : null,
+      coverAmount: !repeating && ids.length === 0 ? (input.amount ?? null) : null,
       firstOn: input.dueOn,
-      repeat: 'once',
-      interval: 1,
+      repeat: input.repeat ?? 'once',
+      interval: repeating ? (input.interval ?? 1) : 1,
       note: input.note?.trim() || null,
     }),
     ...ids.map((movementId) =>
@@ -420,7 +462,7 @@ export async function recordMovementWithCover(
 
 /** The open covers of a place (still something left), soonest first: what a new movement can join. */
 export async function getOpenCovers(place: Pair): Promise<ComingUp[]> {
-  const all = await getOccurrences('9999-12-31', { coversOnly: true });
+  const all = await getOccurrences('9999-12-31', { oneOffCoversOnly: true });
   return all.filter(
     (o) =>
       o.plan.kind === 'cover' &&
@@ -428,6 +470,25 @@ export async function getOpenCovers(place: Pair): Promise<ComingUp[]> {
       o.plan.toLocationId === place.locationId &&
       o.plan.toBucketId === place.bucketId,
   );
+}
+
+/** The repeating cover of a place, if it has one: new movements from it are covered by themselves. */
+export async function getRepeatingCover(place: Pair): Promise<PlanRow | null> {
+  const ctx = await requireContext();
+  const row = await db
+    .select()
+    .from(plannedMovement)
+    .where(
+      and(
+        eq(plannedMovement.householdId, ctx.householdId),
+        eq(plannedMovement.kind, 'cover'),
+        isNull(plannedMovement.archivedAt),
+        eq(plannedMovement.toLocationId, place.locationId),
+        eq(plannedMovement.toBucketId, place.bucketId),
+      ),
+    )
+    .all();
+  return row.find((p) => p.repeat !== 'once') ?? null;
 }
 
 /** One plan, for its screens. */

@@ -1,6 +1,6 @@
 /**
  * Cover it later (M27b): money that left a place now, put back later from another source and maybe
- * another currency. `CoverFields` is the part shared by Add movement's switch and the cover form;
+ * another currency. A cover made on Plan a movement can repeat (M32): each period covers what left. `CoverFields` is the part shared by Add movement's switch and the cover form;
  * `CoverForm` is Plan a movement's "Cover later" mode, for a saved movement (from the pop-up) or an
  * amount typed with no movement.
  */
@@ -8,7 +8,7 @@ import { addDays, parseMoney, today } from '@sfa/core';
 import type { Pair } from '@sfa/core-v2';
 import { type ReactNode, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router';
-import { Field, MoneyInput, SaveError } from '@/components/form';
+import { Field, MoneyInput, SaveError, Segmented } from '@/components/form';
 import { BottomBar, FormHeader, LoadError, Loading, Page } from '@/components/screen';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -60,6 +60,7 @@ export function CoverFields({
   errors,
   idPrefix = 'cover',
   allowJoin = true,
+  dueLabel = 'By',
 }: {
   place: Pair;
   choice: CoverChoice;
@@ -68,6 +69,8 @@ export function CoverFields({
   idPrefix?: string;
   /** Offer the place's open covers to add to (only for a movement). */
   allowJoin?: boolean;
+  /** "By" for a one-off cover; "First due" for a repeating one. */
+  dueLabel?: string;
 }) {
   const household = useV2Household();
   const locations = useV2Locations();
@@ -128,7 +131,7 @@ export function CoverFields({
               onChange={(e) => set({ sourceBucket: e.target.value })}
             />
           </Field>
-          <Field label="By" htmlFor={`${idPrefix}-due`} error={errors.dueOn}>
+          <Field label={dueLabel} htmlFor={`${idPrefix}-due`} error={errors.dueOn}>
             <Input
               id={`${idPrefix}-due`}
               type="date"
@@ -165,6 +168,10 @@ export function CoverForm({ top }: { top: ReactNode }) {
   const [amount, setAmount] = useState('');
   const [name, setName] = useState(of?.note ?? '');
   const [choice, setChoice] = useState<CoverChoice>(newCoverChoice);
+  // Without a movement, a cover can repeat (M32): every period covers what left the place.
+  const [repeat, setRepeat] = useState<'once' | 'week' | 'month' | 'year'>('once');
+  const [every, setEvery] = useState('1');
+  const repeating = !of && repeat !== 'once';
   const [errors, setErrors] = useState<Record<string, string>>({});
   const save = useSave(async () => {
     if (choice.target !== 'new' && of) return addToCover(choice.target, of.movementId);
@@ -174,7 +181,11 @@ export function CoverForm({ top }: { top: ReactNode }) {
       source: { locationId: choice.sourceLocation, bucketId: choice.sourceBucket },
       dueOn: choice.dueOn,
       note: name,
-      ...(of ? { movementIds: [of.movementId] } : { amount: parseMoney(amount, placeCurrency) ?? 0 }),
+      ...(of
+        ? { movementIds: [of.movementId] }
+        : repeating
+          ? { repeat, interval: Number(every) }
+          : { amount: parseMoney(amount, placeCurrency) ?? 0 }),
     });
   });
   const error = household.error ?? locations.error ?? buckets.error;
@@ -191,8 +202,12 @@ export function CoverForm({ top }: { top: ReactNode }) {
     if (!of) {
       if (!place.locationId) problems.placeLocation = 'Choose where it goes back';
       if (!place.bucketId) problems.placeBucket = 'Choose a bucket';
-      const cents = parseMoney(amount, currency);
-      if (cents === null || cents <= 0) problems.amount = 'Enter an amount, like 500.00';
+      if (repeating) {
+        if (!/^[1-9]\d*$/.test(every)) problems.interval = 'Enter 1 or more';
+      } else {
+        const cents = parseMoney(amount, currency);
+        if (cents === null || cents <= 0) problems.amount = 'Enter an amount, like 500.00';
+      }
     }
     setErrors(problems);
     if (Object.keys(problems).length === 0) save.mutate(undefined, { onSuccess: () => navigate('/v2') });
@@ -237,14 +252,42 @@ export function CoverForm({ top }: { top: ReactNode }) {
                   onChange={(e) => setPlace({ ...place, bucketId: e.target.value })}
                 />
               </Field>
-              <Field label={`How much · ${currency}`} htmlFor="cover-amount" error={errors.amount}>
-                <MoneyInput
-                  id="cover-amount"
-                  placeholder="0.00"
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                />
-              </Field>
+              <Segmented
+                label="Repeats"
+                value={repeat}
+                onChange={setRepeat}
+                options={[
+                  { value: 'once', label: 'Once' },
+                  { value: 'week', label: 'Weekly' },
+                  { value: 'month', label: 'Monthly' },
+                  { value: 'year', label: 'Yearly' },
+                ]}
+              />
+              {repeating ? (
+                <>
+                  <Field label={`Every how many ${repeat}s`} htmlFor="cover-interval" error={errors.interval}>
+                    <Input
+                      id="cover-interval"
+                      inputMode="numeric"
+                      value={every}
+                      onChange={(e) => setEvery(e.target.value)}
+                    />
+                  </Field>
+                  <p className="text-sm text-muted-foreground">
+                    Everything that leaves this place each {repeat} is put back by its due date: no amount to type.
+                    Money coming back in, like a refund, lowers it.
+                  </p>
+                </>
+              ) : (
+                <Field label={`How much · ${currency}`} htmlFor="cover-amount" error={errors.amount}>
+                  <MoneyInput
+                    id="cover-amount"
+                    placeholder="0.00"
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                  />
+                </Field>
+              )}
             </fieldset>
           )}
           {(choice.target === 'new' || !of) && (
@@ -255,7 +298,14 @@ export function CoverForm({ top }: { top: ReactNode }) {
           {place.locationId && place.bucketId ? (
             <fieldset className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
               <legend className="px-1 text-sm font-semibold">Cover it</legend>
-              <CoverFields place={place} choice={choice} onChange={setChoice} errors={errors} allowJoin={!!of} />
+              <CoverFields
+                place={place}
+                choice={choice}
+                onChange={setChoice}
+                errors={errors}
+                allowJoin={!!of}
+                dueLabel={repeating ? 'First due' : 'By'}
+              />
             </fieldset>
           ) : null}
         </form>

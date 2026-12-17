@@ -231,12 +231,18 @@ export async function loadLinkedMovements(ids: {
   loanIds?: string[];
   /** Movements by id, such as the ones a cover covers. */
   movementIds?: string[];
+  /** Every movement into or out of these places (location and bucket), as a repeating cover needs. */
+  places?: Pair[];
 }): Promise<Movement[]> {
   const ctx = await requireContext();
   const parts = [];
   if (ids.plannedIds?.length) parts.push(inArray(movement.plannedId, ids.plannedIds));
   if (ids.loanIds?.length) parts.push(inArray(movement.loanId, ids.loanIds));
   if (ids.movementIds?.length) parts.push(inArray(movement.id, ids.movementIds));
+  for (const p of ids.places ?? []) {
+    parts.push(and(eq(movement.fromLocationId, p.locationId), eq(movement.fromBucketId, p.bucketId)));
+    parts.push(and(eq(movement.toLocationId, p.locationId), eq(movement.toBucketId, p.bucketId)));
+  }
   if (parts.length === 0) return [];
   // A reversal carries the loan id but not the plan id, so it is found through what it reverses.
   const rows = await db

@@ -1,4 +1,4 @@
-import { addDays, addMonths, type IsoDate } from '@sfa/core';
+import { addDays, addMonths, dayNumber, type IsoDate } from '@sfa/core';
 import type { Movement, Pair } from './model';
 import { liveMovements } from './movement';
 
@@ -163,4 +163,65 @@ export function coverOccurrence(
     expectedAmount: progress.left,
     status,
   };
+}
+
+/**
+ * A repeating cover (M32): every period, what left its place (`to` side) is put back by the period's
+ * due date. A period runs from the day after the previous due date to its own due date. What's to cover
+ * is what left the place in the period minus what came back in (a refund), never below zero, not
+ * counting the cover's own recoveries or movements already covered by a one-off cover (`coveredElsewhere`).
+ * What came back for a period is what arrived through movements recording that due date.
+ */
+export interface CoverPeriod extends Occurrence {
+  /** The first day of the period. */
+  periodStart: IsoDate;
+  total: number;
+  recovered: number;
+}
+
+export function repeatingCoverOccurrences(
+  plan: PlannedMovement,
+  until: IsoDate,
+  exceptions: readonly PlannedException[],
+  movements: readonly Movement[],
+  coveredElsewhere: ReadonlySet<string> = new Set(),
+): CoverPeriod[] {
+  const live = liveMovements(movements);
+  const place = plan.to;
+  const at = (p: Pair) => p.locationId === place.locationId && p.bucketId === place.bucketId;
+  const result: CoverPeriod[] = [];
+  for (let n = 0; n < 10_000; n++) {
+    if (plan.count && n >= plan.count) break;
+    const dueOn = occurrenceDate(plan, n);
+    if (dayNumber(dueOn) > dayNumber(until)) break;
+    const after = dayNumber(occurrenceDate(plan, n - 1));
+    const end = dayNumber(dueOn);
+    let total = 0;
+    let recovered = 0;
+    for (const m of live) {
+      if (m.plannedId === plan.id) {
+        if (m.plannedOn === dueOn) recovered += m.amountIn;
+        continue;
+      }
+      if (coveredElsewhere.has(m.id)) continue;
+      const day = dayNumber(m.occurredOn);
+      if (day <= after || day > end) continue;
+      if (at(m.from)) total += m.amountOut;
+      if (at(m.to)) total -= m.amountIn;
+    }
+    total = Math.max(0, total);
+    const left = Math.max(0, total - recovered);
+    const exception = exceptions.find((e) => e.plannedId === plan.id && e.dueOn === dueOn);
+    result.push({
+      plannedId: plan.id,
+      dueOn,
+      showOn: exception?.action === 'change' && exception.newOn ? exception.newOn : dueOn,
+      expectedAmount: left,
+      status: exception?.action === 'skip' ? 'skipped' : left <= 0 ? 'done' : 'due',
+      periodStart: addDays(occurrenceDate(plan, n - 1), 1),
+      total,
+      recovered,
+    });
+  }
+  return result;
 }

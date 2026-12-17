@@ -714,3 +714,20 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 **Decided while building:**
 - **Only the choice changed:** `getAppVersion` now falls back to v2, and `AppLayout` sends `/` to `/v2` unless the device chose v1. v1's routes, database, backups and Drive sync are untouched, and v1's sync keeps running for an account connected in v1.
 - **Tests start where they were written:** Playwright's default browser state (`e2e/state/v1.json`) chooses the previous version, so v1 tests open v1 and v2 tests switch as before; `e2e/v2-default.spec.ts` starts from a fresh device.
+
+## M32. Repeating covers ✅
+
+**Goal:** cover a place every week, month or year without making a new cover each time: the Mexican card covered every month from US Checking.
+
+- Plan a movement → Cover later → **Repeats** (Once, Weekly, Monthly, Yearly, every how many). A repeating cover takes no amount: each period covers what left the place since the previous due date, minus what came back in (a refund), by its due date ("First due" for the first).
+- Coming up shows each period's cover with what's left; its screen says which days it covers ("for what left Dec 1 to Dec 31"), and offers Record it, Move, Don't cover it (this period) and Stop this cover.
+- On a place with a repeating cover, Add movement shows "Covered by itself" instead of the Cover it later switch, and the pop-up says "Saved. It's covered by itself." without the cover button.
+
+**Done when:** core tests cover periods, refunds, recoveries, one-off overlap, undo, skip and move; a repository test covers a month of MXN card spends recovered from USD; Playwright makes a weekly cover, spends twice with no switch, and puts the $50 back; `npm run check` and the suite pass.
+
+**Decided while building:**
+- **Everything that left the place counts, by itself** (asked): no switch on each spend. What came back in lowers it; the cover's own recoveries don't, and a spend covered by a one-off cover isn't counted again.
+- **No migration:** a repeating cover is a `cover` plan with `repeat` set. Its `expected_amount` is 1 only to fill the column (it must be above 0); each period's amount is computed (`repeatingCoverOccurrences` in core).
+- **A period runs from the day after the previous due date** to its own due date, so the first one covers the cycle before "First due".
+- **One-off covers can't join a repeating one;** the pop-up and the switch offer covers only for places without one.
+

@@ -24,7 +24,7 @@ import {
   recordMovementWithCover,
 } from '@/db-v2/repo';
 import { useSave } from '@/lib/queries';
-import { useV2Buckets, useV2Household, useV2Locations } from '@/lib/v2-queries';
+import { useV2Buckets, useV2Household, useV2Locations, useV2RepeatingCover } from '@/lib/v2-queries';
 import { type CoverChoice, CoverFields, coverErrors, newCoverChoice } from './cover';
 import { BucketSelect, LocationSelect, PlanCurrency } from './pickers';
 import { RepeatFields, repeatErrors, repeatInput, repeatShape } from './repeat-fields';
@@ -145,6 +145,8 @@ export function MovementForm({
       ...initial,
     },
   });
+  // A place with a repeating cover (M32) covers what leaves it by itself: no switch needed.
+  const autoCover = useV2RepeatingCover(form.watch('fromLocation'), form.watch('fromBucket'));
   const error = household.error ?? locations.error ?? buckets.error;
   if (error) return <LoadError error={error} />;
   if (!household.data || !locations.data || !buckets.data) return <Loading />;
@@ -200,7 +202,7 @@ export function MovementForm({
       }
       amountIn = parsed;
     }
-    const covered = canCover && covering;
+    const covered = canCover && covering && !autoCover.data;
     if (covered) {
       const problems = coverErrors(cover, place);
       setCoverProblems(problems);
@@ -329,7 +331,13 @@ export function MovementForm({
               <Input id="note" placeholder={later ? 'Like Phone' : 'Optional'} {...form.register('note')} />
             </Field>
           </div>
-          {canCover && (
+          {canCover && autoCover.data && (
+            <p role="note" className="rounded-2xl border bg-card p-4 text-base">
+              Covered by itself: {autoCover.data.note ?? 'this place’s repeating cover'} puts back what leaves here each{' '}
+              {autoCover.data.repeat}.
+            </p>
+          )}
+          {canCover && !autoCover.data && (
             <div className="flex flex-col gap-3 rounded-2xl border bg-card p-4">
               <div className="flex min-h-11 items-center gap-3 text-base">
                 <Checkbox id="cover-later" checked={covering} onCheckedChange={(on) => setCovering(on === true)} />

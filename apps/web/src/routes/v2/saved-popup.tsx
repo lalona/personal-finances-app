@@ -10,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { centsToInput } from '@/lib/format';
-import { useV2Locations } from '@/lib/v2-queries';
+import { useV2Locations, useV2RepeatingCover } from '@/lib/v2-queries';
 import type { SavedMovement } from './add-movement';
 import type { CoverOf } from './cover';
 import type { PlanFormValues } from './plan';
@@ -21,6 +21,8 @@ export const SAVED_POPUP_MS = 6000;
 export function SavedPopup({ saved, onClose }: { saved: SavedMovement; onClose: () => void }) {
   const navigate = useNavigate();
   const locations = useV2Locations();
+  // A place with a repeating cover covers it by itself (M32).
+  const autoCover = useV2RepeatingCover(saved.input.from.locationId, saved.input.from.bucketId);
   const [held, setHeld] = useState({ focus: false, pointer: false });
   const close = useRef(onClose);
   close.current = onClose;
@@ -60,9 +62,12 @@ export function SavedPopup({ saved, onClose }: { saved: SavedMovement; onClose: 
     };
     navigate('/v2/plan?kind=cover', { state: { coverOf } });
   };
-  // Money that left one of your locations can be covered, unless Add movement already did.
+  // Money that left one of your locations can be covered, unless Add movement already did or the place
+  // covers itself.
   const canCover =
-    !saved.covered && locations.data?.find((l) => l.id === saved.input.from.locationId)?.owner === 'mine';
+    !saved.covered &&
+    !autoCover.data &&
+    locations.data?.find((l) => l.id === saved.input.from.locationId)?.owner === 'mine';
 
   return (
     <div
@@ -78,7 +83,9 @@ export function SavedPopup({ saved, onClose }: { saved: SavedMovement; onClose: 
     >
       <div className="flex w-full flex-col rounded-2xl border bg-card py-2 pr-2 pl-4 shadow-lg">
         <div className="flex items-center gap-2">
-          <span className="flex-1 text-base">{saved.covered ? 'Saved, with a cover.' : 'Saved.'}</span>
+          <span className="flex-1 text-base">
+            {saved.covered ? 'Saved, with a cover.' : autoCover.data ? 'Saved. It’s covered by itself.' : 'Saved.'}
+          </span>
           <Button type="button" variant="ghost" size="icon" aria-label="Close" onClick={() => close.current()}>
             <X className="size-5" aria-hidden />
           </Button>
