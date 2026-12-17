@@ -7,7 +7,7 @@ import { getAppVersion } from '@/lib/app-version';
 /** Phone-first column. A wider desktop layout comes later (see plan/roadmap.md). */
 export function AppLayout() {
   const location = useLocation();
-  // Someone who switched to v2 opens the app straight into it (plan/v2/spec.md).
+  // The app opens in v2 unless this device chose the previous version (M31, plan/v2/spec.md).
   if (location.pathname === '/' && getAppVersion() === 'v2') return <Navigate to="/v2" replace />;
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col">

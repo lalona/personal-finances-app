@@ -106,7 +106,7 @@ export function V2SettingsPage() {
       <section className="flex flex-col gap-3" aria-labelledby="version">
         <SectionTitle id="version">Version</SectionTitle>
         <p className="text-base text-muted-foreground">
-          You're using the new version. Your current version's data is kept separately and isn't changed.
+          The previous version's data is kept separately and isn't changed. You can still open it on this device.
         </p>
         <Button
           variant="outline"
@@ -115,7 +115,7 @@ export function V2SettingsPage() {
             navigate('/');
           }}
         >
-          Go back to the current version
+          Use the previous version
         </Button>
       </section>
     </TabPage>

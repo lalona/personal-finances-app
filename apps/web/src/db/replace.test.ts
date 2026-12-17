@@ -69,7 +69,7 @@ describe('inspectBackup', () => {
       hasHousehold: true,
     });
     expect(() => inspectBackup(sqlite3, v2, migrations.length)).toThrow(/from the new version \(v2\)/);
-    expect(() => inspectBackup(sqlite3, v1, v2Migrations.length, 'v2')).toThrow(/from the current version \(v1\)/);
+    expect(() => inspectBackup(sqlite3, v1, v2Migrations.length, 'v2')).toThrow(/from the previous version \(v1\)/);
   });
 
   it('refuses a v2 file without the v2 marker', () => {

@@ -26,7 +26,7 @@ test('backs up v2, restores it, and refuses a v1 backup', async ({ page }) => {
   const v1File = await download(page, /^Download a backup/);
   expect(v1File).toMatch(/[/\\]simple-financial-app-\d{4}-\d{2}-\d{2}\.sqlite$/);
 
-  await page.getByRole('button', { name: 'Try the new version' }).click();
+  await page.getByRole('button', { name: 'Use the new version' }).click();
   await page.getByLabel('Your first account').fill('Checking');
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
@@ -52,7 +52,7 @@ test('backs up v2, restores it, and refuses a v1 backup', async ({ page }) => {
   await page.getByRole('button', { name: /^Restore from backup/ }).click();
   await page.getByLabel('Backup file').setInputFiles(v1File);
   await page.getByRole('button', { name: 'Replace everything' }).click();
-  await expect(page.getByText(/from the current version \(v1\)/)).toBeVisible();
+  await expect(page.getByText(/from the previous version \(v1\)/)).toBeVisible();
   await page.goto('/#/v2');
   await expect(page.getByRole('list', { name: 'Latest movements' }).getByRole('listitem')).toHaveCount(1);
 });

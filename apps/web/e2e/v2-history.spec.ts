@@ -3,7 +3,7 @@ import { pickBucket } from './v2-helpers';
 
 test('edits and undoes a movement from history, keeping both in the record', async ({ page }) => {
   await page.goto('/#/settings');
-  await page.getByRole('button', { name: 'Try the new version' }).click();
+  await page.getByRole('button', { name: 'Use the new version' }).click();
   await page.getByLabel('Your first account').fill('Checking FCB');
   await page.getByLabel('Weekly spending · optional').fill('200');
   await page.getByRole('button', { name: 'Start' }).click();

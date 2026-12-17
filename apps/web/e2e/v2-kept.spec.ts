@@ -2,7 +2,7 @@ import { expect, type Page, test } from '@playwright/test';
 
 async function startV2(page: Page) {
   await page.goto('/#/settings');
-  await page.getByRole('button', { name: 'Try the new version' }).click();
+  await page.getByRole('button', { name: 'Use the new version' }).click();
   await page.getByLabel('Your first account').fill('Checking');
   await page.getByRole('button', { name: 'Start' }).click();
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();

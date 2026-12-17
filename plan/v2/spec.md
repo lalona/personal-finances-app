@@ -75,7 +75,7 @@ Pick a location, see what it should hold broken down by bucket (`locationComposi
 
 Home (weekly spending, Add movement, Count, Coming up), Add movement, Plan a movement, Count, Buckets, Bucket, New bucket, Locations, Location, New location, Settings. Phone first, few elements per screen.
 
-Opening v2: v1 Settings → New version → **Try the new version**; v2 Settings → **Go back to the current version**. The choice is kept on the device, so the app opens in the version last chosen. Each version keeps its own data.
+Which version opens (M31): **v2 by default.** v2 Settings → Version → **Use the previous version** switches this device to v1; v1 Settings → New version → **Use the new version** switches back. The choice is kept on the device (`localStorage` `sfa2:app-version`), so the app opens in the version last chosen; a device that never chose opens v2. Switching never changes either version's data.
 
 Theme: **Midnight** (dark) by default: near-black blue-grey ground, mint green accent. Sage (light) is its light mode; v2 Settings offers Dark, Light or Follow phone. The theme applies only while a v2 screen is open.
 
