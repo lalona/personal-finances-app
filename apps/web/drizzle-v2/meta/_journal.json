@@ -36,6 +36,13 @@
       "when": 1797397667953,
       "tag": "0004_location_buckets",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797530991766,
+      "tag": "0005_saved_movements",
+      "breakpoints": true
     }
   ]
 }

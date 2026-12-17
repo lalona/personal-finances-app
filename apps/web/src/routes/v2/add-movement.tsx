@@ -7,9 +7,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { parseMoney, today } from '@sfa/core';
 import { ArrowDownUp } from 'lucide-react';
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import { z } from 'zod';
 import { Field, MoneyInput, SaveError, Segmented } from '@/components/form';
 import { BottomBar, FormHeader, LoadError, Loading, Page } from '@/components/screen';
@@ -23,11 +23,20 @@ import {
   recordMovement,
   recordMovementWithCover,
 } from '@/db-v2/repo';
+import { centsToInput } from '@/lib/format';
 import { useSave } from '@/lib/queries';
-import { useV2Buckets, useV2Household, useV2Locations, useV2RepeatingCover } from '@/lib/v2-queries';
+import {
+  useV2Buckets,
+  useV2Household,
+  useV2Locations,
+  useV2RepeatingCover,
+  useV2Shortcut,
+  useV2Shortcuts,
+} from '@/lib/v2-queries';
 import { type CoverChoice, CoverFields, coverErrors, newCoverChoice } from './cover';
 import { BucketSelect, LocationSelect, PlanCurrency } from './pickers';
 import { RepeatFields, repeatErrors, repeatInput, repeatShape } from './repeat-fields';
+import { ShortcutChips, type ShortcutFormState } from './shortcuts';
 
 const schema = z.object({
   amountOut: z.string(),
@@ -71,28 +80,87 @@ function saveMovement({ input, cover }: { input: MovementInput; cover?: CoverCho
   );
 }
 
+/**
+ * Add movement. `?shortcut=<id>` fills it in from a shortcut (M33), and the movement saved carries its
+ * id; the shortcut chips at the top switch between them. Coming back from "Save as shortcut", the
+ * route state keeps what was typed.
+ */
 export function V2AddMovementPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [params] = useSearchParams();
+  const shortcutId = params.get('shortcut');
+  const typed = (location.state as { initial?: Partial<Values> } | null)?.initial;
+  const shortcut = useV2Shortcut(shortcutId);
+  const shortcuts = useV2Shortcuts();
+  const locations = useV2Locations();
+  const buckets = useV2Buckets();
   const save = useSave(saveMovement);
   const plan = useSave(createPlanned);
+  const error = (shortcutId ? shortcut.error : null) ?? shortcuts.error ?? locations.error ?? buckets.error;
+  if (error) return <LoadError error={error} />;
+  if ((shortcutId && !shortcut.data) || !shortcuts.data || !locations.data || !buckets.data) return <Loading />;
+
+  let initial = typed;
+  if (!initial && shortcut.data) {
+    // A location or bucket archived since is left for you to choose.
+    const s = shortcut.data;
+    const active = new Set(locations.data.map((l) => l.id));
+    const activeBuckets = new Set(buckets.data.map((b) => b.id));
+    const fromCurrency = locations.data.find((l) => l.id === s.from.locationId)?.currency;
+    initial = {
+      fromLocation: active.has(s.from.locationId) ? s.from.locationId : '',
+      fromBucket: active.has(s.from.locationId) && activeBuckets.has(s.from.bucketId) ? s.from.bucketId : '',
+      toLocation: active.has(s.to.locationId) ? s.to.locationId : '',
+      toBucket: active.has(s.to.locationId) && activeBuckets.has(s.to.bucketId) ? s.to.bucketId : '',
+      amountOut: s.amount !== null && s.currency === fromCurrency ? centsToInput(s.amount, s.currency) : '',
+      note: s.note ?? '',
+    };
+  }
+
   return (
     <MovementForm
+      key={location.key}
       title="New movement"
       cancelTo="/v2"
       submitLabel="Save movement"
+      initial={initial}
+      focusAmount={!!shortcutId && !initial?.amountOut}
+      top={
+        <ShortcutChips label="Shortcuts" items={shortcuts.data.map((s) => ({ shortcut: s }))} current={shortcutId} />
+      }
       save={{ error: save.error ?? plan.error, isPending: save.isPending || plan.isPending }}
-      onSubmit={(input, cover) =>
+      onSubmit={(input, cover) => {
+        const withShortcut = { ...input, shortcutId };
         save.mutate(
-          { input, cover },
+          { input: withShortcut, cover },
           {
             onSuccess: (id) =>
               navigate('/v2', {
-                state: { saved: { key: Date.now(), id, input, covered: !!cover } satisfies SavedMovement },
+                state: {
+                  saved: { key: Date.now(), id, input: withShortcut, covered: !!cover } satisfies SavedMovement,
+                },
               }),
           },
-        )
-      }
+        );
+      }}
       onPlan={(input) => plan.mutate(input, { onSuccess: () => navigate('/v2') })}
+      onSaveShortcut={(v) =>
+        navigate('/v2/shortcuts/new', {
+          state: {
+            initial: {
+              name: v.note,
+              fromLocation: v.fromLocation,
+              fromBucket: v.fromBucket,
+              toLocation: v.toLocation,
+              toBucket: v.toBucket,
+              amount: v.amountOut,
+              note: v.note,
+            },
+            back: { to: '/v2/move', state: { initial: v } },
+          } satisfies ShortcutFormState,
+        })
+      }
     />
   );
 }
@@ -108,6 +176,9 @@ export function MovementForm({
   save,
   onSubmit,
   onPlan,
+  onSaveShortcut,
+  top,
+  focusAmount = false,
 }: {
   title: string;
   cancelTo: string;
@@ -118,6 +189,12 @@ export function MovementForm({
   onSubmit: (input: MovementInput, cover?: CoverChoice) => void;
   /** Add movement only: shows the Now / Later switch and Cover it later; Later saves a plan through this. */
   onPlan?: (input: PlannedInput) => void;
+  /** Add movement only: "Save as shortcut", with what's typed. */
+  onSaveShortcut?: (values: Values) => void;
+  /** Above the form: Add movement's shortcut chips. */
+  top?: ReactNode;
+  /** Filled in from a shortcut with no amount: start in the amount. */
+  focusAmount?: boolean;
 }) {
   const household = useV2Household();
   const locations = useV2Locations();
@@ -225,6 +302,7 @@ export function MovementForm({
     <>
       <Page>
         <FormHeader title={later ? 'Plan a movement' : title} cancelTo={cancelTo} />
+        {!later && top}
         <form id="v2-movement" className="flex flex-col gap-5" onSubmit={form.handleSubmit(submit)}>
           {onPlan && (
             <Controller
@@ -253,6 +331,7 @@ export function MovementForm({
               id="amount-out"
               placeholder="0.00"
               className="h-14 text-2xl font-semibold"
+              autoFocus={focusAmount}
               {...form.register('amountOut')}
             />
           </Field>
@@ -357,6 +436,16 @@ export function MovementForm({
             </>
           )}
         </form>
+        {onSaveShortcut && !later && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="self-start font-semibold text-primary"
+            onClick={() => onSaveShortcut(form.getValues())}
+          >
+            Save as shortcut
+          </Button>
+        )}
         <SaveError error={save.error} />
       </Page>
       <BottomBar>

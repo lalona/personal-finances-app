@@ -1,14 +1,19 @@
-/** v2 Home: the weekly spending card, Add movement, Coming up and the latest movements. */
+/**
+ * v2 Home: the weekly spending card, Add movement, shortcuts (always shown, or scheduled and due: M33),
+ * Coming up and the latest movements.
+ */
 
 import { dayNumber, today } from '@sfa/core';
 import { Plus } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { Card, List, LoadError, Loading, SectionTitle } from '@/components/screen';
 import { formatDate } from '@/lib/format';
+import { useShortcutNotNow } from '@/lib/shortcut-not-now';
 import { cn } from '@/lib/utils';
 import {
   useV2Buckets,
   useV2ComingUp,
+  useV2HomeShortcuts,
   useV2Household,
   useV2Locations,
   useV2RecentMovements,
@@ -19,6 +24,7 @@ import { coverTitle } from './cover';
 import { dayLabel } from './dates';
 import { TabPage, v2Amount } from './layout';
 import { SavedPopup } from './saved-popup';
+import { ShortcutChips } from './shortcuts';
 
 export function V2HomePage() {
   const navigate = useNavigate();
@@ -29,6 +35,8 @@ export function V2HomePage() {
   const locations = useV2Locations();
   const buckets = useV2Buckets();
   const coming = useV2ComingUp();
+  const [notNow, putOff] = useShortcutNotNow();
+  const shortcuts = useV2HomeShortcuts(notNow);
   const error = household.error ?? card.error ?? recent.error ?? locations.error ?? buckets.error ?? coming.error;
   if (error) return <LoadError error={error} />;
   if (!household.data || card.isPending || !recent.data || !locations.data || !buckets.data || !coming.data) {
@@ -113,6 +121,7 @@ export function V2HomePage() {
       >
         Count
       </Link>
+      <ShortcutChips label="Shortcuts" items={shortcuts.data ?? []} onNotNow={putOff} />
 
       <section className="flex flex-col gap-2" aria-labelledby="coming-up">
         <SectionTitle

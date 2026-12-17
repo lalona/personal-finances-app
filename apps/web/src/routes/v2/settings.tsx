@@ -1,5 +1,5 @@
 /** v2 Settings: look, plan settings, the weekly spending bucket, backups, help and the way back to v1. */
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { Field, NativeSelect, SaveError, Segmented } from '@/components/form';
 import { List, LoadError, Loading, SectionTitle } from '@/components/screen';
 import { Button } from '@/components/ui/button';
@@ -79,6 +79,13 @@ export function V2SettingsPage() {
           </Field>
         </div>
         <SaveError error={save.error} />
+        <List label="Plan settings">
+          <li>
+            <Link to="/v2/shortcuts" className="flex min-h-12 items-center px-4 text-base">
+              Shortcuts
+            </Link>
+          </li>
+        </List>
       </section>
 
       <V2SyncSection />

@@ -56,6 +56,7 @@ import { V2LocationsPage, V2NewLocationPage } from './routes/v2/locations';
 import { V2EditPlanPage, V2OccurrencePage, V2PlanPage, V2RecordOccurrencePage } from './routes/v2/plan';
 import { V2SettingsPage } from './routes/v2/settings';
 import { V2SetupPage } from './routes/v2/setup';
+import { V2ShortcutFormPage, V2ShortcutsPage } from './routes/v2/shortcuts';
 
 // The triage page (M18) and its code load only when /admin opens.
 const AdminLayout = lazy(() => import('./routes/admin/admin-layout').then((m) => ({ default: m.AdminLayout })));
@@ -118,6 +119,9 @@ export const router = createHashRouter([
               { path: 'buckets/:id', element: <V2BucketPage /> },
               { path: 'buckets/:id/edit', element: <V2BucketFormPage /> },
               { path: 'settings', element: <V2SettingsPage /> },
+              { path: 'shortcuts', element: <V2ShortcutsPage /> },
+              { path: 'shortcuts/new', element: <V2ShortcutFormPage /> },
+              { path: 'shortcuts/:id', element: <V2ShortcutFormPage /> },
             ],
           },
         ],

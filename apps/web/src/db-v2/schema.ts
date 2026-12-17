@@ -41,6 +41,8 @@ export const LOAN_ROLES = ['taken', 'repayment'] as const;
 export const EXCEPTION_ACTIONS = ['skip', 'change'] as const;
 export const THEMES = ['dark', 'light', 'system'] as const;
 export const LOCATION_SYSTEM_ROLES = ['spent'] as const;
+export const SHORTCUT_SHOW_ON = ['add', 'home', 'schedule'] as const;
+export const SHORTCUT_REPEATS = ['day', 'week', 'month', 'year'] as const;
 
 const nowIso = () => new Date().toISOString();
 
@@ -356,6 +358,63 @@ export const plannedException = sqliteTable(
   ],
 );
 
+/**
+ * A saved movement (shortcut, M33): a movement without a date that fills Add movement in one tap. Not
+ * part of the ledger. `show_on`: only in Add movement, always on Home too, or on Home on a schedule
+ * (from `first_on`, every `interval` `repeat`s, for `show_days` days).
+ */
+export const savedMovement = sqliteTable(
+  'saved_movement',
+  {
+    id: text('id').primaryKey(),
+    householdId: householdId(),
+    name: text('name').notNull(),
+    fromLocationId: text('from_location_id')
+      .notNull()
+      .references(() => location.id),
+    fromBucketId: text('from_bucket_id')
+      .notNull()
+      .references(() => bucket.id),
+    toLocationId: text('to_location_id')
+      .notNull()
+      .references(() => location.id),
+    toBucketId: text('to_bucket_id')
+      .notNull()
+      .references(() => bucket.id),
+    /** Kept only when asked ("Keep this amount"); in `currency`, the from location's. NULL = typed each time. */
+    amount: integer('amount'),
+    currency: text('currency'),
+    note: text('note'),
+    showOn: text('show_on', { enum: SHORTCUT_SHOW_ON }).notNull().default('add'),
+    firstOn: text('first_on'),
+    repeat: text('repeat', { enum: SHORTCUT_REPEATS }),
+    interval: integer('interval').notNull().default(1),
+    showDays: integer('show_days').notNull().default(1),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+    archivedAt: archivedAt(),
+  },
+  (t) => [
+    check(
+      'saved_movement_amount',
+      sql`(${t.amount} IS NULL) = (${t.currency} IS NULL) AND (${t.amount} IS NULL OR ${t.amount} > 0)`,
+    ),
+    check('saved_movement_show_on', oneOf(t.showOn, SHORTCUT_SHOW_ON)),
+    check(
+      'saved_movement_schedule',
+      sql`(${t.showOn} = 'schedule') = (${t.firstOn} IS NOT NULL AND ${t.repeat} IS NOT NULL)`,
+    ),
+    check('saved_movement_repeat', sql`${t.repeat} IS NULL OR ${oneOf(t.repeat, SHORTCUT_REPEATS)}`),
+    check('saved_movement_interval', sql`${t.interval} > 0 AND ${t.showDays} > 0`),
+    check(
+      'saved_movement_not_same_pair',
+      sql`NOT (${t.fromLocationId} = ${t.toLocationId} AND ${t.fromBucketId} = ${t.toBucketId})`,
+    ),
+    index('saved_movement_household').on(t.householdId),
+  ],
+);
+
 /** A count: what a location really held on a day. Movements made to balance it carry its id. */
 export const locationCount = sqliteTable(
   'location_count',
@@ -407,6 +466,8 @@ export const movement = sqliteTable(
     loanId: text('loan_id').references(() => loan.id),
     loanRole: text('loan_role', { enum: LOAN_ROLES }),
     countId: text('count_id').references(() => locationCount.id),
+    /** The shortcut it was saved from (M33): a scheduled shortcut leaves Home once used. */
+    savedMovementId: text('saved_movement_id').references(() => savedMovement.id),
     createdAt: createdAt(),
   },
   (t) => [

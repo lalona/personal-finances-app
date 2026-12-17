@@ -28,6 +28,8 @@ export interface MovementInput {
   /** What arrives, in the to location's currency. Leave out in one currency (it equals amountOut). */
   amountIn?: number;
   note?: string | null;
+  /** The shortcut it was filled in from (M33). */
+  shortcutId?: string | null;
 }
 
 /** Links a movement may carry; set by the planned, loan and count repositories. */
@@ -38,6 +40,7 @@ export interface MovementLinks {
   loanRole?: LoanRole | null;
   countId?: string | null;
   reversesId?: string | null;
+  shortcutId?: string | null;
 }
 
 const MESSAGES: Record<MovementError, string> = {
@@ -136,6 +139,7 @@ export function movementInsert(ctx: HouseholdContext, m: Movement, links: Moveme
     loanId: links.loanId ?? m.loanId ?? null,
     loanRole: links.loanRole ?? m.loanRole ?? null,
     countId: links.countId ?? null,
+    savedMovementId: links.shortcutId ?? null,
   });
 }
 
@@ -143,7 +147,7 @@ export function movementInsert(ctx: HouseholdContext, m: Movement, links: Moveme
 export async function recordMovement(input: MovementInput): Promise<string> {
   const checker = await loadChecker();
   const m = buildMovement(checker, input);
-  await transaction([movementInsert(checker.ctx, m)]);
+  await transaction([movementInsert(checker.ctx, m, { shortcutId: input.shortcutId })]);
   return m.id;
 }
 

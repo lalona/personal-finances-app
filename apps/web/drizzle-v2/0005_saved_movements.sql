@@ -1,0 +1,35 @@
+CREATE TABLE `saved_movement` (
+	`id` text PRIMARY KEY NOT NULL,
+	`household_id` text NOT NULL,
+	`name` text NOT NULL,
+	`from_location_id` text NOT NULL,
+	`from_bucket_id` text NOT NULL,
+	`to_location_id` text NOT NULL,
+	`to_bucket_id` text NOT NULL,
+	`amount` integer,
+	`currency` text,
+	`note` text,
+	`show_on` text DEFAULT 'add' NOT NULL,
+	`first_on` text,
+	`repeat` text,
+	`interval` integer DEFAULT 1 NOT NULL,
+	`show_days` integer DEFAULT 1 NOT NULL,
+	`sort_order` integer DEFAULT 0 NOT NULL,
+	`created_at` text NOT NULL,
+	`updated_at` text NOT NULL,
+	`archived_at` text,
+	FOREIGN KEY (`household_id`) REFERENCES `household`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`from_location_id`) REFERENCES `location`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`from_bucket_id`) REFERENCES `bucket`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`to_location_id`) REFERENCES `location`(`id`) ON UPDATE no action ON DELETE no action,
+	FOREIGN KEY (`to_bucket_id`) REFERENCES `bucket`(`id`) ON UPDATE no action ON DELETE no action,
+	CONSTRAINT "saved_movement_amount" CHECK(("saved_movement"."amount" IS NULL) = ("saved_movement"."currency" IS NULL) AND ("saved_movement"."amount" IS NULL OR "saved_movement"."amount" > 0)),
+	CONSTRAINT "saved_movement_show_on" CHECK("saved_movement"."show_on" IN ('add', 'home', 'schedule')),
+	CONSTRAINT "saved_movement_schedule" CHECK(("saved_movement"."show_on" = 'schedule') = ("saved_movement"."first_on" IS NOT NULL AND "saved_movement"."repeat" IS NOT NULL)),
+	CONSTRAINT "saved_movement_repeat" CHECK("saved_movement"."repeat" IS NULL OR "saved_movement"."repeat" IN ('day', 'week', 'month', 'year')),
+	CONSTRAINT "saved_movement_interval" CHECK("saved_movement"."interval" > 0 AND "saved_movement"."show_days" > 0),
+	CONSTRAINT "saved_movement_not_same_pair" CHECK(NOT ("saved_movement"."from_location_id" = "saved_movement"."to_location_id" AND "saved_movement"."from_bucket_id" = "saved_movement"."to_bucket_id"))
+);
+--> statement-breakpoint
+CREATE INDEX `saved_movement_household` ON `saved_movement` (`household_id`);--> statement-breakpoint
+ALTER TABLE `movement` ADD `saved_movement_id` text REFERENCES saved_movement(id);

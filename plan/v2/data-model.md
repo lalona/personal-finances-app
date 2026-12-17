@@ -152,6 +152,24 @@ One occurrence skipped or moved: `household_id`, `planned_id`, `due_on` (the dat
 
 A count: `id`, `household_id`, `location_id`, `counted_on`, `expected_amount` (before the balancing movements), `actual_amount`, `created_at`. The movements saved with it carry its id.
 
+### `saved_movement`
+
+A shortcut (M33): a movement without a date. Not part of the ledger; edited freely and archived, never deleted.
+
+| Column | Type | Notes |
+| --- | --- | --- |
+| `id`, `household_id`, `name` | text | |
+| `from_location_id`, `from_bucket_id`, `to_location_id`, `to_bucket_id` | text | Not the same pair on both sides |
+| `amount`, `currency` | integer, text | Both or neither; NULL = typed each time. `currency` is the from location's |
+| `note` | text | |
+| `show_on` | text | `add` (Add movement only), `home` (always on Home too) or `schedule` |
+| `first_on`, `repeat` | text | Set exactly when `show_on` is `schedule`; `repeat` is `day`, `week`, `month` or `year` |
+| `interval`, `show_days` | integer | Every how many, and how many days it stays on Home (both > 0, default 1) |
+| `sort_order` | integer | The order of the chips |
+| `created_at`, `updated_at`, `archived_at` | text | |
+
+"Not now" is kept on the device (`localStorage` `sfa2:shortcut-not-now`), not here.
+
 ### `movement` (the ledger)
 
 | Column | Type | Notes |
@@ -168,6 +186,7 @@ A count: `id`, `household_id`, `location_id`, `counted_on`, `expected_amount` (b
 | `planned_id`, `planned_on` | text | The plan and occurrence this records; both or neither |
 | `loan_id`, `loan_role` | text | `taken` or `repayment`; both or neither |
 | `count_id` | text | The count this movement balanced |
+| `saved_movement_id` | text | The shortcut it was filled in from (M33): a scheduled shortcut leaves Home once used |
 | `created_at` | text | |
 
 - Triggers refuse `UPDATE` and `DELETE`. CHECKs: positive amounts, not the same pair on both sides, the plan and loan pairs.
@@ -201,6 +220,7 @@ A count: `id`, `household_id`, `location_id`, `counted_on`, `expected_amount` (b
 | The Count screen | `getCountScreen`: the location's detail (by group and bucket), the Spent location in its currency and the Corrections, Unassigned and other buckets; `saveCount` writes the count and its movements together, and only if they balance. `getLocationDetail` gives the last count's date |
 | Buckets offered in a location | `getKeptBuckets`: per location of yours, the kept buckets + Unassigned + any bucket with money there; `getLocationBucketIds`, `getBucketLocationIds`, `setLocationBuckets`, `setBucketLocations` (refuse to stop where there's money) |
 | A repeating cover's periods | `repeatingCoverOccurrences` (M32): per due date, what left the place since the previous one minus what came back in (not its own recoveries or movements a one-off cover covers), minus what its recoveries brought back; `getRepeatingCover(place)` |
+| Whether a scheduled shortcut is on Home | `shortcutOnHome` (core-v2 `shortcut.ts`): the latest time on or before today, for `show_days` days and before the next time, with no live movement from it dated in that time and not put off; `homeShortcuts` in the repository |
 | A cover's progress | `getOccurrences` gives a cover one occurrence (`coverProgress`, `coverOccurrence`): to cover = what the covered live movements took out + `cover_amount`; put back = what arrived through live movements recording it; due while anything is left, with what's left as its amount. `getOpenCovers(place)` lists the ones a new movement can join |
 | Loans and what's owed | `getLoans` (open ones: what's left, the taken movement, the next repayment due), `getLoanDetail` (plus repayments made and planned), `getLoanRemaining` (`loanRemaining`, live movements only) |
 

@@ -9,6 +9,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | Milestone | What | Code |
 | --- | --- | --- |
 | M20 | The rules: movement checks, rates from two amounts, reversals, live movements, balances, a location's composition, bucket plans and weekly amounts, planned movements with exceptions, loans | `packages/core-v2` |
+| M33 | Shortcuts: save a movement to fill Add movement in one tap; chips in Add movement and on Home (always or on a schedule, with Not now); Settings → Shortcuts | `packages/core-v2/src/shortcut.ts`, `apps/web/src/db-v2/repo/shortcuts.ts`, `apps/web/src/routes/v2/shortcuts.tsx`, `apps/web/src/lib/shortcut-not-now.ts` |
 | M32 | Repeating covers: Plan a movement's Cover later repeats; each period covers what left the place; Add movement and the pop-up say it's covered by itself | `packages/core-v2/src/planned.ts` (`repeatingCoverOccurrences`), `apps/web/src/db-v2/repo/planned.ts`, `apps/web/src/routes/v2/cover.tsx` |
 | M31 | v2 opens by default; the previous version stays a tap away in Settings, and a device that chose it keeps opening it | `apps/web/src/lib/app-version.ts`, `apps/web/src/routes/app-layout.tsx`, `apps/web/playwright.config.ts` |
 | M30 | Google Drive sync for v2: its own file (finances-v2.sqlite) in the shared folder; Settings' Sync section, the conflict dialog, Setup's Get my data from Google Drive | `apps/web/src/sync/create-controller.ts`, `sync/v2.ts`, `sync/google-drive.ts`, `apps/web/src/routes/v2/sync.tsx` |
@@ -45,12 +46,14 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | `/v2/loans/:id`, `/v2/loans/:id/pay` | Loan, Record a payment | Still owed, what was taken, planned and made repayments; a payment outside the plan |
 | `/v2/coming/:id/:dueOn`, `.../record` | Occurrence, Record | Amount, date (moved, overdue), from, to; Record it (the movement form, filled in), Move to, Skip this time, Edit plan |
 | `/v2/count` (`?location=`) | Count | Location, what the app expects by group and bucket, what's really there and the date, Balance it (movements and what's left), Save count |
-| `/v2/move` | Add movement (Now / Later) | Amount, from and to (location and bucket), swap, amount arriving between currencies, date, note; Later: about how much, first date, name, repeats, ends, Save plan. Now, from one of your locations: Cover it later (add to an open cover, or will come from and by). After saving, Home shows "Saved." with Plan one for later (Plan a movement filled in) and ×, closing by itself after 6 s |
+| `/v2/move` (`?shortcut=`) | Add movement (Now / Later) | Shortcut chips (one fills the form, cursor in the amount), Save as shortcut; amount, from and to (location and bucket), swap, amount arriving between currencies, date, note; Later: about how much, first date, name, repeats, ends, Save plan. Now, from one of your locations: Cover it later (add to an open cover, or will come from and by). After saving, Home shows "Saved." with Plan one for later (Plan a movement filled in), Save as shortcut and ×, closing by itself after 6 s |
 | `/v2/locations`, `/v2/locations/new` | Locations, New location | Yours with balances, then outside ones (Spent is built in); new: name, mine or outside, type, currency |
 | `/v2/locations/:id`, `/v2/locations/:id/edit` | Location, Edit location | Balance; what's in it by group, then bucket, with shares; New group and Edit group sheets; edit name (kind and currency while unused) and archive |
 | `/v2/buckets/:id`, `/v2/buckets/:id/edit` | Bucket, Edit bucket | Balance per currency, plan summary, Save each week and Status (ahead or behind), items, where it is; the form below, plus archive |
 | `/v2/buckets`, `/v2/buckets/new` | Buckets, New bucket | Unassigned first, then bills, goals and others with balances per currency, "Save $X a week" and ahead or behind, then open loans (with New loan); new: name, kind, and target (by date, repeats, items or none) with its currency |
-| `/v2/settings` | Settings | Theme, weekly spending bucket, week start, weeks per month, Sync (Google Drive, finances-v2.sqlite), Your data (save, download, restore a v2 backup), help, back to v1 |
+| `/v2/settings` | Settings | Theme, weekly spending bucket, week start, weeks per month, Shortcuts, Sync (Google Drive, finances-v2.sqlite), Your data (save, download, restore a v2 backup), help, back to v1 |
+| `/v2/shortcuts` | Shortcuts | Your shortcuts in chip order, with where each shows; move up or down; New shortcut |
+| `/v2/shortcuts/new`, `/v2/shortcuts/:id` | New / Edit shortcut | Name, from, to, Keep this amount, note, Where it shows (Add movement, Always on Home, On a schedule: first day, repeats, every how many, days on Home); Archive shortcut |
 
 v2 opens by default (M31). From v1: Settings → New version → Use the new version; from v2: Settings → Version → Use the previous version.
 
@@ -72,6 +75,7 @@ v2 opens by default (M31). From v1: Settings → New version → Use the new ver
 - `apps/web/src/db-v2/repo/any-currency.test.ts`, `apps/web/e2e/v2-any-currency.spec.ts`: a plan in the arriving currency, a third currency refused, and a USD loan repaid from MXN (reminders keep their amount and stop once repaid; recording types the MXN).
 - `apps/web/src/sync/google-drive.test.ts`, `apps/web/src/sync/v2.test.ts`, `apps/web/e2e/v2-sync.spec.ts`: each version's own Drive file and tag, v2's sync state, and the Sync section and Setup option.
 - `apps/web/e2e/v2-default.spec.ts`: a fresh device opens v2; choosing the previous version sticks, and back. Other tests start on the previous version (`e2e/state/v1.json`).
+- `apps/web/e2e/v2-shortcuts.spec.ts`, `shortcuts.test.ts` and core's `shortcut.test.ts`: saving from the pop-up and from Add movement, using one, ordering, scheduled chips on Home with Not now and use.
 - `apps/web/e2e/v2-repeating-cover.spec.ts` and the repeating cases in `cover.test.ts` and core's `planned.test.ts`: periods, refunds, recoveries, one-off overlap, and a weekly cover recorded from Coming up.
 - `apps/web/e2e/v2-details.spec.ts`: a bucket with items and its weekly amount, a location with a group, editing and archiving a location.
 - `apps/web/src/db-v2/repo/history.test.ts` and `apps/web/e2e/v2-history.spec.ts`: undo and edit state, paging, and the flow on screen.

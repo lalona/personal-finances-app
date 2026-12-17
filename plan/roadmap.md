@@ -732,31 +732,36 @@ From M20 the work is **v2**, a simpler model of locations, buckets and movements
 - **One-off covers can't join a repeating one;** the pop-up and the switch offer covers only for places without one.
 
 
-## M33. Saved movements (shortcuts)
+## M33. Saved movements (shortcuts) ✅
 
 **Goal:** a movement you make often (groceries, gas, paying the MX card) is a tap away, and the ones that come round on a schedule show on Home when they're due.
 
-A saved movement is a movement without a date: a name, from (location and bucket), to (location and bucket), a note and, optionally, an amount. It never touches the ledger and never shows in Coming up. Using one only fills Add movement; you always check it and tap Save.
+A saved movement (a shortcut) is a movement without a date: a name, from (location and bucket), to (location and bucket), a note and, optionally, an amount. It never touches the ledger and never shows in Coming up. Using one only fills Add movement; you always check it and tap Save.
 
 **Saving one**
-- Add movement: a "Save as shortcut" link under the form saves the current from, to and note under a name you give.
-- The pop-up after saving a movement: a "Save as shortcut" button beside "Plan one for later".
-- **Amount is optional:** "Keep this amount" is off by default; leave it off and the amount is typed each time.
+- Add movement: "Save as shortcut" under the form opens New shortcut with what's typed; saving goes back to Add movement with what was typed and the new shortcut chosen.
+- The pop-up after saving a movement: "Save as shortcut" (not shown when the movement came from one). The name starts as the note.
+- Settings → Shortcuts → New shortcut.
+- **Amount is optional:** "Keep this amount" is off by default; left off, the amount is typed each time.
 
-**Where it shows** (chosen per shortcut)
-- **Only in Add movement** (the default): a chip in the row at the top of Add movement.
-- **Always on Home**: also a chip on Home, under the Add movement button.
-- **On Home on a schedule**: weekly (on chosen days), monthly (on a day of the month) or every how many days/weeks/months, from a start date. It shows on Home from its day until you use it or the next one comes round, and can be hidden for that time with "Not now". It's always in Add movement too.
+**Where it shows** (chosen per shortcut; every shortcut is in Add movement's chips)
+- **Add movement** (the default): only there.
+- **Always on Home**: also a chip on Home, under Count.
+- **On a schedule**: on Home from a first day, repeating daily, weekly, monthly or yearly, every how many. It stays on Home for **Days on Home** days (1 by default, never past the next time), until it's used or put off with **Not now** (the × on its chip).
 
 **Using one**
-- Tapping a chip opens Add movement filled in, with the cursor in the amount (or on Save, when it keeps an amount). The date is today. Covers behave as usual ("Covered by itself" still shows).
-- If a shortcut's location or bucket has been archived, the rest is filled in and that field is left for you to pick.
+- A chip opens Add movement filled in, with the cursor in the amount when it isn't kept. Covers behave as usual.
+- If its location or bucket has since been archived, the rest is filled in and that field is left to choose.
 
-**Managing them**
-- Settings → Shortcuts: rename, change where it shows and its schedule, reorder (the order of the chips), archive. Archived, never deleted.
+**Managing them:** Settings → Shortcuts: edit (name, places, amount, where it shows), move up or down (the order of the chips), archive. Archived, never deleted.
 
-**Data:** a new `saved_movement` table in the v2 database (`household_id`, name, from and to location and bucket, `amount` and `currency` nullable, note, `show_on` `add|home|schedule`, the repeat fields for the schedule, `sort_order`, `archived_at`), plus the device-local "Not now"/used marker per period worked out from movements saved from the shortcut (`movement.saved_movement_id`, nullable). One migration. Backups and Drive sync carry it with the file.
+**Done when:** ✅ core tests cover when a scheduled shortcut shows (days, weeks, months, years, intervals, days on Home, the next time, used, Not now); repository tests cover saving, ordering, archiving, an archived location and Home's list, with undo; Playwright saves shortcuts from the pop-up and from Add movement, uses them, and sees scheduled ones on Home until Not now or used; docs updated; `npm run check` and the suite pass.
 
-**Done when:** core tests cover when a scheduled shortcut is due (weekly days, month day, intervals, used, not now); repository tests cover saving, archiving and an archived location; Playwright saves a shortcut from the pop-up, uses it from Add movement, and sees a scheduled one on Home on its day and gone once used; docs updated; `npm run check` and the suite pass.
+**Decided while building:**
+- **Days on Home** is set per shortcut, 1 by default (asked).
+- **"Not now" stays on the device** (asked): `localStorage` key `sfa2:shortcut-not-now`, id → the date of the time put off.
+- **"Used" comes from the movements:** `movement.saved_movement_id` (migration 0005, which also adds `saved_movement`). A movement dated from that time until the next one counts; undoing it brings the chip back.
+- **A schedule is a first day plus a repeat**, like plans, rather than a list of weekdays: "every Friday" is a weekly one starting on a Friday. Several weekdays would be several shortcuts; we can add a weekday picker later if that's awkward.
+- **A kept amount is in the from location's currency;** if a shortcut's from location changes currency (it can't once used), the amount isn't filled.
 
 **Later, not in M33:** suggesting shortcuts from movements you repeat ("You've made this 4 times; save it?").
