@@ -765,3 +765,13 @@ A saved movement (a shortcut) is a movement without a date: a name, from (locati
 - **A kept amount is in the from location's currency;** if a shortcut's from location changes currency (it can't once used), the amount isn't filled.
 
 **Later, not in M33:** suggesting shortcuts from movements you repeat ("You've made this 4 times; save it?").
+
+## M33a. Choose whether a shortcut is in Add movement ✅
+
+**Goal:** a shortcut that's only for Home (rent on the 1st) doesn't crowd Add movement's chips.
+
+- New shortcut / Edit shortcut: **Show in Add movement** (on by default), and **On Home**: No, Always or On a schedule. A shortcut must show in at least one place ("Show it in Add movement or on Home").
+- Settings → Shortcuts says where each shows ("Add movement · on Home every month, for 1 day", "Always on Home").
+- Opening one from Home still fills Add movement; only the chips row leaves it out.
+- Data: migration 0006 adds `saved_movement.in_add_movement` (default true, so every M33 shortcut stays as it was). `show_on` keeps its values; `add` now reads "not on Home".
+

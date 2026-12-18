@@ -162,7 +162,8 @@ A shortcut (M33): a movement without a date. Not part of the ledger; edited free
 | `from_location_id`, `from_bucket_id`, `to_location_id`, `to_bucket_id` | text | Not the same pair on both sides |
 | `amount`, `currency` | integer, text | Both or neither; NULL = typed each time. `currency` is the from location's |
 | `note` | text | |
-| `show_on` | text | `add` (Add movement only), `home` (always on Home too) or `schedule` |
+| `in_add_movement` | integer | Boolean, default true: its chip is in Add movement (M33a) |
+| `show_on` | text | Home: `add` (not on Home; the name is from M33), `home` (always) or `schedule`. With `add`, `in_add_movement` must be true (the repository checks) |
 | `first_on`, `repeat` | text | Set exactly when `show_on` is `schedule`; `repeat` is `day`, `week`, `month` or `year` |
 | `interval`, `show_days` | integer | Every how many, and how many days it stays on Home (both > 0, default 1) |
 | `sort_order` | integer | The order of the chips |

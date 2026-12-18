@@ -23,6 +23,9 @@ export interface Shortcut {
   amount: number | null;
   currency: string | null;
   note: string | null;
+  /** Its chip is in Add movement. */
+  inAddMovement: boolean;
+  /** Home: `add` = not on Home, `home` = always, `schedule`. */
   showOn: ShortcutShowOn;
   /** Set when `showOn` is `schedule`. */
   schedule: ShortcutSchedule | null;
@@ -35,6 +38,8 @@ export interface ShortcutInput {
   to: { locationId: string; bucketId: string };
   amount?: number | null;
   note?: string | null;
+  /** In Add movement's chips; true when left out. */
+  inAddMovement?: boolean;
   showOn: ShortcutShowOn;
   schedule?: { firstOn: string; repeat: ShortcutRepeat; interval: number; showDays: number } | null;
 }
@@ -50,6 +55,7 @@ function toShortcut(row: Row): Shortcut {
     amount: row.amount,
     currency: row.currency,
     note: row.note,
+    inAddMovement: row.inAddMovement,
     showOn: row.showOn,
     schedule:
       row.showOn === 'schedule' && row.firstOn && row.repeat
@@ -111,6 +117,8 @@ async function columns(input: ShortcutInput) {
   }
   const amount = input.amount ?? null;
   if (amount !== null && (!Number.isInteger(amount) || amount <= 0)) problems.push('Amounts must be more than zero');
+  const inAddMovement = input.inAddMovement ?? true;
+  if (!inAddMovement && input.showOn === 'add') problems.push('Show it in Add movement or on Home');
   const s = input.showOn === 'schedule' ? input.schedule : null;
   if (input.showOn === 'schedule') {
     if (!s) problems.push('Choose when it shows on Home');
@@ -135,6 +143,7 @@ async function columns(input: ShortcutInput) {
     amount,
     currency: amount === null ? null : (locations.get(input.from.locationId)?.currency ?? null),
     note: input.note?.trim() || null,
+    inAddMovement,
     showOn: input.showOn,
     firstOn: s?.firstOn ?? null,
     repeat: s?.repeat ?? null,

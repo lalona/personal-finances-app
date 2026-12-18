@@ -9,6 +9,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | Milestone | What | Code |
 | --- | --- | --- |
 | M20 | The rules: movement checks, rates from two amounts, reversals, live movements, balances, a location's composition, bucket plans and weekly amounts, planned movements with exceptions, loans | `packages/core-v2` |
+| M33a | Shortcuts: Show in Add movement can be turned off, for shortcuts only on Home | `apps/web/src/routes/v2/shortcuts.tsx`, `apps/web/src/db-v2/repo/shortcuts.ts`, migration 0006 |
 | M33 | Shortcuts: save a movement to fill Add movement in one tap; chips in Add movement and on Home (always or on a schedule, with Not now); Settings → Shortcuts | `packages/core-v2/src/shortcut.ts`, `apps/web/src/db-v2/repo/shortcuts.ts`, `apps/web/src/routes/v2/shortcuts.tsx`, `apps/web/src/lib/shortcut-not-now.ts` |
 | M32 | Repeating covers: Plan a movement's Cover later repeats; each period covers what left the place; Add movement and the pop-up say it's covered by itself | `packages/core-v2/src/planned.ts` (`repeatingCoverOccurrences`), `apps/web/src/db-v2/repo/planned.ts`, `apps/web/src/routes/v2/cover.tsx` |
 | M31 | v2 opens by default; the previous version stays a tap away in Settings, and a device that chose it keeps opening it | `apps/web/src/lib/app-version.ts`, `apps/web/src/routes/app-layout.tsx`, `apps/web/playwright.config.ts` |
@@ -53,7 +54,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | `/v2/buckets`, `/v2/buckets/new` | Buckets, New bucket | Unassigned first, then bills, goals and others with balances per currency, "Save $X a week" and ahead or behind, then open loans (with New loan); new: name, kind, and target (by date, repeats, items or none) with its currency |
 | `/v2/settings` | Settings | Theme, weekly spending bucket, week start, weeks per month, Shortcuts, Sync (Google Drive, finances-v2.sqlite), Your data (save, download, restore a v2 backup), help, back to v1 |
 | `/v2/shortcuts` | Shortcuts | Your shortcuts in chip order, with where each shows; move up or down; New shortcut |
-| `/v2/shortcuts/new`, `/v2/shortcuts/:id` | New / Edit shortcut | Name, from, to, Keep this amount, note, Where it shows (Add movement, Always on Home, On a schedule: first day, repeats, every how many, days on Home); Archive shortcut |
+| `/v2/shortcuts/new`, `/v2/shortcuts/:id` | New / Edit shortcut | Name, from, to, Keep this amount, note, Show in Add movement, On Home (No, Always, On a schedule: first day, repeats, every how many, days on Home); Archive shortcut |
 
 v2 opens by default (M31). From v1: Settings → New version → Use the new version; from v2: Settings → Version → Use the previous version.
 

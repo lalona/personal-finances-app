@@ -116,7 +116,7 @@ A cover marks money that left one of your places (a location and bucket) now as 
 
 - A shortcut (M33) is a movement without a date that fills Add movement in one tap: from, to, a note and, if you keep it, an amount. It isn't part of the ledger; you always check and save.
 - Save one from Add movement ("Save as shortcut"), from the pop-up after a save, or in Settings → Shortcuts, where they're edited, ordered and archived.
-- Every shortcut is a chip in Add movement. One can also show on Home always, or on a schedule: from a first day, every so many days, weeks, months or years, for a number of days (1 by default), until it's used or put off with Not now.
+- A shortcut is a chip in Add movement unless you turn that off (M33a), and can show on Home always, or on a schedule: from a first day, every so many days, weeks, months or years, for a number of days (1 by default), until it's used or put off with Not now. It must show in at least one of the two.
 
 ## Bringing v1's balances
 

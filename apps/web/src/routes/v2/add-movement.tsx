@@ -127,7 +127,11 @@ export function V2AddMovementPage() {
       initial={initial}
       focusAmount={!!shortcutId && !initial?.amountOut}
       top={
-        <ShortcutChips label="Shortcuts" items={shortcuts.data.map((s) => ({ shortcut: s }))} current={shortcutId} />
+        <ShortcutChips
+          label="Shortcuts"
+          items={shortcuts.data.filter((s) => s.inAddMovement).map((s) => ({ shortcut: s }))}
+          current={shortcutId}
+        />
       }
       save={{ error: save.error ?? plan.error, isPending: save.isPending || plan.isPending }}
       onSubmit={(input, cover) => {

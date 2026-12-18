@@ -385,6 +385,9 @@ export const savedMovement = sqliteTable(
     amount: integer('amount'),
     currency: text('currency'),
     note: text('note'),
+    /** Whether its chip is in Add movement (M33a). With `show_on` `add` (not on Home) it must be, which the repository checks. */
+    inAddMovement: integer('in_add_movement', { mode: 'boolean' }).notNull().default(true),
+    /** Home: `add` = not on Home (the name is from M33, when every shortcut was in Add movement), `home` = always, `schedule`. */
     showOn: text('show_on', { enum: SHORTCUT_SHOW_ON }).notNull().default('add'),
     firstOn: text('first_on'),
     repeat: text('repeat', { enum: SHORTCUT_REPEATS }),

@@ -57,7 +57,7 @@ test('save a shortcut from the pop-up and from Add movement, then use it', async
   await fillSpend(page, '7', '');
   await page.getByRole('button', { name: 'Save as shortcut' }).click();
   await page.getByLabel('Name').fill('Coffee');
-  await page.getByRole('radio', { name: 'Always on Home' }).click();
+  await page.getByRole('radio', { name: 'Always', exact: true }).click();
   await page.getByRole('button', { name: 'Save shortcut' }).click();
   await expect(page.getByLabel(/^Amount ·/)).toHaveValue('7');
   await expect(chips.getByRole('link', { name: 'Coffee' })).toHaveAttribute('aria-current', 'true');
@@ -67,7 +67,9 @@ test('save a shortcut from the pop-up and from Add movement, then use it', async
   await expect(chips.getByRole('button', { name: 'Not now: Coffee' })).toHaveCount(0);
 });
 
-test('a scheduled shortcut shows on Home on its day until used, or until Not now', async ({ page }) => {
+test('a scheduled shortcut shows on Home on its day until used, or until Not now, and can leave Add movement', async ({
+  page,
+}) => {
   await startV2(page);
   const chips = page.getByRole('list', { name: 'Shortcuts' });
   const today = await todayIso(page);
@@ -83,13 +85,20 @@ test('a scheduled shortcut shows on Home on its day until used, or until Not now
     await pickBucket(page.locator('#shortcut-to-bucket'), 'Weekly spending');
     await page.getByLabel('Keep this amount').check();
     await page.getByLabel(/^Amount ·/).fill('1200');
+    // Rent only on Home, not in Add movement.
+    if (name === 'Rent') await page.getByLabel('Show in Add movement').uncheck();
     await page.getByRole('radio', { name: 'On a schedule' }).click();
     await page.getByLabel('First day').fill(today);
     await expect(page.getByLabel('Days on Home')).toHaveValue('1');
     await page.getByRole('button', { name: 'Save shortcut' }).click();
   }
   await page.goto('/#/v2/shortcuts');
-  await expect(page.getByRole('list', { name: 'Shortcuts' })).toContainText('On Home every month, for 1 day');
+  await expect(page.getByRole('list', { name: 'Shortcuts' })).toContainText(
+    'Add movement · on Home every month, for 1 day',
+  );
+  await expect(page.getByRole('list', { name: 'Shortcuts' }).getByRole('link', { name: /^Rent/ })).toContainText(
+    'On Home every month, for 1 day',
+  );
   await page.getByRole('button', { name: 'Move Gym up' }).click();
   await expect(page.getByRole('list', { name: 'Shortcuts' }).getByRole('listitem').first()).toContainText('Gym');
 
@@ -103,7 +112,17 @@ test('a scheduled shortcut shows on Home on its day until used, or until Not now
   // The amount is kept: Save is all that's left, and once used it leaves Home.
   await chips.getByRole('link', { name: 'Rent' }).click();
   await expect(page.getByLabel(/^Amount ·/)).toHaveValue('1,200.00');
+  await expect(chips.getByRole('link')).toHaveText(['Gym']);
   await page.getByRole('button', { name: 'Save movement' }).click();
   await expect(page.getByRole('heading', { name: 'Home' })).toBeVisible();
   await expect(chips).toHaveCount(0);
+});
+
+test('a shortcut must show in Add movement or on Home', async ({ page }) => {
+  await startV2(page);
+  await page.goto('/#/v2/shortcuts/new');
+  await page.getByLabel('Name').fill('Nowhere');
+  await page.getByLabel('Show in Add movement').uncheck();
+  await page.getByRole('button', { name: 'Save shortcut' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Show it in Add movement or on Home' })).toBeVisible();
 });

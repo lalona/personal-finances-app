@@ -1,0 +1,1 @@
+ALTER TABLE `saved_movement` ADD `in_add_movement` integer DEFAULT true NOT NULL;
