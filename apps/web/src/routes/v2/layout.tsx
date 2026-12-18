@@ -7,6 +7,7 @@ import { Home, Layers, Settings, Wallet } from 'lucide-react';
 import { type ReactNode, useEffect } from 'react';
 import { Navigate, NavLink, Outlet } from 'react-router';
 import { CrashScreen } from '@/components/crash-screen';
+import { OpenElsewhere } from '@/components/open-elsewhere';
 import { LoadError, Loading } from '@/components/screen';
 import { UpdatePrompt } from '@/components/update-prompt';
 import { openDatabase } from '@/db-v2/client';
@@ -40,6 +41,7 @@ function V2DatabaseGate({ children }: { children: ReactNode }) {
       />
     );
   }
+  if (data.unsaved === 'locked') return <OpenElsewhere />;
   return (
     <>
       {!data.persistent && (
