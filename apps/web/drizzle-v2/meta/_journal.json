@@ -43,6 +43,13 @@
       "when": 1797530991766,
       "tag": "0005_saved_movements",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797552035541,
+      "tag": "0006_shortcut_in_add_movement",
+      "breakpoints": true
     }
   ]
 }

@@ -2,7 +2,7 @@
  * Saved movements, called shortcuts (M33): movements without a date that fill Add movement in one tap.
  * Settings → Shortcuts lists them (their order is the order of the chips); the form saves a new one
  * (from Add movement, the pop-up after a save, or the list) or edits one. Each shows only in Add
- * movement, always on Home too, or on Home on a schedule for some days.
+ * movement or not (M33a), and not on Home, always on Home, or on Home on a schedule for some days.
  */
 import { parseMoney, today } from '@sfa/core';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
@@ -41,6 +41,7 @@ export interface ShortcutFormValues {
   keepAmount: boolean;
   amount: string;
   note: string;
+  inAddMovement: boolean;
   showOn: ShortcutShowOn;
   firstOn: string;
   repeat: Repeat;
@@ -64,6 +65,7 @@ const blank = (): ShortcutFormValues => ({
   keepAmount: false,
   amount: '',
   note: '',
+  inAddMovement: true,
   showOn: 'add',
   firstOn: today(),
   repeat: 'month',
@@ -81,6 +83,7 @@ function fromShortcut(s: Shortcut): ShortcutFormValues {
     keepAmount: s.amount !== null,
     amount: s.amount !== null && s.currency ? centsToInput(s.amount, s.currency) : '',
     note: s.note ?? '',
+    inAddMovement: s.inAddMovement,
     showOn: s.showOn,
     firstOn: s.schedule?.firstOn ?? today(),
     repeat: s.schedule?.repeat ?? 'month',
@@ -89,13 +92,18 @@ function fromShortcut(s: Shortcut): ShortcutFormValues {
   };
 }
 
-/** How a shortcut shows, in a few words: "Add movement", "Always on Home", "Home · every month, 1 day". */
+/** Where a shortcut shows, in a few words: "Add movement", "Add movement · always on Home", "On Home every month, for 1 day". */
 export function shortcutWhere(s: Shortcut): string {
-  if (s.showOn === 'add') return 'Add movement only';
-  if (s.showOn === 'home' || !s.schedule) return 'Always on Home';
-  const { repeat, interval, showDays } = s.schedule;
-  const every = interval === 1 ? `every ${REPEAT_WORD[repeat]}` : `every ${interval} ${REPEAT_WORD[repeat]}s`;
-  return `On Home ${every}, for ${showDays} ${showDays === 1 ? 'day' : 'days'}`;
+  let home = '';
+  if (s.showOn === 'home' || (s.showOn === 'schedule' && !s.schedule)) home = 'always on Home';
+  else if (s.schedule) {
+    const { repeat, interval, showDays } = s.schedule;
+    const every = interval === 1 ? `every ${REPEAT_WORD[repeat]}` : `every ${interval} ${REPEAT_WORD[repeat]}s`;
+    home = `on Home ${every}, for ${showDays} ${showDays === 1 ? 'day' : 'days'}`;
+  }
+  if (!home) return 'Add movement';
+  if (!s.inAddMovement) return home.charAt(0).toUpperCase() + home.slice(1);
+  return `Add movement · ${home}`;
 }
 
 /** Settings → Shortcuts. */
@@ -215,6 +223,7 @@ function ShortcutForm({
       amount = parseMoney(v.amount, currency);
       if (amount === null || amount <= 0) found.amount = 'Enter an amount, like 24.80';
     }
+    if (!v.inAddMovement && v.showOn === 'add') found.showOn = 'Show it in Add movement or on Home';
     const every = Number(v.every);
     const showDays = Number(v.showDays);
     if (v.showOn === 'schedule') {
@@ -231,6 +240,7 @@ function ShortcutForm({
         to: { locationId: v.toLocation, bucketId: v.toBucket },
         amount,
         note: v.note,
+        inAddMovement: v.inAddMovement,
         showOn: v.showOn,
         schedule: v.showOn === 'schedule' ? { firstOn: v.firstOn, repeat: v.repeat, interval: every, showDays } : null,
       },
@@ -333,16 +343,33 @@ function ShortcutForm({
             />
           </Field>
 
-          <Segmented<ShortcutShowOn>
-            label="Where it shows"
-            value={v.showOn}
-            onChange={(showOn) => set('showOn', showOn)}
-            options={[
-              { value: 'add', label: 'Add movement' },
-              { value: 'home', label: 'Always on Home' },
-              { value: 'schedule', label: 'On a schedule' },
-            ]}
-          />
+          <div className="flex min-h-11 items-center gap-3 rounded-2xl border bg-card px-4 py-2 text-base">
+            <Checkbox
+              id="in-add-movement"
+              checked={v.inAddMovement}
+              onCheckedChange={(on) => set('inAddMovement', on === true)}
+            />
+            <label htmlFor="in-add-movement" className="flex-1 font-semibold">
+              Show in Add movement
+            </label>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Segmented<ShortcutShowOn>
+              label="On Home"
+              value={v.showOn}
+              onChange={(showOn) => set('showOn', showOn)}
+              options={[
+                { value: 'add', label: 'No' },
+                { value: 'home', label: 'Always' },
+                { value: 'schedule', label: 'On a schedule' },
+              ]}
+            />
+            {problems.showOn && (
+              <p role="alert" className="text-sm text-destructive">
+                {problems.showOn}
+              </p>
+            )}
+          </div>
           {v.showOn === 'schedule' && (
             <div className="flex flex-col gap-4 rounded-2xl border bg-card p-4">
               <Field label="First day" htmlFor="shortcut-first-on" error={problems.firstOn}>
@@ -387,7 +414,6 @@ function ShortcutForm({
               </p>
             </div>
           )}
-          {v.showOn !== 'add' && <p className="text-sm text-muted-foreground">It's always in Add movement too.</p>}
         </form>
         <SaveError error={save.error ?? archive.error} />
         {id && (

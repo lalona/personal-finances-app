@@ -65,6 +65,18 @@ describe('shortcuts', () => {
     );
   });
 
+  it('can leave Add movement, as long as it shows on Home', async () => {
+    const h = await household();
+    await expect(
+      createShortcut({ name: 'Rent', from: h.from, to: h.to, inAddMovement: false, showOn: 'add' }),
+    ).rejects.toThrow('Show it in Add movement or on Home');
+    const id = await createShortcut({ name: 'Rent', from: h.from, to: h.to, inAddMovement: false, showOn: 'home' });
+    expect(await getShortcut(id)).toMatchObject({ inAddMovement: false, showOn: 'home' });
+    expect(
+      (await getShortcut(await createShortcut({ name: 'Gas', from: h.from, to: h.to, showOn: 'add' }))).inAddMovement,
+    ).toBe(true);
+  });
+
   it('keeps a shortcut whose location is archived, refusing only new saves on it', async () => {
     const h = await household();
     const card = await createLocation({ name: 'Card', kind: 'credit_card', currency: 'USD' });
