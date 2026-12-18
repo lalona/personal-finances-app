@@ -395,6 +395,7 @@ Every write goes through a repository in `db/repo`. The repository builds entrie
 - At start-up, `main.tsx` asks for persistent storage (`navigator.storage.persist()`). The data lives in OPFS through `opfs-sahpool` in a worker (`db/worker.ts`). Worker requests run one at a time.
 - `components/database-gate.tsx` opens the database (running migrations) before any screen renders, and shows the crash screen when it can't.
 - When the browser can't persist data (no OPFS), the database runs in memory only. Settings then shows "Memory only: this browser can't save data".
+- **Open in another tab** (both versions): the database file can be open in only one tab or window. The worker retries for about 3 seconds (`src/db/opfs.ts`, which also covers the moment after a reload or an update), then reports `unsaved: 'locked'`, and the app shows "The app is open somewhere else" with **Try again** (a reload) instead of any screen. Drive sync never runs while the data isn't saved on the device (`canSave` in `sync/create-controller.ts`), so an in-memory copy can't replace the Drive file. A private window (`unsaved: 'unavailable'`) still gets the warning banner.
 
 **Missing, partial or different:**
 - Only an SVG icon. Some platforms (older iOS) want PNG icons for the home screen.

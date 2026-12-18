@@ -1,5 +1,5 @@
 /** v1's sync: its Drive file, finances.sqlite, and its database (see ./create-controller.ts). */
-import { onDataChange } from '@/db/client';
+import { onDataChange, openDatabase } from '@/db/client';
 import { setSyncAccountId } from '@/db/repo';
 import { createSyncController, googleClientId, type SyncState, useSyncState } from './create-controller';
 import { GoogleDriveProvider, V1_FILE } from './google-drive';
@@ -12,6 +12,7 @@ const v1 = createSyncController({
   store: { ...localStore, countLocalChange },
   onDataChange,
   onAccount: setSyncAccountId,
+  canSave: async () => (await openDatabase()).persistent,
 });
 
 /** v1's sync state. */

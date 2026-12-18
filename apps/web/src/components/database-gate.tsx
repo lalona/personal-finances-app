@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { CrashScreen } from '@/components/crash-screen';
+import { OpenElsewhere } from '@/components/open-elsewhere';
 import { openDatabase } from '@/db/client';
 
 export const databaseQueryKey = ['database'] as const;
@@ -25,6 +26,7 @@ export function DatabaseGate({ children }: { children: ReactNode }) {
       />
     );
   }
+  if (data.unsaved === 'locked') return <OpenElsewhere />;
   return (
     <>
       {!data.persistent && (

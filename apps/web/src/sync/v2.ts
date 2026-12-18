@@ -5,7 +5,7 @@
  * layout, so people who only use v1 never load it.
  */
 import { eq, sql } from 'drizzle-orm';
-import { db, exportDatabase, onDataChange, replaceDatabase } from '@/db-v2/client';
+import { db, exportDatabase, onDataChange, openDatabase, replaceDatabase } from '@/db-v2/client';
 import { appMeta, household } from '@/db-v2/schema';
 import { createSyncController, googleClientId, type SyncState, useSyncState } from './create-controller';
 import type { LocalStore, SyncMeta } from './engine';
@@ -73,6 +73,7 @@ export const v2Sync = createSyncController({
   provider: googleClientId ? new GoogleDriveProvider(googleClientId, V2_FILE) : null,
   store: v2LocalStore,
   onDataChange,
+  canSave: async () => (await openDatabase()).persistent,
 });
 
 /** v2's sync state, re-rendering on change. */

@@ -9,6 +9,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 | Milestone | What | Code |
 | --- | --- | --- |
 | M20 | The rules: movement checks, rates from two amounts, reversals, live movements, balances, a location's composition, bucket plans and weekly amounts, planned movements with exceptions, loans | `packages/core-v2` |
+| Fix | The app open in two tabs: the second shows "The app is open somewhere else" with Try again, and doesn't sync (see the root `plan/current-state.md`) | `apps/web/src/db/opfs.ts`, `apps/web/src/components/open-elsewhere.tsx`, `e2e/v2-open-elsewhere.spec.ts` |
 | M33a | Shortcuts: Show in Add movement can be turned off, for shortcuts only on Home | `apps/web/src/routes/v2/shortcuts.tsx`, `apps/web/src/db-v2/repo/shortcuts.ts`, migration 0006 |
 | M33 | Shortcuts: save a movement to fill Add movement in one tap; chips in Add movement and on Home (always or on a schedule, with Not now); Settings → Shortcuts | `packages/core-v2/src/shortcut.ts`, `apps/web/src/db-v2/repo/shortcuts.ts`, `apps/web/src/routes/v2/shortcuts.tsx`, `apps/web/src/lib/shortcut-not-now.ts` |
 | M32 | Repeating covers: Plan a movement's Cover later repeats; each period covers what left the place; Add movement and the pop-up say it's covered by itself | `packages/core-v2/src/planned.ts` (`repeatingCoverOccurrences`), `apps/web/src/db-v2/repo/planned.ts`, `apps/web/src/routes/v2/cover.tsx` |

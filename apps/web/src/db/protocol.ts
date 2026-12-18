@@ -13,6 +13,8 @@ export type Request =
 export interface OpenResult {
   /** false when OPFS is unavailable and the database lives in memory only (private windows, old browsers). */
   persistent: boolean;
+  /** Why it isn't saved: `locked` = the app is open in another tab or window; `unavailable` = no storage here. */
+  unsaved?: 'locked' | 'unavailable';
   schemaVersion: number;
   appliedMigrations: string[];
   sqliteVersion: string;

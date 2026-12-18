@@ -7,6 +7,7 @@
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { runMigrations } from './migrate';
 import { migrations } from './migrations';
+import { installPool, type Pool } from './opfs';
 import type { OpenResult, Request, WorkerMessage, WorkerReply } from './protocol';
 import { deserialize, inspectBackup, readDeviceMeta, writeDeviceMeta } from './replace';
 import { runBatch, runQuery } from './sqlite-exec';
@@ -18,21 +19,20 @@ const DB_FILE = '/simple-financial-app.sqlite3';
 
 let sqlite3: Sqlite3 | undefined;
 let db: Database | undefined;
-let poolUtil: Awaited<ReturnType<Sqlite3['installOpfsSAHPoolVfs']>> | undefined;
+let poolUtil: Pool | undefined;
 let opened: OpenResult | undefined;
 
 async function open(): Promise<OpenResult> {
   sqlite3 = await sqlite3InitModule();
-  let persistent = false;
-  try {
-    poolUtil = await sqlite3.installOpfsSAHPoolVfs({ name: 'sfa-pool' });
+  const installed = await installPool(sqlite3, 'sfa-pool');
+  if ('pool' in installed) {
+    poolUtil = installed.pool;
     db = new poolUtil.OpfsSAHPoolDb(DB_FILE);
-    persistent = true;
-  } catch (error) {
-    console.warn('OPFS unavailable; using an in-memory database. Nothing will be saved.', error);
-    db = new sqlite3.oo1.DB(':memory:', 'c');
+    return prepare(true);
   }
-  return prepare(persistent);
+  console.warn(`Using an in-memory database (${installed.unsaved}). Nothing will be saved.`, installed.error);
+  db = new sqlite3.oo1.DB(':memory:', 'c');
+  return { ...prepare(false), unsaved: installed.unsaved };
 }
 
 /** Turns on foreign keys and applies pending migrations to the open database. */
@@ -70,7 +70,7 @@ async function replace(bytes: Uint8Array): Promise<OpenResult> {
   } else {
     db = deserialize(sqlite3, bytes);
   }
-  const result = prepare(opened.persistent);
+  const result = { ...prepare(opened.persistent), unsaved: opened.unsaved };
   writeDeviceMeta(db, meta);
   return result;
 }

@@ -64,6 +64,11 @@ export interface SyncControllerConfig {
   onDataChange(listener: () => void): () => void;
   /** Told the account on connect (its email) and disconnect (null). */
   onAccount?(email: string | null): Promise<void>;
+  /**
+   * Whether the data is saved on this device. When it isn't (the app is open in another tab, or a
+   * private window), nothing syncs: an in-memory copy must never replace the Drive file.
+   */
+  canSave?(): Promise<boolean>;
 }
 
 export interface SyncController {
@@ -85,6 +90,7 @@ export function createSyncController({
   store,
   onDataChange,
   onAccount,
+  canSave,
 }: SyncControllerConfig): SyncController {
   let state: SyncState = {
     status: provider ? 'off' : 'unavailable',
@@ -161,6 +167,7 @@ export function createSyncController({
     }
     running = (async () => {
       try {
+        if (canSave && !(await canSave())) return;
         do {
           again = false;
           // A conflict waits for the user's choice; nothing syncs until then.
