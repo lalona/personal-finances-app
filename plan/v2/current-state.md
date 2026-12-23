@@ -31,8 +31,7 @@ What exists of v2 today, and what doesn't yet. Update it in every v2 pull reques
 
 ## Not built yet
 
-- **v2 opens only when chosen.** Its worker starts only when a v2 screen opens, so v1 users are unaffected.
-- v1's data comes over with the converter (M26), run outside the app.
+- **Bringing v1's data over inside the app.** The converter (M26) is a script run outside it.
 - **Planning rates** aren't used yet: a bucket's weekly amount counts only money in the plan's currency.
 
 ## Screens

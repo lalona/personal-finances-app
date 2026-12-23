@@ -1,6 +1,10 @@
 # Simple Financial App
 
-A manual, multi-currency personal finance planner, built around the method I follow: every paycheck is split into subsections (bills, goals, self-loans), what's left is this week's spending money, and you count your accounts now and then to keep it honest. It also tracks which account each subsection's money is in, and tells you what to move after each paycheck. It may be useful to someone else.
+A manual, multi-currency personal finance planner. Your money always sits in a **location** (an account, a card, cash) and in a **bucket** (what it's for: bills, savings, this week's spending). Every paycheck, transfer, card payment and purchase is a **movement** from one location and bucket to another. You plan what's coming, cover money you'll put back later, and count your accounts now and then to keep it honest. It may be useful to someone else.
+
+**New here? Read the [user guide](./plan/v2/user-guide.md).**
+
+The app opens in this version (v2) by default. The previous one (v1), which splits each paycheck into subsections, is still in Settings, with its own separate data.
 
 It's an installable web app (PWA). Your data lives in a SQLite database on your device, and you can save backups anywhere through your phone's share sheet or sync automatically to your own Google Drive. There is no server.
 
@@ -15,7 +19,9 @@ npm run check    # lint, typecheck, unit tests
 npm run e2e      # browser tests (first time: cd apps/web && npx playwright install chromium)
 ```
 
-- Plan and specs: [`plan/`](./plan): start with [`roadmap.md`](./plan/roadmap.md) and [`screens.md`](./plan/screens.md). What the app does today, screen by screen: [`current-state.md`](./plan/current-state.md).
+- Plan and specs: [`plan/`](./plan): start with [`roadmap.md`](./plan/roadmap.md) and [`screens.md`](./plan/screens.md).
+- The current version (v2): [`spec.md`](./plan/v2/spec.md) for the rules, [`data-model.md`](./plan/v2/data-model.md) for the tables and [`current-state.md`](./plan/v2/current-state.md) for what's built, screen by screen.
+- The previous version (v1), screen by screen: [`current-state.md`](./plan/current-state.md).
 - Working with Claude Code: [`CLAUDE.md`](./CLAUDE.md).
 - Every push to `main` deploys to GitHub Pages.
 
