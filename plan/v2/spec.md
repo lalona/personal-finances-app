@@ -2,7 +2,7 @@
 
 Dec 15, 2026 · @lalona
 
-v2 is a simpler, more general version of the app, built beside v1 in the same app with its own SQLite database. v1 keeps working unchanged until v2 runs the owner's weekly loop. This file is the source of truth for v2; `roadmap.md` lists its milestones from M20.
+v2 is a simpler, more general version of the app, built beside v1 in the same app with its own SQLite database. It's the version the app opens by default (M31); v1 keeps working unchanged as "the previous version". This file is the source of truth for v2; [`user-guide.md`](./user-guide.md) says how to use it; `roadmap.md` lists its milestones from M20.
 
 ## The three objects
 
@@ -143,7 +143,7 @@ v2 has its own worker, OPFS pool and database file, its own schema and migration
 | Telling files apart | `app_meta` `schema = v2`; restore refuses the wrong kind (M25a) |
 | Sync | Same Drive folder, its own file (`finances-v2.sqlite`) and `appProperties` role `database-v2` (M30) |
 | Browser storage | Keys prefixed `sfa2` |
-| Routes | Under `#/v2/` until v2 becomes the default (M22) |
+| Routes | Under `#/v2/`; the app opens there by default (M31) |
 
 What's built so far is in [`current-state.md`](./current-state.md).
 
